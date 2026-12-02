@@ -15,6 +15,7 @@
 #include "audio.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -29,6 +30,10 @@
 
 static struct {
     struct pcm *pcm;
+    int card;
+    unsigned long long frames;   /* written to the device */
+    int peak;                    /* loudest sample sent */
+    int errors;                  /* failed writes (underruns etc.) */
     pthread_t thread;
     atomic_int running;     /* stop flag shared with the audio thread */
 } A;
@@ -91,9 +96,17 @@ static void *audio_thread(void *arg)
     static int16_t buf[PERIOD_FRAMES * 2];
     while (atomic_load(&A.running)) {
         ra_mix(buf, PERIOD_FRAMES);
+        for (int i = 0; i < PERIOD_FRAMES * 2; i++) {
+            int v = buf[i] < 0 ? -buf[i] : buf[i];
+            if (v > A.peak)
+                A.peak = v;
+        }
         if (pcm_writei(A.pcm, buf, PERIOD_FRAMES) < 0) {
             /* underrun or error: tinyalsa re-prepares on the next write */
-            fprintf(stderr, "audio: %s\n", pcm_get_error(A.pcm));
+            if (A.errors++ < 5)
+                fprintf(stderr, "audio: %s\n", pcm_get_error(A.pcm));
+        } else {
+            A.frames += PERIOD_FRAMES;
         }
     }
     return NULL;
@@ -153,6 +166,7 @@ int ra_init(void)
         return -1;
     }
     set_hw_volume(card);
+    A.card = card;
 
     ra_mixer_reset();
     atomic_store(&A.running, 1);
@@ -173,6 +187,12 @@ void ra_shutdown(void)
         return;
     atomic_store(&A.running, 0);
     pthread_join(A.thread, NULL);
+    /* One line that tells, after the fact, whether sound reached the card:
+     * peak 0 means only silence was ever sent. */
+    fprintf(stderr, "audio: played %.1f s to card %d, loudest sample %d "
+            "(%.1f dBFS), %d write errors\n",
+            A.frames / (double)RA_OUT_RATE, A.card, A.peak,
+            A.peak ? 20.0 * log10(A.peak / 32768.0) : -999.0, A.errors);
     pcm_close(A.pcm);
     A.pcm = NULL;
 }
