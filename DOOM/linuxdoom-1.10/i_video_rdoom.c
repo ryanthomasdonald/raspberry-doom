@@ -1,0 +1,175 @@
+// Emacs style mode select   -*- C++ -*-
+//-----------------------------------------------------------------------------
+//
+// DESCRIPTION:
+//	RDOOM: video and input for Raspberry DOOM.
+//
+//	Replaces the X11 i_video.c. DOOM still renders into its 320x200
+//	8-bit screens[0]; here that buffer is handed to the platform layer
+//	(src/platform), which integer-scales and rotates it straight into a
+//	DRM/KMS scanout buffer. Keyboard and mouse come from evdev.
+//
+//-----------------------------------------------------------------------------
+
+#include <signal.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "doomstat.h"
+#include "i_system.h"
+#include "i_video.h"
+#include "v_video.h"
+#include "d_main.h"
+#include "doomdef.h"
+
+#include "input.h"	// src/platform
+#include "video.h"	// src/platform
+
+static boolean	graphics_up;
+static int	mouse_buttons;		// DOOM bitmask: 1 left, 2 right, 4 middle
+static boolean	novert;			// ignore vertical mouse motion
+static int	mouse_shift = 2;	// same <<2 the X11 version applied
+static volatile sig_atomic_t quit_requested;
+
+static void on_signal (int sig)
+{
+    (void)sig;
+    quit_requested = 1;
+}
+
+// Linux evdev code -> DOOM code; see i_keymap_rdoom.c (kept separate
+// because Linux and DOOM both define KEY_ENTER, KEY_TAB, KEY_F1, ...).
+int RDOOM_TranslateKey (int code);
+int RDOOM_MouseButtonBit (int code);
+
+void I_InitGraphics (void)
+{
+    rv_config	cfg;
+    rv_info	info;
+    char*	e;
+
+    if (graphics_up)
+	return;
+
+    rv_default_config (&cfg, SCREENWIDTH, SCREENHEIGHT);
+    if (rv_init (&cfg) < 0)
+	I_Error ("I_InitGraphics: could not open a display");
+    graphics_up = true;
+
+    rv_get_info (&info);
+    printf ("I_InitGraphics: %s %dx%d@%dHz, rotation %d, scale %dx%d "
+	    "-> %dx%d\n", info.connector, info.phys_w, info.phys_h,
+	    info.refresh_hz, info.rotation, info.scale_x, info.scale_y,
+	    SCREENWIDTH * info.scale_x, SCREENHEIGHT * info.scale_y);
+
+    ri_init ();
+
+    // Mouse only turns, never walks forward/back ("novert"). On by default;
+    // RDOOM_NOVERT=0 restores the original behaviour.
+    e = getenv ("RDOOM_NOVERT");
+    novert = !(e && *e && atoi (e) == 0);
+    if ((e = getenv ("RDOOM_MOUSE_SHIFT")) && *e)
+	mouse_shift = atoi (e);
+
+    signal (SIGINT, on_signal);
+    signal (SIGTERM, on_signal);
+}
+
+void I_ShutdownGraphics (void)
+{
+    if (!graphics_up)
+	return;
+    graphics_up = false;
+    ri_shutdown ();
+    rv_shutdown ();
+}
+
+void I_SetPalette (byte* palette)
+{
+    byte	rgb[768];
+    int		i;
+
+    for (i = 0; i < 768; i++)
+	rgb[i] = gammatable[usegamma][palette[i]];
+    rv_set_palette (rgb);
+}
+
+//
+// Called by D_DoomLoop before processing each tic in a frame.
+//
+void I_StartFrame (void)
+{
+}
+
+static void PostMouse (int dx, int dy)
+{
+    event_t	ev;
+
+    ev.type = ev_mouse;
+    ev.data1 = mouse_buttons;
+    ev.data2 = dx << mouse_shift;
+    ev.data3 = novert ? 0 : (-dy) << mouse_shift;	// evdev +y is down
+    D_PostEvent (&ev);
+}
+
+//
+// Called by D_DoomLoop before each tic: turn pending input into events.
+//
+void I_StartTic (void)
+{
+    ri_event	in;
+    event_t	ev;
+    int		bit;
+
+    if (quit_requested)
+	I_Quit ();
+
+    while (ri_poll (&in))
+    {
+	switch (in.type)
+	{
+	  case RI_KEY_DOWN:
+	  case RI_KEY_REPEAT:
+	  case RI_KEY_UP:
+	    ev.data1 = RDOOM_TranslateKey (in.code);
+	    if (!ev.data1)
+		break;
+	    ev.type = in.type == RI_KEY_UP ? ev_keyup : ev_keydown;
+	    ev.data2 = ev.data3 = 0;
+	    D_PostEvent (&ev);
+	    break;
+
+	  case RI_MOUSE_BUTTON:
+	    bit = RDOOM_MouseButtonBit (in.code);
+	    if (!bit)
+		break;
+	    if (in.value)
+		mouse_buttons |= bit;
+	    else
+		mouse_buttons &= ~bit;
+	    PostMouse (0, 0);
+	    break;
+
+	  case RI_MOUSE_MOTION:
+	    PostMouse (in.dx, in.dy);
+	    break;
+
+	  default:
+	    break;
+	}
+    }
+}
+
+void I_UpdateNoBlit (void)
+{
+}
+
+void I_FinishUpdate (void)
+{
+    rv_present (screens[0]);
+}
+
+void I_ReadScreen (byte* scr)
+{
+    memcpy (scr, screens[0], SCREENWIDTH * SCREENHEIGHT);
+}

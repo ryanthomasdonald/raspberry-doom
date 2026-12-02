@@ -81,7 +81,9 @@ typedef enum
 //  and unfinished. Default is synchronous.
 // Experimental asynchronous timer based is
 //  handled by SNDINTR. 
-#define SNDSERV  1
+// RDOOM: no external sound server; sound is mixed in-process (see
+// i_sound_rdoom.c, silent until the audio phase).
+//#define SNDSERV  1
 //#define SNDINTR  1
 
 

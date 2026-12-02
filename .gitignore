@@ -1,0 +1,21 @@
+# Buildroot download and build output (see scripts/build.sh)
+/.buildroot/
+/output/
+
+# Host builds of the platform code
+/src/rdoom-display-test
+/src/tests/test_scale
+/src/tests/display-test-ppm
+/src/tests/out/
+
+# Game data: only the freely distributable shareware IWAD is committed.
+*.wad
+*.WAD
+!/WADs/doom1.wad
+
+# Host/cross builds of the engine
+/DOOM/linuxdoom-1.10/build-*/
+/output-*/
+
+# Compressed images for flashing
+/dist/

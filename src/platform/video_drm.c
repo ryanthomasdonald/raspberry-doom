@@ -1,0 +1,374 @@
+/*
+ * video_drm.c - DRM/KMS backend for video.h.
+ *
+ * On a Raspberry Pi 5 the display pipeline is driven by the vc4 KMS driver
+ * (/dev/dri/card*). The V3D GPU shows up as a separate render-only device,
+ * so we probe cards until we find one with a connected connector.
+ */
+#define _GNU_SOURCE
+#include "video.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include <drm_fourcc.h>
+#include <xf86drm.h>
+#include <xf86drmMode.h>
+
+typedef struct {
+    uint32_t handle, fb_id, pitch;
+    uint64_t size;
+    uint32_t *map;
+} dumb_buf;
+
+static struct {
+    int fd;
+    uint32_t conn_id, crtc_id;
+    drmModeModeInfo mode;
+    drmModeCrtc *saved_crtc;
+    dumb_buf buf[2];
+    int back;            /* index of the buffer we draw into next */
+    int flip_pending;
+    int vsync;
+    rs_scaler sc;
+    uint32_t pal[256];
+    char conn_name[32];
+} V = { .fd = -1 };
+
+static const char *conn_type_name(uint32_t t)
+{
+    switch (t) {
+    case DRM_MODE_CONNECTOR_DSI:   return "DSI";
+    case DRM_MODE_CONNECTOR_HDMIA: return "HDMI-A";
+    case DRM_MODE_CONNECTOR_DPI:   return "DPI";
+    case DRM_MODE_CONNECTOR_Composite: return "Composite";
+    case DRM_MODE_CONNECTOR_VIRTUAL:   return "Virtual";
+    default: return "Unknown";
+    }
+}
+
+void rv_default_config(rv_config *cfg, int src_w, int src_h)
+{
+    memset(cfg, 0, sizeof(*cfg));
+    cfg->src_w = src_w;
+    cfg->src_h = src_h;
+    cfg->rotation = -1;
+    cfg->fit = RS_FIT_ASPECT_4_3;
+    cfg->vsync = 1;
+
+    const char *e;
+    if ((e = getenv("RDOOM_ROTATE")) && *e)
+        cfg->rotation = atoi(e);
+    if ((e = getenv("RDOOM_FIT")) && *e)
+        cfg->fit = strcmp(e, "square") == 0 ? RS_FIT_SQUARE : RS_FIT_ASPECT_4_3;
+    if ((e = getenv("RDOOM_VSYNC")) && *e)
+        cfg->vsync = atoi(e) != 0;
+    if ((e = getenv("RDOOM_DRM_DEVICE")) && *e)
+        cfg->device = e;
+}
+
+/* Pick a connected connector, preferring DSI (the built-in panel) over
+ * HDMI, and its preferred (native) mode. */
+static int find_output(int fd, drmModeRes *res)
+{
+    drmModeConnector *best = NULL;
+    for (int i = 0; i < res->count_connectors; i++) {
+        drmModeConnector *c = drmModeGetConnector(fd, res->connectors[i]);
+        if (!c)
+            continue;
+        if (c->connection != DRM_MODE_CONNECTED || c->count_modes == 0) {
+            drmModeFreeConnector(c);
+            continue;
+        }
+        if (!best || (c->connector_type == DRM_MODE_CONNECTOR_DSI &&
+                      best->connector_type != DRM_MODE_CONNECTOR_DSI)) {
+            if (best)
+                drmModeFreeConnector(best);
+            best = c;
+        } else {
+            drmModeFreeConnector(c);
+        }
+    }
+    if (!best)
+        return -1;
+
+    int m = 0;
+    for (int i = 0; i < best->count_modes; i++)
+        if (best->modes[i].type & DRM_MODE_TYPE_PREFERRED) {
+            m = i;
+            break;
+        }
+    V.mode = best->modes[m];
+    V.conn_id = best->connector_id;
+    snprintf(V.conn_name, sizeof(V.conn_name), "%s-%u",
+             conn_type_name(best->connector_type), best->connector_type_id);
+
+    /* Find a CRTC this connector can drive: try the current encoder first,
+     * then any encoder/CRTC combination that is compatible. */
+    V.crtc_id = 0;
+    if (best->encoder_id) {
+        drmModeEncoder *enc = drmModeGetEncoder(fd, best->encoder_id);
+        if (enc) {
+            V.crtc_id = enc->crtc_id;
+            drmModeFreeEncoder(enc);
+        }
+    }
+    for (int e = 0; !V.crtc_id && e < best->count_encoders; e++) {
+        drmModeEncoder *enc = drmModeGetEncoder(fd, best->encoders[e]);
+        if (!enc)
+            continue;
+        for (int c = 0; c < res->count_crtcs; c++)
+            if (enc->possible_crtcs & (1u << c)) {
+                V.crtc_id = res->crtcs[c];
+                break;
+            }
+        drmModeFreeEncoder(enc);
+    }
+    drmModeFreeConnector(best);
+    return V.crtc_id ? 0 : -1;
+}
+
+static int g_quiet; /* suppress probe diagnostics while still retrying */
+
+/* Open a card that can drive a connected display. On failure, explain why
+ * on stderr: these messages are what you see on screen when it goes wrong. */
+static int open_card(const char *path, int quiet_if_missing)
+{
+    int fd = open(path, O_RDWR | O_CLOEXEC);
+    if (fd < 0) {
+        if (!g_quiet && (errno != ENOENT || !quiet_if_missing))
+            fprintf(stderr, "video: %s: %s\n", path, strerror(errno));
+        return -1;
+    }
+    const char *why = NULL;
+    uint64_t has_dumb = 0;
+    drmModeRes *res = NULL;
+    drmVersionPtr ver = drmGetVersion(fd);
+
+    if (drmGetCap(fd, DRM_CAP_DUMB_BUFFER, &has_dumb) < 0 || !has_dumb)
+        why = "no scanout (dumb) buffers - render-only GPU node";
+    else if (!(res = drmModeGetResources(fd)))
+        why = "no display (KMS) resources";
+    else if (find_output(fd, res) < 0)
+        why = "no connected display on any connector";
+
+    if (why && !g_quiet)
+        fprintf(stderr, "video: %s (%s): %s\n", path,
+                ver ? ver->name : "?", why);
+    if (ver)
+        drmFreeVersion(ver);
+    if (res)
+        drmModeFreeResources(res);
+    if (why) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+static int create_buf(dumb_buf *b, int w, int h)
+{
+    struct drm_mode_create_dumb creq = { .width = w, .height = h, .bpp = 32 };
+    if (drmIoctl(V.fd, DRM_IOCTL_MODE_CREATE_DUMB, &creq) < 0)
+        return -1;
+    b->handle = creq.handle;
+    b->pitch = creq.pitch;
+    b->size = creq.size;
+
+    uint32_t handles[4] = { b->handle }, pitches[4] = { b->pitch },
+             offsets[4] = { 0 };
+    if (drmModeAddFB2(V.fd, w, h, DRM_FORMAT_XRGB8888, handles, pitches,
+                      offsets, &b->fb_id, 0) < 0)
+        return -1;
+
+    struct drm_mode_map_dumb mreq = { .handle = b->handle };
+    if (drmIoctl(V.fd, DRM_IOCTL_MODE_MAP_DUMB, &mreq) < 0)
+        return -1;
+    b->map = mmap(NULL, b->size, PROT_READ | PROT_WRITE, MAP_SHARED, V.fd,
+                  mreq.offset);
+    if (b->map == MAP_FAILED) {
+        b->map = NULL;
+        return -1;
+    }
+    return 0;
+}
+
+static void destroy_buf(dumb_buf *b)
+{
+    if (b->map)
+        munmap(b->map, b->size);
+    if (b->fb_id)
+        drmModeRmFB(V.fd, b->fb_id);
+    if (b->handle) {
+        struct drm_mode_destroy_dumb d = { .handle = b->handle };
+        drmIoctl(V.fd, DRM_IOCTL_MODE_DESTROY_DUMB, &d);
+    }
+    memset(b, 0, sizeof(*b));
+}
+
+int rv_init(const rv_config *cfg)
+{
+    /* At boot the display driver may still be probing: on a Pi 4 the 3D
+     * engine (v3d, render-only) can appear as card0 before the display
+     * controller (vc4) is ready. Keep re-probing for up to
+     * RDOOM_DISPLAY_WAIT seconds (default 10), quietly except for the last
+     * attempt, which explains what was found. */
+    const char *e = getenv("RDOOM_DISPLAY_WAIT");
+    int attempts = ((e && *e) ? atoi(e) : 10) * 4 + 1;
+    for (int a = 1; a <= attempts && V.fd < 0; a++) {
+        int verbose = (a == attempts);
+        if (!verbose)
+            g_quiet = 1;
+        if (cfg->device) {
+            V.fd = open_card(cfg->device, 0);
+        } else {
+            char path[32];
+            for (int i = 0; i < 8 && V.fd < 0; i++) {
+                snprintf(path, sizeof(path), "/dev/dri/card%d", i);
+                V.fd = open_card(path, 1);
+            }
+        }
+        g_quiet = 0;
+        if (V.fd < 0 && !verbose)
+            usleep(250 * 1000);
+        else if (V.fd >= 0 && a > 1)
+            fprintf(stderr, "video: display ready after %.2fs\n",
+                    (a - 1) * 0.25);
+    }
+    if (V.fd < 0) {
+        if (access("/dev/dri", F_OK) != 0)
+            fprintf(stderr, "video: /dev/dri does not exist: no display "
+                    "driver is loaded (check 'dmesg' and 'lsmod')\n");
+        fprintf(stderr, "video: no DRM device with a connected display\n");
+        return -1;
+    }
+
+    int pw = V.mode.hdisplay, ph = V.mode.vdisplay;
+    int rot = cfg->rotation;
+    if (rot < 0)
+        rot = ph > pw ? 90 : 0; /* portrait panel -> play in landscape */
+
+    if (rs_setup(&V.sc, cfg->src_w, cfg->src_h, pw, ph, (rs_rotation)rot,
+                 cfg->fit) < 0) {
+        fprintf(stderr, "video: bad scaler setup (rotation %d)\n", rot);
+        rv_shutdown();
+        return -1;
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if (create_buf(&V.buf[i], pw, ph) < 0) {
+            fprintf(stderr, "video: dumb buffer: %s\n", strerror(errno));
+            rv_shutdown();
+            return -1;
+        }
+        rs_clear(&V.sc, V.buf[i].map, V.buf[i].pitch, 0xff000000u);
+    }
+
+    V.saved_crtc = drmModeGetCrtc(V.fd, V.crtc_id);
+    if (drmModeSetCrtc(V.fd, V.crtc_id, V.buf[0].fb_id, 0, 0, &V.conn_id, 1,
+                       &V.mode) < 0) {
+        fprintf(stderr, "video: modeset failed: %s\n", strerror(errno));
+        rv_shutdown();
+        return -1;
+    }
+    V.back = 1;
+    V.vsync = cfg->vsync;
+
+    /* Greyscale until the game installs a real palette. */
+    for (int i = 0; i < 256; i++)
+        V.pal[i] = 0xff000000u | (uint32_t)i << 16 | (uint32_t)i << 8 | i;
+    return 0;
+}
+
+void rv_get_info(rv_info *info)
+{
+    memset(info, 0, sizeof(*info));
+    info->phys_w = V.sc.phys_w;
+    info->phys_h = V.sc.phys_h;
+    info->refresh_hz = V.mode.vrefresh;
+    info->log_w = V.sc.log_w;
+    info->log_h = V.sc.log_h;
+    info->scale_x = V.sc.scale_x;
+    info->scale_y = V.sc.scale_y;
+    info->off_x = V.sc.off_x;
+    info->off_y = V.sc.off_y;
+    info->rotation = V.sc.rotation;
+    snprintf(info->connector, sizeof(info->connector), "%s", V.conn_name);
+}
+
+void rv_set_palette(const uint8_t rgb[768])
+{
+    for (int i = 0; i < 256; i++)
+        V.pal[i] = 0xff000000u | (uint32_t)rgb[i * 3] << 16 |
+                   (uint32_t)rgb[i * 3 + 1] << 8 | rgb[i * 3 + 2];
+}
+
+static void on_flip(int fd, unsigned seq, unsigned sec, unsigned usec,
+                    void *data)
+{
+    (void)fd; (void)seq; (void)sec; (void)usec; (void)data;
+    V.flip_pending = 0;
+}
+
+static void wait_flip(void)
+{
+    drmEventContext ev = { .version = 2, .page_flip_handler = on_flip };
+    struct pollfd pfd = { .fd = V.fd, .events = POLLIN };
+    while (V.flip_pending) {
+        int r = poll(&pfd, 1, 100);
+        if (r < 0 && errno != EINTR)
+            break;
+        if (r == 0) {       /* no vblank within 100ms: don't hang forever */
+            V.flip_pending = 0;
+            break;
+        }
+        if (r > 0)
+            drmHandleEvent(V.fd, &ev);
+    }
+}
+
+void rv_present(const uint8_t *src)
+{
+    if (V.fd < 0)
+        return;
+    /* The back buffer may still be on screen until the previous flip
+     * completes, so wait for it before drawing. */
+    wait_flip();
+    dumb_buf *b = &V.buf[V.back];
+    rs_blit(&V.sc, b->map, b->pitch, src, V.pal);
+
+    if (V.vsync &&
+        drmModePageFlip(V.fd, V.crtc_id, b->fb_id, DRM_MODE_PAGE_FLIP_EVENT,
+                        NULL) == 0) {
+        V.flip_pending = 1;
+    } else {
+        drmModeSetCrtc(V.fd, V.crtc_id, b->fb_id, 0, 0, &V.conn_id, 1,
+                       &V.mode);
+    }
+    V.back ^= 1;
+}
+
+void rv_shutdown(void)
+{
+    if (V.fd < 0)
+        return;
+    wait_flip();
+    if (V.saved_crtc) {
+        drmModeSetCrtc(V.fd, V.saved_crtc->crtc_id, V.saved_crtc->buffer_id,
+                       V.saved_crtc->x, V.saved_crtc->y, &V.conn_id, 1,
+                       &V.saved_crtc->mode);
+        drmModeFreeCrtc(V.saved_crtc);
+        V.saved_crtc = NULL;
+    }
+    for (int i = 0; i < 2; i++)
+        destroy_buf(&V.buf[i]);
+    rs_free(&V.sc);
+    close(V.fd);
+    V.fd = -1;
+}

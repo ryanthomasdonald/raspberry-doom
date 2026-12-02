@@ -50,6 +50,7 @@ static const char rcsid[] = "$Id: d_main.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 
 #include "z_zone.h"
 #include "w_wad.h"
+#include "m_swap.h"
 #include "s_sound.h"
 #include "v_video.h"
 
@@ -150,7 +151,7 @@ int 		eventtail;
 void D_PostEvent (event_t* ev)
 {
     events[eventhead] = *ev;
-    eventhead = (++eventhead)&(MAXEVENTS-1);
+    eventhead = (eventhead+1)&(MAXEVENTS-1);
 }
 
 
@@ -167,7 +168,7 @@ void D_ProcessEvents (void)
 	 && (W_CheckNumForName("map01")<0) )
       return;
 	
-    for ( ; eventtail != eventhead ; eventtail = (++eventtail)&(MAXEVENTS-1) )
+    for ( ; eventtail != eventhead ; eventtail = (eventtail+1)&(MAXEVENTS-1) )
     {
 	ev = &events[eventtail];
 	if (M_Responder (ev))
@@ -560,6 +561,79 @@ void D_AddFile (char *file)
 // to determine whether registered/commercial features
 // should be executed (notably loading PWAD's).
 //
+
+//
+// RDOOM: "<dir>/<name>", allocated to fit. The original sized each of these
+// by hand and got doomu.wad one byte short.
+//
+static char* WadPath (const char* dir, const char* name)
+{
+    size_t	len = strlen (dir) + 1 + strlen (name) + 1;
+    char*	path = malloc (len);
+
+    if (!path)
+	I_Error ("WadPath: out of memory");
+    snprintf (path, len, "%s/%s", dir, name);
+    return path;
+}
+
+//
+// RDOOM: work out the game mode from the lumps an IWAD contains rather than
+// from its file name, so any IWAD can be started with -iwad (the WAD menu
+// relies on this) and Ultimate DOOM is recognised even when it is called
+// doom.wad. Returns indetermined if the file is not a readable IWAD.
+//
+static GameMode_t IdentifyIWADContents (char* path)
+{
+    FILE*	f;
+    wadinfo_t	header;
+    filelump_t	lump;
+    int		i;
+    boolean	has_map01 = false, has_e2 = false, has_e4 = false;
+
+    f = fopen (path, "rb");
+    if (!f)
+	return indetermined;
+    if (fread (&header, sizeof(header), 1, f) != 1
+	|| strncmp (header.identification, "IWAD", 4)
+	|| fseek (f, LONG(header.infotableofs), SEEK_SET))
+    {
+	fclose (f);
+	return indetermined;
+    }
+    for (i = 0; i < LONG(header.numlumps); i++)
+    {
+	if (fread (&lump, sizeof(lump), 1, f) != 1)
+	    break;
+	if (!strncmp (lump.name, "MAP01", 8))
+	    has_map01 = true;
+	else if (!strncmp (lump.name, "E2M1", 8))
+	    has_e2 = true;
+	else if (!strncmp (lump.name, "E4M1", 8))
+	    has_e4 = true;
+    }
+    fclose (f);
+
+    if (has_map01)
+	return commercial;
+    if (has_e4)
+	return retail;
+    if (has_e2)
+	return registered;
+    return shareware;
+}
+
+static boolean AddIWAD (char* path)
+{
+    GameMode_t mode = IdentifyIWADContents (path);
+
+    if (mode == indetermined)
+	return false;
+    gamemode = mode;
+    D_AddFile (path);
+    return true;
+}
+
 void IdentifyVersion (void)
 {
 
@@ -580,39 +654,44 @@ void IdentifyVersion (void)
 	doomwaddir = ".";
 
     // Commercial.
-    doom2wad = malloc(strlen(doomwaddir)+1+9+1);
-    sprintf(doom2wad, "%s/doom2.wad", doomwaddir);
+    doom2wad = WadPath(doomwaddir, "doom2.wad");
 
     // Retail.
-    doomuwad = malloc(strlen(doomwaddir)+1+8+1);
-    sprintf(doomuwad, "%s/doomu.wad", doomwaddir);
+    doomuwad = WadPath(doomwaddir, "doomu.wad");
     
     // Registered.
-    doomwad = malloc(strlen(doomwaddir)+1+8+1);
-    sprintf(doomwad, "%s/doom.wad", doomwaddir);
+    doomwad = WadPath(doomwaddir, "doom.wad");
     
     // Shareware.
-    doom1wad = malloc(strlen(doomwaddir)+1+9+1);
-    sprintf(doom1wad, "%s/doom1.wad", doomwaddir);
+    doom1wad = WadPath(doomwaddir, "doom1.wad");
 
      // Bug, dear Shawn.
     // Insufficient malloc, caused spurious realloc errors.
-    plutoniawad = malloc(strlen(doomwaddir)+1+/*9*/12+1);
-    sprintf(plutoniawad, "%s/plutonia.wad", doomwaddir);
+    plutoniawad = WadPath(doomwaddir, "plutonia.wad");
 
-    tntwad = malloc(strlen(doomwaddir)+1+9+1);
-    sprintf(tntwad, "%s/tnt.wad", doomwaddir);
+    tntwad = WadPath(doomwaddir, "tnt.wad");
 
 
     // French stuff.
-    doom2fwad = malloc(strlen(doomwaddir)+1+10+1);
-    sprintf(doom2fwad, "%s/doom2f.wad", doomwaddir);
+    doom2fwad = WadPath(doomwaddir, "doom2f.wad");
 
     home = getenv("HOME");
     if (!home)
       I_Error("Please set $HOME to your home directory");
     sprintf(basedefault, "%s/.doomrc", home);
 #endif
+
+    // RDOOM: explicit IWAD, e.g. chosen from the boot menu.
+    {
+	int p = M_CheckParm ("-iwad");
+	if (p && p < myargc-1)
+	{
+	    if (!AddIWAD (myargv[p+1]))
+		I_Error ("-iwad: %s is not a readable IWAD", myargv[p+1]);
+	    printf ("IWAD: %s\n", myargv[p+1]);
+	    return;
+	}
+    }
 
     if (M_CheckParm ("-shdev"))
     {
@@ -666,47 +745,23 @@ void IdentifyVersion (void)
 	return;
     }
 
-    if ( !access (doom2wad,R_OK) )
-    {
-	gamemode = commercial;
-	D_AddFile (doom2wad);
+    if ( !access (doom2wad,R_OK) && AddIWAD (doom2wad) )
 	return;
-    }
 
-    if ( !access (plutoniawad, R_OK ) )
-    {
-      gamemode = commercial;
-      D_AddFile (plutoniawad);
-      return;
-    }
+    if ( !access (plutoniawad,R_OK) && AddIWAD (plutoniawad) )
+	return;
 
-    if ( !access ( tntwad, R_OK ) )
-    {
-      gamemode = commercial;
-      D_AddFile (tntwad);
-      return;
-    }
+    if ( !access (tntwad,R_OK) && AddIWAD (tntwad) )
+	return;
 
-    if ( !access (doomuwad,R_OK) )
-    {
-      gamemode = retail;
-      D_AddFile (doomuwad);
-      return;
-    }
+    if ( !access (doomuwad,R_OK) && AddIWAD (doomuwad) )
+	return;
 
-    if ( !access (doomwad,R_OK) )
-    {
-      gamemode = registered;
-      D_AddFile (doomwad);
-      return;
-    }
+    if ( !access (doomwad,R_OK) && AddIWAD (doomwad) )
+	return;
 
-    if ( !access (doom1wad,R_OK) )
-    {
-      gamemode = shareware;
-      D_AddFile (doom1wad);
-      return;
-    }
+    if ( !access (doom1wad,R_OK) && AddIWAD (doom1wad) )
+	return;
 
     printf("Game mode indeterminate.\n");
     gamemode = indetermined;
@@ -1119,7 +1174,7 @@ void D_DoomMain (void)
 	// for statistics driver
 	extern  void*	statcopy;                            
 
-	statcopy = (void*)atoi(myargv[p+1]);
+	statcopy = (void*)(intptr_t)strtoll(myargv[p+1], NULL, 0);
 	printf ("External statistics registered.\n");
     }
     

@@ -24,6 +24,8 @@
 #ifndef __DOOMTYPE__
 #define __DOOMTYPE__
 
+#include <stdint.h>	// RDOOM: intptr_t for 64-bit-safe pointer arithmetic
+
 
 #ifndef __BYTEBOOL__
 #define __BYTEBOOL__
@@ -37,23 +39,15 @@ typedef unsigned char byte;
 #endif
 
 
-// Predefined with some OS.
-#ifdef LINUX
-#include <values.h>
-#else
+// RDOOM: always define these from <limits.h>. The original pulled them
+// from the obsolete glibc-only <values.h> on Linux.
+#include <limits.h>
 #define MAXCHAR		((char)0x7f)
 #define MAXSHORT	((short)0x7fff)
-
-// Max pos 32-bit int.
-#define MAXINT		((int)0x7fffffff)	
-#define MAXLONG		((long)0x7fffffff)
+#define MAXINT		INT_MAX		// max positive 32-bit int
 #define MINCHAR		((char)0x80)
 #define MINSHORT	((short)0x8000)
-
-// Max negative 32-bit integer.
-#define MININT		((int)0x80000000)	
-#define MINLONG		((long)0x80000000)
-#endif
+#define MININT		INT_MIN		// max negative 32-bit int
 
 
 

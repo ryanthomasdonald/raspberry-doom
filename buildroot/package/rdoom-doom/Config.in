@@ -1,0 +1,7 @@
+config BR2_PACKAGE_RDOOM_DOOM
+	bool "rdoom-doom"
+	select BR2_PACKAGE_LIBDRM
+	help
+	  The DOOM engine (id Software linuxdoom-1.10, made 64-bit
+	  clean) running directly on DRM/KMS and evdev through the
+	  Raspberry DOOM platform layer. Installs /usr/games/rdoom.

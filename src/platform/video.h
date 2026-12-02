@@ -1,0 +1,39 @@
+/*
+ * video.h - fullscreen 8-bit indexed video straight to DRM/KMS.
+ *
+ * No X11, no Wayland, no SDL: we become DRM master, pick the connected
+ * panel's native mode, allocate two "dumb" scanout buffers and page-flip
+ * between them on vblank.
+ */
+#ifndef RDOOM_VIDEO_H
+#define RDOOM_VIDEO_H
+
+#include <stdint.h>
+#include "scale.h"
+
+typedef struct {
+    int src_w, src_h;      /* game resolution, e.g. 320x200 */
+    int rotation;          /* 0/90/180/270, or -1 = auto (portrait panel -> 90) */
+    rs_fit fit;
+    int vsync;             /* 1 = wait for vblank on present */
+    const char *device;    /* NULL = /dev/dri/card* auto-detect */
+} rv_config;
+
+typedef struct {
+    int phys_w, phys_h, refresh_hz;
+    int log_w, log_h, scale_x, scale_y, off_x, off_y, rotation;
+    char connector[32];
+} rv_info;
+
+/* Fills in defaults, then applies the environment overrides
+ * RDOOM_ROTATE=0|90|180|270, RDOOM_FIT=aspect|square, RDOOM_VSYNC=0|1,
+ * RDOOM_DRM_DEVICE=/dev/dri/cardN. */
+void rv_default_config(rv_config *cfg, int src_w, int src_h);
+
+int  rv_init(const rv_config *cfg);
+void rv_get_info(rv_info *info);
+void rv_set_palette(const uint8_t rgb[768]); /* 256 x (r,g,b) */
+void rv_present(const uint8_t *src);         /* src_w * src_h indexed pixels */
+void rv_shutdown(void);
+
+#endif

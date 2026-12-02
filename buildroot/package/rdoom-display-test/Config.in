@@ -1,0 +1,8 @@
+config BR2_PACKAGE_RDOOM_DISPLAY_TEST
+	bool "rdoom-display-test"
+	select BR2_PACKAGE_LIBDRM
+	help
+	  Phase-1 bring-up tool: draws a 320x200 test pattern through
+	  the Raspberry DOOM video (DRM/KMS + integer scaler) and input
+	  (evdev) layers, to verify the panel, rotation, scaling and USB
+	  keyboard/mouse before the DOOM engine is involved.
