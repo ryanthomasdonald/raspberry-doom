@@ -34,6 +34,7 @@ static const char rcsid[] = "$Id: d_net.c,v 1.3 1997/02/03 22:01:47 b1 Exp $";
 #include "g_game.h"
 #include "doomdef.h"
 #include "doomstat.h"
+#include "r_interp.h"
 
 #define	NCMD_EXIT		0x80000000
 #define	NCMD_RETRANSMIT		0x40000000
@@ -367,6 +368,21 @@ void GetPackets (void)
 // sends out a packet
 //
 int      gametime;
+static int oldentertics;	// RDOOM: file scope so it can be resynced
+
+//
+// RDOOM: forget about time that passed while nothing could run: loading
+// a level and the screen melt that follows. Originally the game then
+// fast-forwarded several tics in one frame to "catch up", a visible jump
+// that is much more obvious at 60 FPS. Single player only; the tics
+// themselves (and so demos) are unaffected.
+//
+void D_ResyncTicClock (void)
+{
+    if (netgame)
+	return;
+    gametime = oldentertics = I_GetTime () / ticdup;
+}
 
 void NetUpdate (void)
 {
@@ -641,7 +657,6 @@ void TryRunTics (void)
     int		i;
     int		lowtic;
     int		entertic;
-    static int	oldentertics;
     int		realtics;
     int		availabletics;
     int		counts;
@@ -676,8 +691,12 @@ void TryRunTics (void)
     else
 	counts = availabletics;
     
+    // RDOOM: with an uncapped framerate, don't wait for the next tic when
+    // none is ready: return without running one, and the caller draws an
+    // interpolated frame (paced by the display's vsync). Otherwise exactly
+    // as before.
     if (counts < 1)
-	counts = 1;
+	counts = (uncapped && availabletics < 1) ? 0 : 1;
 		
     frameon++;
 

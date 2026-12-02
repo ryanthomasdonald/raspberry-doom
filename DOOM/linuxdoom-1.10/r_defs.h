@@ -131,6 +131,10 @@ typedef	struct
 
     int			linecount;
     struct line_s**	lines;	// [linecount] size
+
+    // RDOOM: heights at the start of the current tic (see r_interp.c).
+    fixed_t	oldfloorheight;
+    fixed_t	oldceilingheight;
     
 } sector_t;
 

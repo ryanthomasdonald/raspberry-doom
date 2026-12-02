@@ -282,6 +282,11 @@ typedef struct mobj_s
 
     // Thing being chased/attacked for tracers.
     struct mobj_s*	tracer;	
+
+    // RDOOM: position at the start of the current tic, for drawing frames
+    // in between tics (see r_interp.c).
+    fixed_t		oldx, oldy, oldz;
+    angle_t		oldangle;
     
 } mobj_t;
 

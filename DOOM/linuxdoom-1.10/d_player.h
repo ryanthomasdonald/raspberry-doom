@@ -163,6 +163,12 @@ typedef struct player_s
     // True if secret level has been done.
     boolean		didsecret;	
 
+    // RDOOM: view height and weapon sprite offsets at the start of the
+    // current tic, for interpolated frames (see r_interp.c).
+    fixed_t		oldviewz;
+    fixed_t		oldpsp_sx[NUMPSPRITES];
+    fixed_t		oldpsp_sy[NUMPSPRITES];
+
 } player_t;
 
 

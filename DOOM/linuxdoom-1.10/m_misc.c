@@ -191,6 +191,7 @@ extern int	joybstrafe;
 extern int	joybuse;
 extern int	joybspeed;
 extern int	alwaysrun;
+extern int	uncapped;
 
 extern int	viewwidth;
 extern int	viewheight;
@@ -286,8 +287,9 @@ default_t	defaults[] =
     DEFAULT_INT("joyb_use", &joybuse, 3),
     DEFAULT_INT("joyb_speed", &joybspeed, 2),
     DEFAULT_INT("always_run", &alwaysrun, 1),	// RDOOM
+    DEFAULT_INT("uncapped", &uncapped, 1),	// RDOOM: interpolated framerate
 
-    DEFAULT_INT("screenblocks", &screenblocks, 9),
+    DEFAULT_INT("screenblocks", &screenblocks, 10),	// RDOOM: was 9 (bordered); 10 = full width above the status bar
     DEFAULT_INT("detaillevel", &detailLevel, 0),
 
     DEFAULT_INT("snd_channels", &numChannels, 3),
@@ -421,6 +423,9 @@ void M_LoadDefaults (void)
 	char* e = getenv ("RDOOM_ALWAYS_RUN");
 	if (e && *e)
 	    alwaysrun = atoi (e) != 0;
+	e = getenv ("RDOOM_UNCAPPED");
+	if (e && *e)
+	    uncapped = atoi (e) != 0;
     }
 }
 

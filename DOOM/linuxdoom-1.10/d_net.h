@@ -138,6 +138,9 @@ void D_QuitNetGame (void);
 //? how many ticks to run?
 void TryRunTics (void);
 
+// RDOOM: drop time spent loading/wiping instead of catching up on it.
+void D_ResyncTicClock (void);
+
 
 #endif
 

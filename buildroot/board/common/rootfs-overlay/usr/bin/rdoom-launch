@@ -19,7 +19,8 @@ esac
 
 # Exported so the application sees them.
 export RDOOM_ROTATE RDOOM_FIT RDOOM_VSYNC RDOOM_DRM_DEVICE RDOOM_NOVERT \
-	RDOOM_MOUSE_SHIFT RDOOM_ALWAYS_RUN RDOOM_DISPLAY_WAIT
+	RDOOM_MOUSE_SHIFT RDOOM_ALWAYS_RUN RDOOM_DISPLAY_WAIT \
+	RDOOM_UNCAPPED RDOOM_SHOW_FPS
 
 # DOOM keeps its settings (~/.doomrc) in $HOME and writes savegames to the
 # current directory: keep both on the SD card's boot partition so they

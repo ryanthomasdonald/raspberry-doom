@@ -34,6 +34,12 @@ int  rv_init(const rv_config *cfg);
 void rv_get_info(rv_info *info);
 void rv_set_palette(const uint8_t rgb[768]); /* 256 x (r,g,b) */
 void rv_present(const uint8_t *src);         /* src_w * src_h indexed pixels */
+/* Block until the last presented frame is on screen (with vsync: the next
+ * vertical blank). Call this *before* drawing a frame, so the frame is
+ * drawn just after a vblank and shown at the next one; otherwise it is
+ * drawn early and waits inside rv_present, adding a refresh of latency.
+ * Optional: rv_present still waits itself if needed. */
+void rv_wait_ready(void);
 void rv_shutdown(void);
 
 #endif
