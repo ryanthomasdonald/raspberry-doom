@@ -368,6 +368,21 @@ void GetPackets (void)
 // sends out a packet
 //
 int      gametime;
+static int oldentertics;	// RDOOM: file scope so it can be resynced
+
+//
+// RDOOM: forget about time that passed while nothing could run: loading
+// a level and the screen melt that follows. Originally the game then
+// fast-forwarded several tics in one frame to "catch up", a visible jump
+// that is much more obvious at 60 FPS. Single player only; the tics
+// themselves (and so demos) are unaffected.
+//
+void D_ResyncTicClock (void)
+{
+    if (netgame)
+	return;
+    gametime = oldentertics = I_GetTime () / ticdup;
+}
 
 void NetUpdate (void)
 {
@@ -642,7 +657,6 @@ void TryRunTics (void)
     int		i;
     int		lowtic;
     int		entertic;
-    static int	oldentertics;
     int		realtics;
     int		availabletics;
     int		counts;

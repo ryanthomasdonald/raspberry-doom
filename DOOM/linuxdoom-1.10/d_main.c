@@ -245,6 +245,13 @@ void D_Display (void)
 
     if (nodrawers)
 	return;                    // for comparative timing / profiling
+
+    // RDOOM: with an uncapped framerate the loop can get here before the
+    // first tic has set up the title screen; gamestate is then still its
+    // zero default (GS_LEVEL) and a level border would be drawn and melted
+    // away. Draw nothing until a tic has run, as in the original.
+    if (!gametic)
+	return;
 		
     redrawsbar = false;
     
@@ -395,6 +402,8 @@ void D_Display (void)
 	M_Drawer ();                            // menu is drawn even on top of wipes
 	I_FinishUpdate ();                      // page flip or blit buffer
     } while (!done);
+
+    D_ResyncTicClock ();	// RDOOM: no catch-up jump after the melt
 }
 
 
