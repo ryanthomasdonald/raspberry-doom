@@ -1,38 +1,40 @@
 # raspberry-doom
 
-A single-purpose firmware image that turns a **Raspberry Pi 5** into a DOOM
+A single-purpose firmware image that turns a **Raspberry Pi 4** into a DOOM
 machine. There is no desktop, no package manager and no general-purpose OS:
 the Pi boots a minimal [Buildroot](https://buildroot.org) Linux system whose
 only job is to run DOOM fullscreen on the attached display.
 
 The engine is the original id Software `linuxdoom-1.10` release (in `DOOM/`),
 ported to talk directly to the kernel: DRM/KMS for video, evdev for
-keyboard and mouse, and (later) ALSA for sound. No X11, Wayland or SDL.
+keyboard and mouse, and ALSA for sound. No X11, Wayland or SDL.
 
 ## Target hardware
 
-| Part    | Choice |
-|---------|--------|
-| Board   | Raspberry Pi 5 (8 GB) |
-| Display | Raspberry Pi Touch Display 2, 10.1" (Ilitek ILI79600, 1200x1920, 4-lane DSI) |
-| Input   | USB keyboard + USB mouse |
-| Sound   | TBD (an audio HAT); not part of the first milestones |
+The goal is hardware anyone can put together cheaply from standard parts:
 
-A **Raspberry Pi 4 + HDMI monitor** is supported too, as a development and
-proof-of-concept target (`RDOOM_BOARD=pi4`, below). On a 1080p monitor the
-image is integer-scaled 5x5 to 1600x1000, since 6x vertical doesn't fit in
-1080 lines.
+| Part    | Main target | Deluxe option |
+|---------|-------------|---------------|
+| Board   | **Raspberry Pi 4 Model B** (any RAM size) | Raspberry Pi 5 |
+| Display | **Any 1920x1200 HDMI monitor** | Raspberry Pi Touch Display 2, 10.1" (1200x1920 DSI) |
+| Sound   | **The Pi 4's built-in 3.5 mm jack**; no extra hardware | HDMI audio (the Pi 5 has no jack) |
+| Input   | USB keyboard + USB mouse | same |
+
+Other HDMI resolutions work too, with the best integer scale that fits: a
+1080p monitor gets 5x5 = 1600x1000, since 6x vertical doesn't fit in 1080
+lines. The Pi 5 build (`RDOOM_BOARD=pi5`) is ready but hasn't been tested on
+hardware yet.
 
 ### Pixel-perfect scaling
 
 DOOM renders at 320x200 and was designed for a 4:3 CRT, which means its pixels
-were 20% taller than wide. On a 1920x1200 panel that works out to exact
+were 20% taller than wide. On a 1920x1200 screen that works out to exact
 integer factors: **5x horizontally and 6x vertically = 1600x1200**, a true 4:3
 image with 160-pixel pillarbox bars and no interpolation of any kind. Every
 game pixel is an identical 5x6 block of panel pixels.
 
-The Touch Display 2 is natively *portrait* (1200x1920), so the scaler also
-rotates the image by 90 degrees. Both happen in one pass at no extra cost (see
+The Touch Display 2 (deluxe option) is natively *portrait* (1200x1920), so the
+scaler also rotates the image by 90 degrees. Both happen in one pass at no extra cost (see
 `src/platform/scale.c`). A "square pixels" mode (6x6 = 1920x1200) is also
 available.
 
@@ -44,14 +46,17 @@ Development notes (status, design decisions, traps already found, test plan): [`
 DOOM/                     id Software source release (GPL-2.0)
   linuxdoom-1.10/         the engine, ported (changes marked RDOOM)
     i_video_rdoom.c       DOOM <-> src/platform glue (video + input)
-    i_sound_rdoom.c       sound backend (silent for now)
+    i_sound_rdoom.c       DOOM <-> src/platform glue (sound)
 src/platform/             hardware layer shared by all our programs
   scale.c                 integer scaler + rotation (pure C, unit tested)
   video_drm.c             DRM/KMS output: dumb buffers, vsync page flips
   input_evdev.c           USB keyboard/mouse via evdev, hotplug via inotify
+  mixer.c                 sound effect mixer (16 voices, 44.1 kHz stereo)
+  audio_alsa.c            sound output via tinyalsa (Pi 4 headphone jack)
+  audio_wav.c             host-only stand-in that records the mix to a WAV
   video_ppm.c             host-only fake panel that writes PPM images
 src/display-test/         bring-up app (test pattern + input echo)
-src/tests/                host tests for the scaler
+src/tests/                host tests for the scaler and the mixer
 buildroot/                Buildroot external tree (BR2_EXTERNAL)
   configs/                raspberry_doom_pi5_defconfig, raspberry_doom_pi4_defconfig
   board/common/           inittab, launcher, rdoom.env, image scripts, kernel bits
@@ -77,16 +82,16 @@ The first build downloads Buildroot (pinned and hash-checked), a prebuilt
 cross toolchain and the Raspberry Pi kernel, then builds everything. Every
 WAD in the repository's `WADs/` folder goes onto the SD card (see
 `WADs/README.md`). It takes a while; later builds are incremental. The result is
-`output/images/sdcard.img`. Write it to a microSD card with Raspberry Pi
+`output-pi4/images/sdcard.img`. Write it to a microSD card with Raspberry Pi
 Imager ("Use custom") or `dd`.
 
-For the Raspberry Pi 4 build:
+For the Raspberry Pi 5 (deluxe option):
 
 ```bash
-RDOOM_BOARD=pi4 scripts/build.sh
+RDOOM_BOARD=pi5 scripts/build.sh
 ```
 
-That one lands in `output-pi4/images/sdcard.img`. Both boards share the
+That one lands in `output-pi5/images/sdcard.img`. Both boards share the
 download cache.
 
 Other Buildroot targets go through the same script, for example
@@ -102,12 +107,11 @@ Other Buildroot targets go through the same script, for example
 
 ## Current status
 
-**Proof of concept reached: DOOM runs on real hardware.** On a
-Raspberry Pi 4 with a 1080p HDMI monitor, the image boots straight into the
-game and runs stably, with the keyboard and mouse controls working, and it has
-come up cleanly over repeated power cycles. The Pi 5 + Touch Display 2 image
-builds and is verified on the build machine, but waits for that hardware to
-arrive.
+**DOOM runs on a Raspberry Pi 4 with an HDMI monitor.** It boots straight
+into the game, has run stably through overnight demo loops and repeated power
+cycles, renders at a smooth 60 FPS, and plays sound effects through the
+headphone jack. Music is next. The Pi 5 + Touch Display 2 image builds but
+hasn't been tested on hardware yet.
 
 The image boots straight into DOOM. It plays the first IWAD it finds in
 `WADs/` on the boot partition (the build puts the shareware `doom1.wad` there).
@@ -151,6 +155,9 @@ when you quit DOOM).
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
 | `RDOOM_UNCAPPED` | `1` (default) = smooth framerate: one frame per display refresh (60 FPS at 60 Hz), interpolated between DOOM's 35 Hz game tics; `0` = classic 35 FPS |
 | `RDOOM_SHOW_FPS` | `1` = frames-per-second counter in the top right |
+| `RDOOM_AUDIO` | `1` (default) = sound on; `0` = off |
+| `RDOOM_AUDIO_CARD` | output: `Headphones` (Pi 4 jack, default) or an HDMI card such as `vc4hdmi0` |
+| `RDOOM_AUDIO_HW_DB` | jack hardware level in dB: `0` (default) is the loudest clean setting; lower it if needed |
 | `RDOOM_DISPLAY_WAIT` | seconds to wait for the display driver at startup (default 10) |
 | `RDOOM_ALWAYS_RUN` | `1` (default) = always run, `Shift` walks; `0` = original (`Shift` runs) |
 | `RDOOM_NOVERT` | `1` (default) = mouse only turns and never walks; `0` = original behaviour |
@@ -208,7 +215,14 @@ frames bit-identical to the x86-64 build.
 
 ### Known limitations
 
-* **No sound yet** (phase 4).
+* **Sound effects only, no music yet.** Effects play through a software
+  mixer on its own thread: 16 voices, resampled from DOOM's 11,025 Hz to
+  44,100 Hz with linear interpolation, using linuxdoom's stereo panning.
+  The Pi 4 jack is a PWM output that hard-clips above 0 dB of hardware gain,
+  so the hardware level is pinned at 0 dB and all mixing headroom is digital
+  (one full-volume sound peaks at -6 dBFS). The original DOS volume scaling
+  is restored: linuxdoom had dropped it, which made effects quiet and stopped
+  them getting quieter with distance.
 * **Savegames are not compatible with DOS DOOM.** Like linuxdoom, saves are
   raw memory structures, and those are laid out differently on 64-bit. Within
   Raspberry DOOM they work: a save reloaded in a fresh process reproduces the
@@ -238,12 +252,14 @@ frames bit-identical to the x86-64 build.
 2. **Engine port** (done; verified on a Pi 4): `linuxdoom-1.10` 64-bit
    clean on `src/platform`, started by the launcher, with modern controls
    (WASD + E, mouse turning, always run).
-3. **WAD menu**: a boot menu that lists everything in `WADs/` on the SD card
+3. **Smooth 60 FPS** (done; verified on a Pi 4).
+4. **Sound** (in progress): sound effects on the Pi 4 headphone jack are
+   done; music is next.
+5. **WAD menu**: a boot menu that lists everything in `WADs/` on the SD card
    and starts the chosen game.
-4. **Sound**: in-process mixing (replacing the old `sndserv` process) to the
-   chosen audio HAT.
-5. **Polish**: fast boot, read-only root, clean power-off, release image
+6. **Polish**: fast boot, read-only root, clean power-off, release image
    without the debug login.
+7. **Pi 5 + Touch Display 2** bring-up (deluxe option).
 
 ## Licence
 

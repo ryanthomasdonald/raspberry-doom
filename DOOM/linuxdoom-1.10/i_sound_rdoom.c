@@ -2,12 +2,16 @@
 //-----------------------------------------------------------------------------
 //
 // DESCRIPTION:
-//	RDOOM: silent sound/music backend.
+//	RDOOM: sound effects through the platform mixer (src/platform/audio.h).
 //
-//	Replaces i_sound.c (OSS /dev/dsp + external sndserver) until the
-//	audio phase, when in-process mixing to the chosen audio HAT will
-//	live here. i_sound.c is kept in the tree as a reference for its
-//	mixer but is no longer compiled.
+//	Replaces i_sound.c (OSS /dev/dsp + external sndserver). The game-side
+//	logic (channels, priorities, distance and stereo) is unchanged in
+//	s_sound.c; this file turns its I_StartSound() calls into mixer voices.
+//	The mixer runs on its own thread (on the device: ALSA via tinyalsa,
+//	the Pi 4's 3.5 mm jack by default), so I_UpdateSound/I_SubmitSound
+//	have nothing to do. Music is not implemented yet.
+//
+//	i_sound.c is kept in the tree for reference but is not compiled.
 //
 //-----------------------------------------------------------------------------
 
@@ -20,11 +24,53 @@
 #include "doomdef.h"
 #include "sounds.h"
 
+#include "audio.h"	// src/platform
+
+static boolean	audio_ok;
+
+// Decoded view of a sound lump.
+typedef struct
+{
+    const byte*	samples;	// unsigned 8-bit mono
+    int		length;
+    int		rate;
+} sfxdata_t;
+
+static sfxdata_t	sfxdata[NUMSFX];
+
 //
-// Pre-cache every sound effect lump, as the original i_sound.c did:
-// s_sound.c expects sfx->data to be filled in. Sounds missing from the
-// IWAD (e.g. registered-only ones in the shareware WAD) fall back to the
-// pistol, again like the original.
+// A DOOM sound lump (DMX format 3): u16 format = 3, u16 sample rate,
+// u32 sample count, then the samples. The count includes 16 bytes of
+// padding at each end, which DMX skipped; so do we.
+//
+static boolean DecodeSfx (int lump, sfxdata_t* out)
+{
+    const byte*	data = W_CacheLumpNum (lump, PU_STATIC);
+    int		size = W_LumpLength (lump);
+    int		rate, length;
+
+    if (size < 8 || data[0] != 3 || data[1] != 0)
+	return false;
+    rate = data[2] | (data[3] << 8);
+    length = data[4] | (data[5] << 8) | (data[6] << 16) | (data[7] << 24);
+    if (length > size - 8)
+	length = size - 8;
+    out->samples = data + 8;
+    if (length > 32)
+    {
+	out->samples += 16;
+	length -= 32;
+    }
+    out->length = length;
+    out->rate = rate ? rate : 11025;
+    return length > 0;
+}
+
+//
+// Pre-cache every sound effect, as the original i_sound.c did (s_sound.c
+// expects sfx->data to be set). Sounds missing from the IWAD (e.g. the
+// registered-only ones in the shareware WAD) fall back to the pistol,
+// again like the original. Then open the audio output.
 //
 void I_InitSound (void)
 {
@@ -42,18 +88,31 @@ void I_InitSound (void)
 	    lump = W_GetNumForName ("dspistol");
 	S_sfx[i].lumpnum = lump;
 	S_sfx[i].data = W_CacheLumpNum (lump, PU_STATIC);
+	if (!DecodeSfx (lump, &sfxdata[i]))
+	    fprintf (stderr, "I_InitSound: can't decode %s\n", name);
     }
     for (i = 1; i < NUMSFX; i++)
 	if (S_sfx[i].link)
+	{
 	    S_sfx[i].data = S_sfx[i].link->data;
+	    sfxdata[i] = sfxdata[S_sfx[i].link - S_sfx];
+	}
 
-    fprintf (stderr, "I_InitSound: no audio output yet (silent)\n");
+    audio_ok = ra_init () == 0;
+    if (!audio_ok)
+	fprintf (stderr, "I_InitSound: no audio output (silent)\n");
 }
 
-void I_UpdateSound (void) {}
+void I_UpdateSound (void) {}	// mixing happens on the audio thread
 void I_SubmitSound (void) {}
-void I_ShutdownSound (void) {}
 void I_SetChannels (void) {}
+
+void I_ShutdownSound (void)
+{
+    if (audio_ok)
+	ra_shutdown ();
+    audio_ok = false;
+}
 
 int I_GetSfxLumpNum (sfxinfo_t* sfx)
 {
@@ -62,19 +121,57 @@ int I_GetSfxLumpNum (sfxinfo_t* sfx)
     return W_CheckNumForName (namebuf);
 }
 
+//
+// Stereo: vol is 0..127, sep is 0 (hard left) .. 255 (hard right) with
+// 128 centred. Same x^2 law as linuxdoom's i_sound.c.
+//
+static void StereoVolumes (int vol, int sep, int* left, int* right)
+{
+    sep += 1;				// 1..256
+    *left = vol - ((vol * sep * sep) >> 16);
+    sep -= 257;				// -256..-1
+    *right = vol - ((vol * sep * sep) >> 16);
+}
+
 int I_StartSound (int id, int vol, int sep, int pitch, int priority)
 {
-    (void)vol; (void)sep; (void)pitch; (void)priority;
-    return id;
+    int		left, right;
+    sfxdata_t*	s;
+
+    (void)pitch;	// v1.9 played every sound at its normal pitch
+    (void)priority;	// channel priorities are handled in s_sound.c
+    if (!audio_ok || id <= 0 || id >= NUMSFX)
+	return 0;
+    s = &sfxdata[id];
+    if (!s->samples)
+	return 0;
+    StereoVolumes (vol, sep, &left, &right);
+    return ra_play (s->samples, s->length, s->rate, left, right);
 }
 
-void I_StopSound (int handle) { (void)handle; }
-int  I_SoundIsPlaying (int handle) { (void)handle; return 0; }
+void I_StopSound (int handle)
+{
+    if (audio_ok)
+	ra_stop (handle);
+}
+
+int I_SoundIsPlaying (int handle)
+{
+    return audio_ok && ra_playing (handle);
+}
+
 void I_UpdateSoundParams (int handle, int vol, int sep, int pitch)
 {
-    (void)handle; (void)vol; (void)sep; (void)pitch;
+    int		left, right;
+
+    (void)pitch;
+    if (!audio_ok)
+	return;
+    StereoVolumes (vol, sep, &left, &right);
+    ra_set_volume (handle, left, right);
 }
 
+// Music: not yet (next step: MUS playback through a synthesiser).
 void I_InitMusic (void) {}
 void I_ShutdownMusic (void) {}
 void I_SetMusicVolume (int volume) { (void)volume; }

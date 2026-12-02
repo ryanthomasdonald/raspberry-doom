@@ -19,6 +19,12 @@ CC		?= gcc
 PKG_CONFIG	?= pkg-config
 PLATFORM_DIR	?= ../../src/platform
 VIDEO		?= drm
+# Sound output: alsa (device, tinyalsa) or wav (host: records to a file)
+ifeq ($(VIDEO),drm)
+AUDIO		?= alsa
+else
+AUDIO		?= wav
+endif
 O		?= build-$(VIDEO)
 
 CFLAGS		?= -O2 -g
@@ -40,7 +46,10 @@ override CFLAGS	+= -std=gnu11 -fsigned-char -fno-strict-aliasing -fcommon -fwrap
 # Track header dependencies: without this, changing a struct in a header
 # leaves stale objects with the old layout (and silently desyncs demos).
 override CFLAGS	+= -MMD -MP
-LIBS		:= -lm
+LIBS		:= -lm -lpthread
+ifeq ($(AUDIO),alsa)
+LIBS		+= -ltinyalsa
+endif
 
 ifeq ($(VIDEO),drm)
 override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags libdrm)
@@ -114,7 +123,9 @@ OBJS =					\
 		$(O)/i_main.o		\
 		$(O)/platform_scale.o	\
 		$(O)/platform_video.o	\
-		$(O)/platform_input.o
+		$(O)/platform_input.o	\
+		$(O)/platform_mixer.o	\
+		$(O)/platform_audio.o
 
 all: $(O)/rdoom
 
@@ -129,6 +140,10 @@ $(O)/platform_scale.o: $(PLATFORM_DIR)/scale.c | $(O)
 $(O)/platform_video.o: $(PLATFORM_DIR)/video_$(VIDEO).c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_input.o: $(PLATFORM_DIR)/input_evdev.c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(O)/platform_mixer.o: $(PLATFORM_DIR)/mixer.c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(O)/platform_audio.o: $(PLATFORM_DIR)/audio_$(AUDIO).c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(O):

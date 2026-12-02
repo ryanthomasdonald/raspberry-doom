@@ -14,5 +14,8 @@ boot_delay=0
 # mode is used; on 1080p DOOM is scaled 5x5 to 1600x1000 and centred.
 dtoverlay=vc4-kms-v3d
 
+# Analogue audio on the 3.5 mm jack (ALSA card "Headphones").
+dtparam=audio=on
+
 # Put the full PL011 UART on GPIO 14/15 for the serial console.
 dtoverlay=miniuart-bt
