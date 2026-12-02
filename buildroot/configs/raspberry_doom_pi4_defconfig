@@ -66,6 +66,12 @@ BR2_PACKAGE_RDOOM_DOOM=y
 # Bring-up/debug tools (drop for release)
 BR2_PACKAGE_EVTEST=y
 BR2_PACKAGE_TINYALSA_TOOLS=y
+# Standard ALSA tools (aplay, speaker-test, amixer) for A/B tests against
+# Raspberry Pi OS while the headphone jack issue is open.
+BR2_PACKAGE_ALSA_UTILS=y
+BR2_PACKAGE_ALSA_UTILS_APLAY=y
+BR2_PACKAGE_ALSA_UTILS_AMIXER=y
+BR2_PACKAGE_ALSA_UTILS_SPEAKER_TEST=y
 BR2_PACKAGE_LIBDRM_INSTALL_TESTS=y
 BR2_PACKAGE_DROPBEAR=y
 
