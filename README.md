@@ -243,7 +243,8 @@ frames bit-identical to the x86-64 build.
   44,100 Hz with linear interpolation, using linuxdoom's stereo panning.
   The Pi 4 jack is a PWM output that hard-clips above 0 dB of hardware gain,
   so the hardware level is pinned at 0 dB and all mixing headroom is digital
-  (one full-volume sound peaks at -6 dBFS). The original DOS volume scaling
+  (one full-volume sound peaks at -9 dBFS, leaving room for the music). Both
+  volume sliders default to the top, which is clean. The original DOS volume scaling
   is restored: linuxdoom had dropped it, which made effects quiet and stopped
   them getting quieter with distance.
 * **Savegames are not compatible with DOS DOOM.** Like linuxdoom, saves are

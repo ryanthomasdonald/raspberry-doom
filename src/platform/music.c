@@ -25,7 +25,7 @@
 /*
  * Output level, calibrated on the device's FluidSynth (2.5.7) with the
  * bundled TimGM6mb: at the top of the music slider the loudest shareware
- * song (D_E1M2) peaks around -2 dBFS; one sound effect peaks at -6 dBFS.
+ * song (D_E1M2) peaks around -2 dBFS; one sound effect peaks at -9 dBFS.
  * RDOOM_MUSIC_GAIN adjusts from there for louder or quieter soundfonts.
  * (FluidSynth 2.3's reverb is ~8 dB louder than 2.5's, so host builds
  * with an older library sound wetter and louder than the Pi.)
@@ -257,7 +257,7 @@ int rm_init(void)
     fluid_settings_setnum(R.settings, "synth.reverb.room-size", 0.6);
     fluid_settings_setnum(R.settings, "synth.reverb.damp", 0.4);
     fluid_settings_setnum(R.settings, "synth.reverb.width", 1.0);
-    fluid_settings_setnum(R.settings, "synth.reverb.level", 0.7);
+    fluid_settings_setnum(R.settings, "synth.reverb.level", 0.525);  /* 75% of the first tuning (0.7): heavy tracks sounded "cavey" */
     fluid_settings_setstr(R.settings, "synth.midi-bank-select", "gs");
     /* the MIDI player is clocked by rendered samples, not a timer thread */
     fluid_settings_setstr(R.settings, "player.timing-source", "sample");

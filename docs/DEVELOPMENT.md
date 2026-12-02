@@ -98,12 +98,17 @@ mixer unit tests.
     `Headphones`. The jack is PWM, measured at ~56 dB SINAD, and hard-clips
     just above full scale at 0 dB of hardware gain (its control goes to
     +4 dB, which distorts). So the hardware gain is pinned at 0 dB and all
-    headroom is digital: one full-volume sound peaks at -6 dBFS and the sum
+    headroom is digital: one full-volume sound peaks at -9 dBFS (effects
+    master level `RA_SFX_GAIN_Q8`, -3 dB, set by ear against SC-55 music) and the sum
     clamps at full scale.
   - s_sound.c now keeps private 0..127 volumes and the menu passes 0..15 x 8,
     as DOS DOOM did. linuxdoom had dropped the x8, so effects were quiet and
     never attenuated with distance.
   - `snd_channels` defaults to 8 (DOS; linuxdoom had 3).
+  - Effects and music volumes default to 15 (the top; vanilla 8): full
+    volume is clean, so new users can only turn things down. Hardware test
+    with both maxed and lots going on: loudest sample -1.2 dBFS before the
+    -3 dB effects trim. Mouse sensitivity defaults to 6 (vanilla 5).
 * **Music** (`src/platform/mus.c`, `music.c`):
   - DMX's music code was never released, so MUS is sequenced here (`mus.c`,
     pure C, unit tested on hand-made scores and every shareware song) and

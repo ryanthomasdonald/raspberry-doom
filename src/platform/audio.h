@@ -19,6 +19,11 @@
 
 #define RA_OUT_RATE   44100
 #define RA_MAX_VOICES 16
+/* Sound effect master level, Q8 fixed point: 181/256 = -3.0 dB, so one
+ * full-volume effect peaks at -9 dBFS. Leaves headroom when effects and
+ * music are both at the top of their sliders, and balances effects
+ * against the music (tuned by ear on a Pi 4 with an SC-55 soundfont). */
+#define RA_SFX_GAIN_Q8 181
 
 /* Open the output and start the mixing thread. Returns 0 on success,
  * -1 if there is no usable output (the game then runs silently). */

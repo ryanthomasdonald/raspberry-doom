@@ -100,7 +100,9 @@ if [ "${FULL}" = 1 ]; then
 	echo ">>> Sound: 20 s of attract mode (effects + music) under ThreadSanitizer"
 	make -s -C "${ENGINE}" VIDEO=ppm O="${WORK}/tsan" -j"$(nproc)" \
 		CFLAGS="-O1 -g -fsanitize=thread" LDFLAGS="-fsanitize=thread" >/dev/null 2>&1
-	TSAN_OPTIONS="suppressions=${ROOT}/tools/tsan.supp" \
+	# Music dry: the host's FluidSynth may be older, with a much louder
+	# reverb than the device's 2.5.7 (dry output is the same on both).
+	TSAN_OPTIONS="suppressions=${ROOT}/tools/tsan.supp" RDOOM_MUSIC_REVERB=0 \
 	RDOOM_FAKE_AUDIO_OUT="${WORK}/snd.wav" RDOOM_FAKE_VSYNC_HZ=60 \
 		timeout -s INT 20 env HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" \
 		RDOOM_FAKE_FRAME=999999 "${WORK}/tsan/rdoom" > "${WORK}/tsan.txt" 2>&1 || true
@@ -110,7 +112,8 @@ if [ "${FULL}" = 1 ]; then
 		ok "ThreadSanitizer: no data races in game + audio threads"
 	fi
 	grep -q "music: soundfont" "${WORK}/tsan.txt" && ok "music started" || bad "music did not start"
-	# Title music, then demo 1's music and effects, without clipping.
+	# Title music, then demo 1's music and effects, without clipping, with
+	# both volume sliders at their (top) defaults.
 	if python3 -I - "${WORK}/snd.wav" <<'PY'
 import sys, wave, array
 w = wave.open(sys.argv[1]); a = array.array('h'); a.frombytes(w.readframes(w.getnframes()))
