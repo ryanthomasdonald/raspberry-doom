@@ -35,8 +35,9 @@ cd "$HOME/saves" 2>/dev/null || cd /
 # runs, and offers no modalias file for the boot-time scan. So nothing
 # loads it automatically; do it here. (Harmless where there's no such
 # device, e.g. on a Pi 5.)
-if [ "${RDOOM_AUDIO:-1}" != 0 ]; then
-	modprobe -q snd-bcm2835 2>/dev/null
+if [ "${RDOOM_AUDIO:-1}" != 0 ] && [ -d /sys/bus/vchiq-bus ] \
+	&& ! grep -q '^snd_bcm2835 ' /proc/modules; then
+	modprobe snd-bcm2835 || echo "rdoom-launch: modprobe snd-bcm2835 failed" >&2
 fi
 
 # Give the display driver a moment if it is still probing (modules are
