@@ -9,6 +9,11 @@
  * RDOOM_FAKE_OUT may then contain a %d for the frame number. After the
  * last frame it raises SIGTERM so the program exits cleanly. Lets the
  * whole video path be checked on a PC with no DRM device.
+ *
+ * RDOOM_FAKE_VSYNC_HZ=60 makes each present wait for the next simulated
+ * vertical blank, like a real panel with vsync, and RDOOM_FAKE_STATS=1
+ * prints frames per second and how many presented frames were exact
+ * repeats of the previous one.
  */
 #include "video.h"
 
@@ -16,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static struct {
     rs_scaler sc;
@@ -23,6 +29,11 @@ static struct {
     uint32_t *fb;
     int frame, target, every, remaining;
     const char *out;
+    int vsync_hz, stats;
+    long long next_vblank_ns;
+    uint8_t *prev;              /* previous source frame, for repeat stats */
+    int stat_frames, stat_repeats;
+    long long stat_start_ns;
 } P;
 
 void rv_default_config(rv_config *cfg, int src_w, int src_h)
@@ -48,6 +59,9 @@ int rv_init(const rv_config *cfg)
     P.target = (e = getenv("RDOOM_FAKE_FRAME")) ? atoi(e) : 1;
     P.out = (e = getenv("RDOOM_FAKE_OUT")) ? e : "frame.ppm";
     P.every = (e = getenv("RDOOM_FAKE_EVERY")) ? atoi(e) : 0;
+    P.vsync_hz = (e = getenv("RDOOM_FAKE_VSYNC_HZ")) ? atoi(e) : 0;
+    P.stats = (e = getenv("RDOOM_FAKE_STATS")) ? atoi(e) : 0;
+    P.prev = calloc((size_t)cfg->src_w * cfg->src_h, 1);
     P.remaining = (e = getenv("RDOOM_FAKE_COUNT")) ? atoi(e) : 1;
     if (P.remaining < 1)
         P.remaining = 1;
@@ -80,8 +94,42 @@ void rv_set_palette(const uint8_t rgb[768])
                    (uint32_t)rgb[i * 3 + 1] << 8 | rgb[i * 3 + 2];
 }
 
+static long long now_ns(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
 void rv_present(const uint8_t *src)
 {
+    size_t n = (size_t)P.sc.src_w * P.sc.src_h;
+
+    if (P.stats && P.prev) {
+        long long t = now_ns();
+        if (!P.stat_start_ns)
+            P.stat_start_ns = t;
+        P.stat_frames++;
+        if (memcmp(P.prev, src, n) == 0)
+            P.stat_repeats++;
+        memcpy(P.prev, src, n);
+        if (t - P.stat_start_ns >= 1000000000LL) {
+            fprintf(stderr, "video_ppm: %.1f fps, %d of %d frames were "
+                    "repeats\n", P.stat_frames * 1e9 / (t - P.stat_start_ns),
+                    P.stat_repeats, P.stat_frames);
+            P.stat_frames = P.stat_repeats = 0;
+            P.stat_start_ns = t;
+        }
+    }
+    if (P.vsync_hz > 0) {               /* wait for the simulated vblank */
+        long long period = 1000000000LL / P.vsync_hz, t = now_ns();
+        if (P.next_vblank_ns <= t)
+            P.next_vblank_ns = t + period;
+        struct timespec ts = { P.next_vblank_ns / 1000000000LL,
+                               P.next_vblank_ns % 1000000000LL };
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
+        P.next_vblank_ns += period;
+    }
     rs_blit(&P.sc, P.fb, (size_t)P.sc.phys_w * 4, src, P.pal);
     if (++P.frame != P.target || P.remaining <= 0)
         return;
@@ -107,5 +155,7 @@ void rv_shutdown(void)
 {
     rs_free(&P.sc);
     free(P.fb);
+    free(P.prev);
     P.fb = NULL;
+    P.prev = NULL;
 }

@@ -77,6 +77,7 @@ static const char rcsid[] = "$Id: d_main.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 
 
 #include "d_main.h"
+#include "r_interp.h"
 
 //
 // D-DoomLoop()
@@ -191,6 +192,41 @@ extern  boolean setsizeneeded;
 extern  int             showMessages;
 void R_ExecuteSetViewSize (void);
 
+//
+// RDOOM: optional frames-per-second counter in the top right corner
+// (RDOOM_SHOW_FPS=1), to check the uncapped framerate on real hardware.
+//
+void M_WriteText (int x, int y, char* string);	// m_menu.c
+int  M_StringWidth (char* string);
+
+static void D_DrawFPS (void)
+{
+    static int		showfps = -1;
+    static int		frames, fps, lastsecond = -1;
+    int			now;
+    char		buf[16];
+
+    if (showfps < 0)
+    {
+	char* e = getenv ("RDOOM_SHOW_FPS");
+	showfps = e && atoi (e);
+    }
+    if (!showfps)
+	return;
+
+    frames++;
+    now = I_GetTime () / TICRATE;
+    if (now != lastsecond)
+    {
+	if (lastsecond >= 0)
+	    fps = frames / (now - lastsecond);
+	lastsecond = now;
+	frames = 0;
+    }
+    snprintf (buf, sizeof(buf), "%d FPS", fps);
+    M_WriteText (SCREENWIDTH - M_StringWidth (buf) - 2, 2, buf);
+}
+
 void D_Display (void)
 {
     static  boolean		viewactivestate = false;
@@ -231,6 +267,19 @@ void D_Display (void)
 
     if (gamestate == GS_LEVEL && gametic)
 	HU_Erase();
+
+    // RDOOM: with an uncapped framerate, draw the world part of the way
+    // between the last two tics. Not while the game is paused (by the
+    // pause key or, in single player, by the menu) or in -timedemo, which
+    // must draw exactly one frame per tic.
+    {
+	fixed_t frac = FRACUNIT;
+
+	if (uncapped && !singletics && gamestate == GS_LEVEL && !paused
+	    && !(!netgame && menuactive && !demoplayback))
+	    frac = I_GetFracTic ();
+	R_InterpBegin (frac);
+    }
     
     // do buffered drawing
     switch (gamestate)
@@ -270,6 +319,8 @@ void D_Display (void)
 
     if (gamestate == GS_LEVEL && gametic)
 	HU_Drawer ();
+
+    R_InterpEnd ();	// RDOOM: back to the real positions
     
     // clean up border stuff
     if (gamestate != oldgamestate && gamestate != GS_LEVEL)
@@ -314,6 +365,7 @@ void D_Display (void)
 
     // menus go directly to the screen
     M_Drawer ();          // menu is drawn even on top of everything
+    D_DrawFPS ();         // RDOOM
     NetUpdate ();         // send out any new accumulation
 
 

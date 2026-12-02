@@ -40,6 +40,7 @@ rcsid[] = "$Id: p_setup.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "r_interp.h"
 
 #include "s_sound.h"
 
@@ -246,6 +247,8 @@ void P_LoadSectors (int lump)
     {
 	ss->floorheight = SHORT(ms->floorheight)<<FRACBITS;
 	ss->ceilingheight = SHORT(ms->ceilingheight)<<FRACBITS;
+	ss->oldfloorheight = ss->floorheight;		// RDOOM
+	ss->oldceilingheight = ss->ceilingheight;
 	ss->floorpic = R_FlatNumForName(ms->floorpic);
 	ss->ceilingpic = R_FlatNumForName(ms->ceilingpic);
 	ss->lightlevel = SHORT(ms->lightlevel);
@@ -591,6 +594,8 @@ P_SetupLevel
     char	lumpname[9];
     int		lumpnum;
 	
+    R_InterpReset ();	// RDOOM: nothing to interpolate from yet
+
     totalkills = totalitems = totalsecret = wminfo.maxfrags = 0;
     wminfo.partime = 180;
     for (i=0 ; i<MAXPLAYERS ; i++)

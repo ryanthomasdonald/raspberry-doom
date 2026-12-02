@@ -30,6 +30,7 @@ rcsid[] = "$Id: m_bbox.c,v 1.1 1997/02/03 22:45:10 b1 Exp $";
 
 #include <stdarg.h>
 #include <sys/time.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "doomdef.h"
@@ -85,18 +86,35 @@ byte* I_ZoneBase (int*	size)
 // I_GetTime
 // returns time in 1/70th second tics
 //
+// RDOOM: monotonic microsecond clock (gettimeofday can jump when the
+// system time is set, e.g. by NTP), shared with I_GetFracTic.
+static long long I_GetTimeUS (void)
+{
+    struct timespec	ts;
+    static long long	base = -1;
+    long long		now;
+
+    clock_gettime (CLOCK_MONOTONIC, &ts);
+    now = (long long)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+    if (base < 0)
+	base = now;
+    return now - base;
+}
+
 int  I_GetTime (void)
 {
-    struct timeval	tp;
-    struct timezone	tzp;
-    int			newtics;
-    static int		basetime=0;
-  
-    gettimeofday(&tp, &tzp);
-    if (!basetime)
-	basetime = tp.tv_sec;
-    newtics = (tp.tv_sec-basetime)*TICRATE + tp.tv_usec*TICRATE/1000000;
-    return newtics;
+    return (int)(I_GetTimeUS () * TICRATE / 1000000);
+}
+
+//
+// RDOOM: how far we are into the current tic, 0..FRACUNIT-1.
+// Used to draw frames in between tics.
+//
+fixed_t I_GetFracTic (void)
+{
+    long long	t = I_GetTimeUS () * TICRATE;	// in 1/1000000 tics
+
+    return (fixed_t)((t % 1000000) * FRACUNIT / 1000000);
 }
 
 

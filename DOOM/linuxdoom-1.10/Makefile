@@ -37,6 +37,9 @@ override CFLAGS	+= -std=gnu11 -fsigned-char -fno-strict-aliasing -fcommon -fwrap
 		   -Werror=implicit-function-declaration \
 		   -Werror=int-conversion -Werror=pointer-to-int-cast \
 		   -Werror=int-to-pointer-cast
+# Track header dependencies: without this, changing a struct in a header
+# leaves stale objects with the old layout (and silently desyncs demos).
+override CFLAGS	+= -MMD -MP
 LIBS		:= -lm
 
 ifeq ($(VIDEO),drm)
@@ -96,6 +99,7 @@ OBJS =					\
 		$(O)/r_segs.o		\
 		$(O)/r_sky.o		\
 		$(O)/r_things.o		\
+		$(O)/r_interp.o		\
 		$(O)/w_wad.o		\
 		$(O)/wi_stuff.o		\
 		$(O)/v_video.o		\
@@ -129,6 +133,8 @@ $(O)/platform_input.o: $(PLATFORM_DIR)/input_evdev.c | $(O)
 
 $(O):
 	mkdir -p $@
+
+-include $(OBJS:.o=.d)
 
 install: $(O)/rdoom
 	install -D -m 0755 $(O)/rdoom $(DESTDIR)/usr/games/rdoom

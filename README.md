@@ -143,6 +143,8 @@ when you quit DOOM).
 | `RDOOM_ROTATE` | `0`/`90`/`180`/`270`; empty = automatic (portrait panel gets 90). Set `270` if the picture is upside down |
 | `RDOOM_FIT` | `aspect` (5x6, 1600x1200, 4:3) or `square` (6x6, 1920x1200) |
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
+| `RDOOM_UNCAPPED` | `1` (default) = smooth framerate: one frame per display refresh (60 FPS at 60 Hz), interpolated between DOOM's 35 Hz game tics; `0` = classic 35 FPS |
+| `RDOOM_SHOW_FPS` | `1` = frames-per-second counter in the top right |
 | `RDOOM_DISPLAY_WAIT` | seconds to wait for the display driver at startup (default 10) |
 | `RDOOM_ALWAYS_RUN` | `1` (default) = always run, `Shift` walks; `0` = original (`Shift` runs) |
 | `RDOOM_NOVERT` | `1` (default) = mouse only turns and never walks; `0` = original behaviour |
@@ -210,9 +212,14 @@ frames bit-identical to the x86-64 build.
   live on the FAT boot partition. Pulling the power *while* DOOM is writing
   (quitting, or saving) could corrupt that file. A read-only root and safe
   power-off are planned (phase 5).
-* **Frame pacing**: DOOM runs at 35 frames per second and the panel at
-  60 Hz, so frames alternate between one and two refreshes, as on any
-  non-70 Hz display.
+* **Smooth framerate**: DOOM's game logic always runs at 35 tics per
+  second. By default (`RDOOM_UNCAPPED=1`) a frame is drawn on every display
+  refresh, showing things, floors, the view and the weapon part of the way
+  between the last two tics. That gives a steady 60 FPS on a 60 Hz panel,
+  where classic 35 FPS judders (frames alternate between one and two
+  refreshes). The interpolation is drawing-only, so gameplay, demos and
+  savegames are identical to classic mode. It costs up to one tic (~28 ms)
+  of extra display latency. Wall-texture scrolling still steps at 35 Hz.
 * After changing `DOOM/` or `src/`, rebuild those packages with
   `scripts/build.sh rdoom-doom-rebuild rdoom-display-test-rebuild all`.
   Buildroot copies local sources only once.

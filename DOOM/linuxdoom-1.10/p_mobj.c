@@ -527,6 +527,12 @@ P_SpawnMobj
 	mobj->z = z;
 
     mobj->thinker.function.acp1 = (actionf_p1)P_MobjThinker;
+
+    // RDOOM: no motion to interpolate yet
+    mobj->oldx = mobj->x;
+    mobj->oldy = mobj->y;
+    mobj->oldz = mobj->z;
+    mobj->oldangle = mobj->angle;
 	
     P_AddThinker (&mobj->thinker);
 

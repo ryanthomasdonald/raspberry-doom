@@ -75,6 +75,10 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 // pointers; the original 180KB buffer (carved out of screens[1]!) is too small.
 #define SAVEGAMESIZE	0x400000
 #define SAVESTRINGSIZE	24
+// RDOOM: savegames hold raw 64-bit structures; bump this whenever their
+// layout changes so that older saves are refused instead of misread.
+// (Was "version 110".) Must fit VERSIONSIZE (16) bytes.
+#define RDOOM_SAVEVERSION	"rdoom save 2"
 
 
 
@@ -1226,7 +1230,7 @@ void G_DoLoadGame (void)
     
     // skip the description field 
     memset (vcheck,0,sizeof(vcheck)); 
-    sprintf (vcheck,"version %i",VERSION); 
+    sprintf (vcheck,RDOOM_SAVEVERSION); 
     if (strcmp (save_p, vcheck)) 
 	return;				// bad version 
     save_p += VERSIONSIZE; 
@@ -1302,7 +1306,7 @@ void G_DoSaveGame (void)
     memcpy (save_p, description, SAVESTRINGSIZE); 
     save_p += SAVESTRINGSIZE; 
     memset (name2,0,sizeof(name2)); 
-    sprintf (name2,"version %i",VERSION); 
+    sprintf (name2,RDOOM_SAVEVERSION); 
     memcpy (save_p, name2, VERSIONSIZE); 
     save_p += VERSIONSIZE; 
 	 

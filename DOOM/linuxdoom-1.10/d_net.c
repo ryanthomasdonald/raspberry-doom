@@ -34,6 +34,7 @@ static const char rcsid[] = "$Id: d_net.c,v 1.3 1997/02/03 22:01:47 b1 Exp $";
 #include "g_game.h"
 #include "doomdef.h"
 #include "doomstat.h"
+#include "r_interp.h"
 
 #define	NCMD_EXIT		0x80000000
 #define	NCMD_RETRANSMIT		0x40000000
@@ -676,8 +677,12 @@ void TryRunTics (void)
     else
 	counts = availabletics;
     
+    // RDOOM: with an uncapped framerate, don't wait for the next tic when
+    // none is ready: return without running one, and the caller draws an
+    // interpolated frame (paced by the display's vsync). Otherwise exactly
+    // as before.
     if (counts < 1)
-	counts = 1;
+	counts = (uncapped && availabletics < 1) ? 0 : 1;
 		
     frameon++;
 

@@ -25,6 +25,7 @@
 
 #include "d_ticcmd.h"
 #include "d_event.h"
+#include "m_fixed.h"
 
 #ifdef __GNUG__
 #pragma interface
@@ -43,6 +44,9 @@ byte*	I_ZoneBase (int *size);
 // Called by D_DoomLoop,
 // returns current time in tics.
 int I_GetTime (void);
+
+// RDOOM: fraction of the current tic elapsed (0..FRACUNIT-1).
+fixed_t I_GetFracTic (void);
 
 
 //
