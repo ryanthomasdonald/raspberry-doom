@@ -152,10 +152,17 @@ mixer unit tests.
     now runs `modprobe snd-bcm2835`; it also needs `dtparam=audio=on`.
     The audio code waits up to 3 s for the card and lists the cards present
     if it gives up.
-13. **Bluetooth and Wi-Fi are disabled** on the Pi 4 (`disable-bt`,
+13. **`dtparam=` lines bind to the preceding `dtoverlay=`.** With
+    `dtparam=audio=on` *below* `dtoverlay=vc4-kms-v3d`, it set that
+    overlay's own `audio` parameter. The board's audio stayed off, and the
+    firmware put `snd_bcm2835.enable_headphones=0` on the kernel command
+    line: the driver loaded, the vchiq device existed, but no `Headphones`
+    card appeared (second hardware test). Board-level `dtparam`s go above all
+    overlays; the launcher also passes `enable_headphones=1` as a safety net.
+14. **Bluetooth and Wi-Fi are disabled** on the Pi 4 (`disable-bt`,
     `disable-wifi`): unused, they put firmware errors in the boot log, and
     disabling Bluetooth gives the serial console the full PL011 UART.
-14. **Known harmless UBSan reports** (vanilla behaviour, filtered in the
+15. **Known harmless UBSan reports** (vanilla behaviour, filtered in the
     harness): signed wraparound, and visplane `top[]/bottom[]` accessed at
     `[-1]` and `[320]` (these land on deliberate pad bytes).
 
