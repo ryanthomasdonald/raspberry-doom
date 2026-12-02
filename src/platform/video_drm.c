@@ -134,21 +134,39 @@ static int find_output(int fd, drmModeRes *res)
     return V.crtc_id ? 0 : -1;
 }
 
-static int open_card(const char *path)
+/* Open a card that can drive a connected display. On failure, explain why
+ * on stderr: these messages are what you see on screen when it goes wrong. */
+static int open_card(const char *path, int quiet_if_missing)
 {
     int fd = open(path, O_RDWR | O_CLOEXEC);
-    if (fd < 0)
+    if (fd < 0) {
+        if (errno != ENOENT || !quiet_if_missing)
+            fprintf(stderr, "video: %s: %s\n", path, strerror(errno));
         return -1;
+    }
+    const char *why = NULL;
     uint64_t has_dumb = 0;
     drmModeRes *res = NULL;
-    if (drmGetCap(fd, DRM_CAP_DUMB_BUFFER, &has_dumb) < 0 || !has_dumb ||
-        !(res = drmModeGetResources(fd)) || find_output(fd, res) < 0) {
-        if (res)
-            drmModeFreeResources(res);
+    drmVersionPtr ver = drmGetVersion(fd);
+
+    if (drmGetCap(fd, DRM_CAP_DUMB_BUFFER, &has_dumb) < 0 || !has_dumb)
+        why = "no scanout (dumb) buffers - render-only GPU node";
+    else if (!(res = drmModeGetResources(fd)))
+        why = "no display (KMS) resources";
+    else if (find_output(fd, res) < 0)
+        why = "no connected display on any connector";
+
+    if (why)
+        fprintf(stderr, "video: %s (%s): %s\n", path,
+                ver ? ver->name : "?", why);
+    if (ver)
+        drmFreeVersion(ver);
+    if (res)
+        drmModeFreeResources(res);
+    if (why) {
         close(fd);
         return -1;
     }
-    drmModeFreeResources(res);
     return fd;
 }
 
@@ -195,15 +213,18 @@ static void destroy_buf(dumb_buf *b)
 int rv_init(const rv_config *cfg)
 {
     if (cfg->device) {
-        V.fd = open_card(cfg->device);
+        V.fd = open_card(cfg->device, 0);
     } else {
         char path[32];
         for (int i = 0; i < 8 && V.fd < 0; i++) {
             snprintf(path, sizeof(path), "/dev/dri/card%d", i);
-            V.fd = open_card(path);
+            V.fd = open_card(path, 1);
         }
     }
     if (V.fd < 0) {
+        if (access("/dev/dri", F_OK) != 0)
+            fprintf(stderr, "video: /dev/dri does not exist: no display "
+                    "driver is loaded (check 'dmesg' and 'lsmod')\n");
         fprintf(stderr, "video: no DRM device with a connected display\n");
         return -1;
     }

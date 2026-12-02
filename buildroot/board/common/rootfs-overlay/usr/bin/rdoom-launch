@@ -30,9 +30,10 @@ mkdir -p "$HOME/saves" 2>/dev/null
 cd "$HOME/saves" 2>/dev/null || cd /
 
 # Give the display driver a moment if it is still probing (modules are
-# loaded asynchronously by mdev at boot).
+# loaded asynchronously by mdev at boot). The display may be card0 or card1
+# depending on probe order; the application picks the right one.
 i=0
-while [ ! -e /dev/dri/card0 ] && [ $i -lt 50 ]; do
+while ! ls /dev/dri/card* >/dev/null 2>&1 && [ $i -lt 100 ]; do
 	sleep 0.1
 	i=$((i + 1))
 done

@@ -47,6 +47,10 @@ BR2_PACKAGE_RPI_FIRMWARE_CMDLINE_FILE="$(BR2_EXTERNAL_RASPBERRY_DOOM_PATH)/board
 
 # Userspace
 BR2_PACKAGE_BUSYBOX_SHOW_OTHERS=y
+# xz: the Pi kernel compresses its modules (.ko.xz); without this kmod is
+# built without xz support and *no* module (vc4 display driver included)
+# can be loaded.
+BR2_PACKAGE_XZ=y
 BR2_PACKAGE_KMOD=y
 BR2_PACKAGE_KMOD_TOOLS=y
 BR2_PACKAGE_LIBDRM=y
