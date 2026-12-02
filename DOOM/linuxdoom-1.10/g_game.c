@@ -167,6 +167,7 @@ int             joybfire;
 int             joybstrafe; 
 int             joybuse; 
 int             joybspeed; 
+int		alwaysrun;	// RDOOM: run unless the run key is held
  
  
  
@@ -257,7 +258,18 @@ void G_BuildTiccmd (ticcmd_t* cmd)
  
     strafe = gamekeydown[key_strafe] || mousebuttons[mousebstrafe] 
 	|| joybuttons[joybstrafe]; 
-    speed = gamekeydown[key_speed] || joybuttons[joybspeed];
+    // RDOOM: "always run". With it on, holding the run key walks instead.
+    // The old vanilla trick of an out-of-range joyb_speed (e.g. 29), which
+    // read past the end of joybuttons[] to fake a held button, is treated
+    // as always-run rather than reading arbitrary memory.
+    {
+	boolean joyrange = joybspeed >= 0 && joybspeed < 4;
+	boolean held = gamekeydown[key_speed]
+		       || (joyrange && joybuttons[joybspeed]);
+	boolean always = alwaysrun || !joyrange;
+
+	speed = always ? !held : held;
+    }
  
     forward = side = 0;
     

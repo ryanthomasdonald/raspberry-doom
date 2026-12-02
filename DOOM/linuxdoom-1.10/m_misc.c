@@ -190,6 +190,7 @@ extern int	joybfire;
 extern int	joybstrafe;
 extern int	joybuse;
 extern int	joybspeed;
+extern int	alwaysrun;
 
 extern int	viewwidth;
 extern int	viewheight;
@@ -284,6 +285,7 @@ default_t	defaults[] =
     DEFAULT_INT("joyb_strafe", &joybstrafe, 1),
     DEFAULT_INT("joyb_use", &joybuse, 3),
     DEFAULT_INT("joyb_speed", &joybspeed, 2),
+    DEFAULT_INT("always_run", &alwaysrun, 1),	// RDOOM
 
     DEFAULT_INT("screenblocks", &screenblocks, 9),
     DEFAULT_INT("detaillevel", &detailLevel, 0),
@@ -411,6 +413,14 @@ void M_LoadDefaults (void)
 	}
 		
 	fclose (f);
+    }
+
+    // RDOOM: settings in /boot/rdoom.env (exported by rdoom-launch) take
+    // precedence over .doomrc.
+    {
+	char* e = getenv ("RDOOM_ALWAYS_RUN");
+	if (e && *e)
+	    alwaysrun = atoi (e) != 0;
     }
 }
 

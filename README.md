@@ -119,7 +119,7 @@ horizontal only ("novert"; see `RDOOM_NOVERT`).
 | Turn | mouse, or `←` / `→` |
 | Fire | left mouse button, or right `Ctrl` |
 | Use (doors, switches) | `E` |
-| Run | `Shift` (held) |
+| Run | always on; hold `Shift` to walk (see `RDOOM_ALWAYS_RUN`) |
 | Strafe with mouse/arrows | `Alt` (held), or right mouse button |
 | Weapons | `1`–`7` |
 | Automap | `Tab` |
@@ -140,6 +140,7 @@ when you quit DOOM).
 | `RDOOM_FIT` | `aspect` (5x6, 1600x1200, 4:3) or `square` (6x6, 1920x1200) |
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
 | `RDOOM_DISPLAY_WAIT` | seconds to wait for the display driver at startup (default 10) |
+| `RDOOM_ALWAYS_RUN` | `1` (default) = always run, `Shift` walks; `0` = original (`Shift` runs) |
 | `RDOOM_NOVERT` | `1` (default) = mouse only turns and never walks; `0` = original behaviour |
 | `RDOOM_MOUSE_SHIFT` | mouse speed as a power of two (default 2 = x4) |
 
