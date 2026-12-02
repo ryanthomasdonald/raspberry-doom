@@ -126,6 +126,7 @@ horizontal only ("novert"; see `RDOOM_NOVERT`).
 | Run | always on; hold `Shift` to walk (see `RDOOM_ALWAYS_RUN`) |
 | Strafe with mouse/arrows | `Alt` (held), or right mouse button |
 | Weapons | `1`–`7` |
+| View size | `-` / `=` (starts full width above the status bar) |
 | Automap | `Tab` |
 | Menu | `Esc` |
 

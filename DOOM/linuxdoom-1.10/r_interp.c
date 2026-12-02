@@ -127,9 +127,13 @@ void R_InterpBegin (fixed_t frac)
     int		i, p, s;
 
     active = false;
-    // Only when the snapshot is from the start of the tic just run.
+    // Only when the snapshot is from the start of the tic just run, and
+    // not on a level's first tic: that snapshot was taken before the
+    // player was set up (viewz is still a placeholder at floor level and
+    // the weapon sprite still holds the previous level's position), which
+    // made the view rise from the floor as the level appeared.
     if (!snapshot_valid || snapshot_leveltime != leveltime - 1
-	|| frac >= FRACUNIT)
+	|| snapshot_leveltime == 0 || frac >= FRACUNIT)
 	return;
     if (frac < 0)
 	frac = 0;

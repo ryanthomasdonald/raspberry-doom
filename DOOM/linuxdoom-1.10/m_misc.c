@@ -289,7 +289,7 @@ default_t	defaults[] =
     DEFAULT_INT("always_run", &alwaysrun, 1),	// RDOOM
     DEFAULT_INT("uncapped", &uncapped, 1),	// RDOOM: interpolated framerate
 
-    DEFAULT_INT("screenblocks", &screenblocks, 9),
+    DEFAULT_INT("screenblocks", &screenblocks, 10),	// RDOOM: was 9 (bordered); 10 = full width above the status bar
     DEFAULT_INT("detaillevel", &detailLevel, 0),
 
     DEFAULT_INT("snd_channels", &numChannels, 3),
