@@ -4,7 +4,10 @@
  * Pretends to be a panel of RDOOM_FAKE_PANEL=WxH (default 1200x1920, the
  * Touch Display 2 in its native portrait orientation) and writes frame
  * number RDOOM_FAKE_FRAME (default 1) to RDOOM_FAKE_OUT (default
- * frame.ppm), then raises SIGTERM so the program exits cleanly. Lets the
+ * frame.ppm). With RDOOM_FAKE_EVERY=N it keeps going and writes every Nth
+ * frame after that, RDOOM_FAKE_COUNT (default 1) frames in total, and
+ * RDOOM_FAKE_OUT may then contain a %d for the frame number. After the
+ * last frame it raises SIGTERM so the program exits cleanly. Lets the
  * whole video path be checked on a PC with no DRM device.
  */
 #include "video.h"
@@ -18,7 +21,7 @@ static struct {
     rs_scaler sc;
     uint32_t pal[256];
     uint32_t *fb;
-    int frame, target;
+    int frame, target, every, remaining;
     const char *out;
 } P;
 
@@ -44,6 +47,10 @@ int rv_init(const rv_config *cfg)
         sscanf(e, "%dx%d", &pw, &ph);
     P.target = (e = getenv("RDOOM_FAKE_FRAME")) ? atoi(e) : 1;
     P.out = (e = getenv("RDOOM_FAKE_OUT")) ? e : "frame.ppm";
+    P.every = (e = getenv("RDOOM_FAKE_EVERY")) ? atoi(e) : 0;
+    P.remaining = (e = getenv("RDOOM_FAKE_COUNT")) ? atoi(e) : 1;
+    if (P.remaining < 1)
+        P.remaining = 1;
     int rot = cfg->rotation < 0 ? (ph > pw ? 90 : 0) : cfg->rotation;
     if (rs_setup(&P.sc, cfg->src_w, cfg->src_h, pw, ph, (rs_rotation)rot,
                  cfg->fit) < 0)
@@ -76,9 +83,11 @@ void rv_set_palette(const uint8_t rgb[768])
 void rv_present(const uint8_t *src)
 {
     rs_blit(&P.sc, P.fb, (size_t)P.sc.phys_w * 4, src, P.pal);
-    if (++P.frame != P.target)
+    if (++P.frame != P.target || P.remaining <= 0)
         return;
-    FILE *f = fopen(P.out, "wb");
+    char path[512];
+    snprintf(path, sizeof(path), P.out, P.frame);
+    FILE *f = fopen(path, "wb");
     if (f) {
         fprintf(f, "P6\n%d %d\n255\n", P.sc.phys_w, P.sc.phys_h);
         for (int i = 0; i < P.sc.phys_w * P.sc.phys_h; i++) {
@@ -86,9 +95,12 @@ void rv_present(const uint8_t *src)
             fwrite(rgb, 1, 3, f);
         }
         fclose(f);
-        fprintf(stderr, "video_ppm: wrote frame %d to %s\n", P.frame, P.out);
+        fprintf(stderr, "video_ppm: wrote frame %d to %s\n", P.frame, path);
     }
-    raise(SIGTERM);
+    if (--P.remaining > 0 && P.every > 0)
+        P.target += P.every;
+    else
+        raise(SIGTERM);
 }
 
 void rv_shutdown(void)

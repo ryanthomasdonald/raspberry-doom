@@ -9,7 +9,7 @@
 CC         ?= cc
 PKG_CONFIG ?= pkg-config
 CFLAGS     ?= -O2
-CFLAGS     += -std=gnu11 -Wall -Wextra
+override CFLAGS += -std=gnu11 -Wall -Wextra
 DRM_CFLAGS := $(shell $(PKG_CONFIG) --cflags libdrm)
 DRM_LIBS   := $(shell $(PKG_CONFIG) --libs libdrm)
 

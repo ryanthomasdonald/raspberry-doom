@@ -2,18 +2,32 @@
 # rdoom-launch - started by init on tty1.
 #
 # Reads optional settings from /boot/rdoom.env (on the FAT partition, so it
-# can be edited from any PC), then runs the main application. During
-# phase 1 that is the display/input test; it becomes DOOM later.
+# can be edited from any PC), then runs the main application: DOOM, or the
+# display/input test if RDOOM_APP says so.
 #
-# If the application exits cleanly (ESC in the display test) a maintenance
-# login is offered on the panel; after logout init restarts this script.
+# If the application exits cleanly (quitting DOOM, or ESC in the display
+# test) a maintenance login is offered on the panel; after logout init
+# restarts this script. (The WAD selection menu will replace this.)
 
 [ -r /boot/rdoom.env ] && . /boot/rdoom.env
 
-APP="${RDOOM_APP:-/usr/bin/rdoom-display-test}"
+case "${RDOOM_APP:-doom}" in
+	doom)	APP=/usr/games/rdoom ;;
+	test)	APP=/usr/bin/rdoom-display-test ;;
+	*)	APP="$RDOOM_APP" ;;
+esac
 
 # Exported so the application sees them.
-export RDOOM_ROTATE RDOOM_FIT RDOOM_VSYNC RDOOM_DRM_DEVICE
+export RDOOM_ROTATE RDOOM_FIT RDOOM_VSYNC RDOOM_DRM_DEVICE RDOOM_NOVERT \
+	RDOOM_MOUSE_SHIFT
+
+# DOOM keeps its settings (~/.doomrc) in $HOME and writes savegames to the
+# current directory: keep both on the SD card's boot partition so they
+# survive and can be backed up from any PC.
+export HOME=/boot/rdoom
+export DOOMWADDIR=/boot/WADs
+mkdir -p "$HOME/saves" 2>/dev/null
+cd "$HOME/saves" 2>/dev/null || cd /
 
 # Give the display driver a moment if it is still probing (modules are
 # loaded asynchronously by mdev at boot).
@@ -23,11 +37,12 @@ while [ ! -e /dev/dri/card0 ] && [ $i -lt 50 ]; do
 	i=$((i + 1))
 done
 
-"$APP"
+# shellcheck disable=SC2086 # RDOOM_ARGS is deliberately word-split
+"$APP" $RDOOM_ARGS
 status=$?
 
 if [ $status -eq 0 ]; then
 	exec /sbin/getty -L tty1 0 vt100
 fi
-echo "rdoom-launch: $APP exited with status $status, restarting" >&2
-sleep 2
+echo "rdoom-launch: $APP exited with status $status; restarting in 10s" >&2
+sleep 10

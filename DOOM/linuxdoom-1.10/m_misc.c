@@ -222,79 +222,85 @@ extern char*	chat_macros[];
 
 
 
+// RDOOM: the original stored string pointers in the int fields below,
+// which cannot work with 64-bit pointers. String settings now have their
+// own field: an entry is a string if defaultstring is non-NULL, in which
+// case location really points at a char*.
 typedef struct
 {
     char*	name;
-    int*	location;
+    void*	location;
     int		defaultvalue;
-    int		scantranslate;		// PC scan code hack
-    int		untranslated;		// lousy hack
+    char*	defaultstring;
 } default_t;
+
+#define DEFAULT_INT(n, loc, v)	{ n, loc, v, NULL }
+#define DEFAULT_STR(n, loc, v)	{ n, loc, 0, v }
 
 default_t	defaults[] =
 {
-    {"mouse_sensitivity",&mouseSensitivity, 5},
-    {"sfx_volume",&snd_SfxVolume, 8},
-    {"music_volume",&snd_MusicVolume, 8},
-    {"show_messages",&showMessages, 1},
+    DEFAULT_INT("mouse_sensitivity", &mouseSensitivity, 5),
+    DEFAULT_INT("sfx_volume", &snd_SfxVolume, 8),
+    DEFAULT_INT("music_volume", &snd_MusicVolume, 8),
+    DEFAULT_INT("show_messages", &showMessages, 1),
     
 
 #ifdef NORMALUNIX
-    {"key_right",&key_right, KEY_RIGHTARROW},
-    {"key_left",&key_left, KEY_LEFTARROW},
-    {"key_up",&key_up, KEY_UPARROW},
-    {"key_down",&key_down, KEY_DOWNARROW},
-    {"key_strafeleft",&key_strafeleft, ','},
-    {"key_straferight",&key_straferight, '.'},
+    DEFAULT_INT("key_right", &key_right, KEY_RIGHTARROW),
+    DEFAULT_INT("key_left", &key_left, KEY_LEFTARROW),
+    DEFAULT_INT("key_up", &key_up, KEY_UPARROW),
+    DEFAULT_INT("key_down", &key_down, KEY_DOWNARROW),
+    DEFAULT_INT("key_strafeleft", &key_strafeleft, ','),
+    DEFAULT_INT("key_straferight", &key_straferight, '.'),
 
-    {"key_fire",&key_fire, KEY_RCTRL},
-    {"key_use",&key_use, ' '},
-    {"key_strafe",&key_strafe, KEY_RALT},
-    {"key_speed",&key_speed, KEY_RSHIFT},
+    DEFAULT_INT("key_fire", &key_fire, KEY_RCTRL),
+    DEFAULT_INT("key_use", &key_use, ' '),
+    DEFAULT_INT("key_strafe", &key_strafe, KEY_RALT),
+    DEFAULT_INT("key_speed", &key_speed, KEY_RSHIFT),
 
 // UNIX hack, to be removed. 
 #ifdef SNDSERV
-    {"sndserver", (int *) &sndserver_filename, (int) "sndserver"},
-    {"mb_used", &mb_used, 2},
+    DEFAULT_STR("sndserver", &sndserver_filename, "sndserver"),
+    DEFAULT_INT("mb_used", &mb_used, 2),
 #endif
     
 #endif
 
 #ifdef LINUX
-    {"mousedev", (int*)&mousedev, (int)"/dev/ttyS0"},
-    {"mousetype", (int*)&mousetype, (int)"microsoft"},
+    DEFAULT_STR("mousedev", &mousedev, "/dev/ttyS0"),
+    DEFAULT_STR("mousetype", &mousetype, "microsoft"),
 #endif
 
-    {"use_mouse",&usemouse, 1},
-    {"mouseb_fire",&mousebfire,0},
-    {"mouseb_strafe",&mousebstrafe,1},
-    {"mouseb_forward",&mousebforward,2},
+    DEFAULT_INT("use_mouse", &usemouse, 1),
+    DEFAULT_INT("mouseb_fire", &mousebfire, 0),
+    DEFAULT_INT("mouseb_strafe", &mousebstrafe, 1),
+    DEFAULT_INT("mouseb_forward", &mousebforward, 2),
 
-    {"use_joystick",&usejoystick, 0},
-    {"joyb_fire",&joybfire,0},
-    {"joyb_strafe",&joybstrafe,1},
-    {"joyb_use",&joybuse,3},
-    {"joyb_speed",&joybspeed,2},
+    DEFAULT_INT("use_joystick", &usejoystick, 0),
+    DEFAULT_INT("joyb_fire", &joybfire, 0),
+    DEFAULT_INT("joyb_strafe", &joybstrafe, 1),
+    DEFAULT_INT("joyb_use", &joybuse, 3),
+    DEFAULT_INT("joyb_speed", &joybspeed, 2),
 
-    {"screenblocks",&screenblocks, 9},
-    {"detaillevel",&detailLevel, 0},
+    DEFAULT_INT("screenblocks", &screenblocks, 9),
+    DEFAULT_INT("detaillevel", &detailLevel, 0),
 
-    {"snd_channels",&numChannels, 3},
+    DEFAULT_INT("snd_channels", &numChannels, 3),
 
 
 
-    {"usegamma",&usegamma, 0},
+    DEFAULT_INT("usegamma", &usegamma, 0),
 
-    {"chatmacro0", (int *) &chat_macros[0], (int) HUSTR_CHATMACRO0 },
-    {"chatmacro1", (int *) &chat_macros[1], (int) HUSTR_CHATMACRO1 },
-    {"chatmacro2", (int *) &chat_macros[2], (int) HUSTR_CHATMACRO2 },
-    {"chatmacro3", (int *) &chat_macros[3], (int) HUSTR_CHATMACRO3 },
-    {"chatmacro4", (int *) &chat_macros[4], (int) HUSTR_CHATMACRO4 },
-    {"chatmacro5", (int *) &chat_macros[5], (int) HUSTR_CHATMACRO5 },
-    {"chatmacro6", (int *) &chat_macros[6], (int) HUSTR_CHATMACRO6 },
-    {"chatmacro7", (int *) &chat_macros[7], (int) HUSTR_CHATMACRO7 },
-    {"chatmacro8", (int *) &chat_macros[8], (int) HUSTR_CHATMACRO8 },
-    {"chatmacro9", (int *) &chat_macros[9], (int) HUSTR_CHATMACRO9 }
+    DEFAULT_STR("chatmacro0", &chat_macros[0], HUSTR_CHATMACRO0),
+    DEFAULT_STR("chatmacro1", &chat_macros[1], HUSTR_CHATMACRO1),
+    DEFAULT_STR("chatmacro2", &chat_macros[2], HUSTR_CHATMACRO2),
+    DEFAULT_STR("chatmacro3", &chat_macros[3], HUSTR_CHATMACRO3),
+    DEFAULT_STR("chatmacro4", &chat_macros[4], HUSTR_CHATMACRO4),
+    DEFAULT_STR("chatmacro5", &chat_macros[5], HUSTR_CHATMACRO5),
+    DEFAULT_STR("chatmacro6", &chat_macros[6], HUSTR_CHATMACRO6),
+    DEFAULT_STR("chatmacro7", &chat_macros[7], HUSTR_CHATMACRO7),
+    DEFAULT_STR("chatmacro8", &chat_macros[8], HUSTR_CHATMACRO8),
+    DEFAULT_STR("chatmacro9", &chat_macros[9], HUSTR_CHATMACRO9)
 
 };
 
@@ -317,10 +323,9 @@ void M_SaveDefaults (void)
 		
     for (i=0 ; i<numdefaults ; i++)
     {
-	if (defaults[i].defaultvalue > -0xfff
-	    && defaults[i].defaultvalue < 0xfff)
+	if (!defaults[i].defaultstring)
 	{
-	    v = *defaults[i].location;
+	    v = *(int *) defaults[i].location;
 	    fprintf (f,"%s\t\t%i\n",defaults[i].name,v);
 	} else {
 	    fprintf (f,"%s\t\t\"%s\"\n",defaults[i].name,
@@ -351,7 +356,12 @@ void M_LoadDefaults (void)
     // set everything to base values
     numdefaults = sizeof(defaults)/sizeof(defaults[0]);
     for (i=0 ; i<numdefaults ; i++)
-	*defaults[i].location = defaults[i].defaultvalue;
+    {
+	if (defaults[i].defaultstring)
+	    *(char **) defaults[i].location = defaults[i].defaultstring;
+	else
+	    *(int *) defaults[i].location = defaults[i].defaultvalue;
+    }
     
     // check for a custom default file
     i = M_CheckParm ("-config");
@@ -388,11 +398,10 @@ void M_LoadDefaults (void)
 		for (i=0 ; i<numdefaults ; i++)
 		    if (!strcmp(def, defaults[i].name))
 		    {
-			if (!isstring)
-			    *defaults[i].location = parm;
-			else
-			    *defaults[i].location =
-				(int) newstring;
+			if (!isstring && !defaults[i].defaultstring)
+			    *(int *) defaults[i].location = parm;
+			else if (isstring && defaults[i].defaultstring)
+			    *(char **) defaults[i].location = newstring;
 			break;
 		    }
 	    }

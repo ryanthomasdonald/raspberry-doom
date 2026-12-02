@@ -48,7 +48,7 @@ rcsid[] = "$Id: m_bbox.c,v 1.1 1997/02/03 22:45:10 b1 Exp $";
 
 
 
-int	mb_used = 6;
+int	mb_used = 32;	// RDOOM: was 6; 64-bit structures are larger and we have RAM to spare
 
 
 void

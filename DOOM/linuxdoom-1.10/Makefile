@@ -1,95 +1,139 @@
 ################################################################
 #
-# $Id:$
+# Raspberry DOOM build of linuxdoom-1.10.
 #
-# $Log:$
+# The X11 video/input (i_video.c) and OSS/sndserver sound (i_sound.c)
+# backends are replaced by i_video_rdoom.c, i_keymap_rdoom.c and
+# i_sound_rdoom.c on top of the shared platform layer in src/platform.
 #
-CC=  gcc  # gcc or g++
+#   make                 DRM/KMS build (the real thing; needs libdrm)
+#   make VIDEO=ppm       host build that renders to PPM files instead,
+#                        for testing on a PC without a display
+#
+# Cross-compiling (Buildroot) only needs CC, CFLAGS, PKG_CONFIG and
+# PLATFORM_DIR overridden.
+#
+################################################################
 
-CFLAGS=-g -Wall -DNORMALUNIX -DLINUX # -DUSEASM 
-LDFLAGS=-L/usr/X11R6/lib
-LIBS=-lXext -lX11 -lnsl -lm
+CC		?= gcc
+PKG_CONFIG	?= pkg-config
+PLATFORM_DIR	?= ../../src/platform
+VIDEO		?= drm
+O		?= build-$(VIDEO)
 
-# subdirectory for objects
-O=linux
+CFLAGS		?= -O2 -g
+# -fsigned-char: DOOM relies on signed char (ticcmd_t movement) and char
+#                is unsigned on ARM.
+# -fno-strict-aliasing: 1993 code type-puns freely.
+# -fcommon: several globals are defined in more than one file.
+# -fwrapv: the game logic relies on signed integer wraparound (angles,
+#          random spreads); make it defined so the optimiser keeps it.
+# -std=gnu11: C23 (GCC 15 default) makes true/false keywords, which
+#             clashes with doomtype.h.
+override CFLAGS	+= -std=gnu11 -fsigned-char -fno-strict-aliasing -fcommon -fwrapv \
+		   -DNORMALUNIX -DLINUX -I$(PLATFORM_DIR) \
+		   -Wall -Wno-unused -Wno-parentheses -Wno-pointer-sign \
+		   -Wno-missing-braces -Wno-misleading-indentation \
+		   -Werror=implicit-function-declaration \
+		   -Werror=int-conversion -Werror=pointer-to-int-cast \
+		   -Werror=int-to-pointer-cast
+LIBS		:= -lm
 
-# not too sophisticated dependency
-OBJS=				\
+ifeq ($(VIDEO),drm)
+override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags libdrm)
+LIBS		+= $(shell $(PKG_CONFIG) --libs libdrm)
+endif
+
+OBJS =					\
 		$(O)/doomdef.o		\
 		$(O)/doomstat.o		\
 		$(O)/dstrings.o		\
 		$(O)/i_system.o		\
-		$(O)/i_sound.o		\
-		$(O)/i_video.o		\
-		$(O)/i_net.o			\
-		$(O)/tables.o			\
+		$(O)/i_sound_rdoom.o	\
+		$(O)/i_video_rdoom.o	\
+		$(O)/i_keymap_rdoom.o	\
+		$(O)/i_net.o		\
+		$(O)/tables.o		\
 		$(O)/f_finale.o		\
 		$(O)/f_wipe.o 		\
-		$(O)/d_main.o			\
-		$(O)/d_net.o			\
+		$(O)/d_main.o		\
+		$(O)/d_net.o		\
 		$(O)/d_items.o		\
-		$(O)/g_game.o			\
-		$(O)/m_menu.o			\
-		$(O)/m_misc.o			\
+		$(O)/g_game.o		\
+		$(O)/m_menu.o		\
+		$(O)/m_misc.o		\
 		$(O)/m_argv.o  		\
-		$(O)/m_bbox.o			\
+		$(O)/m_bbox.o		\
 		$(O)/m_fixed.o		\
-		$(O)/m_swap.o			\
+		$(O)/m_swap.o		\
 		$(O)/m_cheat.o		\
 		$(O)/m_random.o		\
-		$(O)/am_map.o			\
+		$(O)/am_map.o		\
 		$(O)/p_ceilng.o		\
 		$(O)/p_doors.o		\
 		$(O)/p_enemy.o		\
 		$(O)/p_floor.o		\
 		$(O)/p_inter.o		\
 		$(O)/p_lights.o		\
-		$(O)/p_map.o			\
+		$(O)/p_map.o		\
 		$(O)/p_maputl.o		\
 		$(O)/p_plats.o		\
-		$(O)/p_pspr.o			\
+		$(O)/p_pspr.o		\
 		$(O)/p_setup.o		\
 		$(O)/p_sight.o		\
-		$(O)/p_spec.o			\
+		$(O)/p_spec.o		\
 		$(O)/p_switch.o		\
-		$(O)/p_mobj.o			\
+		$(O)/p_mobj.o		\
 		$(O)/p_telept.o		\
-		$(O)/p_tick.o			\
+		$(O)/p_tick.o		\
 		$(O)/p_saveg.o		\
-		$(O)/p_user.o			\
-		$(O)/r_bsp.o			\
-		$(O)/r_data.o			\
-		$(O)/r_draw.o			\
-		$(O)/r_main.o			\
+		$(O)/p_user.o		\
+		$(O)/r_bsp.o		\
+		$(O)/r_data.o		\
+		$(O)/r_draw.o		\
+		$(O)/r_main.o		\
 		$(O)/r_plane.o		\
-		$(O)/r_segs.o			\
-		$(O)/r_sky.o			\
+		$(O)/r_segs.o		\
+		$(O)/r_sky.o		\
 		$(O)/r_things.o		\
-		$(O)/w_wad.o			\
+		$(O)/w_wad.o		\
 		$(O)/wi_stuff.o		\
 		$(O)/v_video.o		\
-		$(O)/st_lib.o			\
+		$(O)/st_lib.o		\
 		$(O)/st_stuff.o		\
 		$(O)/hu_stuff.o		\
-		$(O)/hu_lib.o			\
+		$(O)/hu_lib.o		\
 		$(O)/s_sound.o		\
-		$(O)/z_zone.o			\
-		$(O)/info.o				\
-		$(O)/sounds.o
+		$(O)/z_zone.o		\
+		$(O)/info.o		\
+		$(O)/sounds.o		\
+		$(O)/i_main.o		\
+		$(O)/platform_scale.o	\
+		$(O)/platform_video.o	\
+		$(O)/platform_input.o
 
-all:	 $(O)/linuxxdoom
+all: $(O)/rdoom
 
-clean:
-	rm -f *.o *~ *.flc
-	rm -f linux/*
+$(O)/rdoom: $(OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) -o $@ $(LIBS)
 
-$(O)/linuxxdoom:	$(OBJS) $(O)/i_main.o
-	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) $(O)/i_main.o \
-	-o $(O)/linuxxdoom $(LIBS)
-
-$(O)/%.o:	%.c
+$(O)/%.o: %.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-#############################################################
-#
-#############################################################
+$(O)/platform_scale.o: $(PLATFORM_DIR)/scale.c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(O)/platform_video.o: $(PLATFORM_DIR)/video_$(VIDEO).c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(O)/platform_input.o: $(PLATFORM_DIR)/input_evdev.c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(O):
+	mkdir -p $@
+
+install: $(O)/rdoom
+	install -D -m 0755 $(O)/rdoom $(DESTDIR)/usr/games/rdoom
+
+clean:
+	rm -rf build-* linux
+
+.PHONY: all install clean

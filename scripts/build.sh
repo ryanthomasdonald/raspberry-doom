@@ -3,7 +3,9 @@
 #
 #   scripts/build.sh                 configure (first run) and build
 #   scripts/build.sh menuconfig      any Buildroot make target
-#   scripts/build.sh linux-rebuild   ...
+#   scripts/build.sh rdoom-doom-rebuild all
+#                                    rebuild after changing DOOM/ or src/
+#                                    (Buildroot copies local sources once)
 #
 # Buildroot itself is downloaded (pinned version, hash-checked) into
 # .buildroot/ and builds into output/. The result is output/images/sdcard.img.
@@ -34,7 +36,11 @@ make_br() {
 	make -C "${BR_DIR}" O="${OUT}" BR2_EXTERNAL="${ROOT}/buildroot" "$@"
 }
 
-if [ ! -f "${OUT}/.config" ]; then
+# (Re)apply the defconfig on the first run and whenever the committed one
+# changes. Note: this discards local 'menuconfig' edits; save those with
+# 'scripts/build.sh savedefconfig' first.
+DEFCONFIG_FILE="${ROOT}/buildroot/configs/${DEFCONFIG}"
+if [ ! -f "${OUT}/.config" ] || [ "${DEFCONFIG_FILE}" -nt "${OUT}/.config" ]; then
 	make_br "${DEFCONFIG}"
 fi
 
