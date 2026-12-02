@@ -1,0 +1,33 @@
+#!/bin/sh
+# rdoom-launch - started by init on tty1.
+#
+# Reads optional settings from /boot/rdoom.env (on the FAT partition, so it
+# can be edited from any PC), then runs the main application. During
+# phase 1 that is the display/input test; it becomes DOOM later.
+#
+# If the application exits cleanly (ESC in the display test) a maintenance
+# login is offered on the panel; after logout init restarts this script.
+
+[ -r /boot/rdoom.env ] && . /boot/rdoom.env
+
+APP="${RDOOM_APP:-/usr/bin/rdoom-display-test}"
+
+# Exported so the application sees them.
+export RDOOM_ROTATE RDOOM_FIT RDOOM_VSYNC RDOOM_DRM_DEVICE
+
+# Give the display driver a moment if it is still probing (modules are
+# loaded asynchronously by mdev at boot).
+i=0
+while [ ! -e /dev/dri/card0 ] && [ $i -lt 50 ]; do
+	sleep 0.1
+	i=$((i + 1))
+done
+
+"$APP"
+status=$?
+
+if [ $status -eq 0 ]; then
+	exec /sbin/getty -L tty1 0 vt100
+fi
+echo "rdoom-launch: $APP exited with status $status, restarting" >&2
+sleep 2

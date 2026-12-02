@@ -1,0 +1,22 @@
+# Raspberry DOOM - Raspberry Pi 5 boot configuration (read by the firmware).
+# See https://www.raspberrypi.com/documentation/computers/config_txt.html
+
+kernel=Image
+arm_64bit=1
+disable_splash=1
+boot_delay=0
+
+# KMS display driver (vc4/HVS on the Pi 5).
+dtoverlay=vc4-kms-v3d
+
+# Raspberry Pi Touch Display 2, 10.1" (Ilitek ILI79600, 1200x1920 portrait,
+# 4-lane DSI). The panel is natively portrait; Raspberry DOOM rotates in
+# software while it scales, so no rotation is set here.
+#
+# The overlay drives the connector labelled "CAM/DISP 1" by default. If the
+# ribbon is in "CAM/DISP 0" instead, change the line to:
+#   dtoverlay=vc4-kms-dsi-ili79600-10-1inch,dsi0
+display_auto_detect=0
+dtoverlay=vc4-kms-dsi-ili79600-10-1inch
+
+# For an HDMI monitor instead of the panel, comment out the line above.

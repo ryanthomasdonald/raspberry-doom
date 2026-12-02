@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Build the Raspberry DOOM SD card image.
+#
+#   scripts/build.sh                 configure (first run) and build
+#   scripts/build.sh menuconfig      any Buildroot make target
+#   scripts/build.sh linux-rebuild   ...
+#
+# Buildroot itself is downloaded (pinned version, hash-checked) into
+# .buildroot/ and builds into output/. The result is output/images/sdcard.img.
+set -euo pipefail
+
+BR_VERSION=2026.08.2
+BR_SHA256=bc9497c8e3a734c277e541e2f7fcf9a6275dc92f75bd2f753b05981c54be8705
+DEFCONFIG=raspberry_doom_pi5_defconfig
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BR_DIR="${ROOT}/.buildroot/buildroot-${BR_VERSION}"
+OUT="${RDOOM_OUTPUT:-${ROOT}/output}"
+DL="${BR2_DL_DIR:-${ROOT}/.buildroot/dl}"
+
+if [ ! -d "${BR_DIR}" ]; then
+	mkdir -p "${ROOT}/.buildroot"
+	tarball="${ROOT}/.buildroot/buildroot-${BR_VERSION}.tar.xz"
+	echo ">>> Downloading Buildroot ${BR_VERSION}"
+	curl -fL -o "${tarball}" \
+		"https://buildroot.org/downloads/buildroot-${BR_VERSION}.tar.xz"
+	echo "${BR_SHA256}  ${tarball}" | sha256sum -c -
+	tar -C "${ROOT}/.buildroot" -xf "${tarball}"
+	rm -f "${tarball}"
+fi
+
+export BR2_DL_DIR="${DL}"
+make_br() {
+	make -C "${BR_DIR}" O="${OUT}" BR2_EXTERNAL="${ROOT}/buildroot" "$@"
+}
+
+if [ ! -f "${OUT}/.config" ]; then
+	make_br "${DEFCONFIG}"
+fi
+
+if [ $# -gt 0 ]; then
+	make_br "$@"
+else
+	make_br
+	echo
+	echo ">>> Done: ${OUT}/images/sdcard.img"
+fi

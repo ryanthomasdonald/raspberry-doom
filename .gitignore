@@ -1,0 +1,13 @@
+# Buildroot download and build output (see scripts/build.sh)
+/.buildroot/
+/output/
+
+# Host builds of the platform code
+/src/rdoom-display-test
+/src/tests/test_scale
+/src/tests/display-test-ppm
+/src/tests/out/
+
+# Game data is never committed (doom1.wad is fetched at build time)
+*.wad
+*.WAD
