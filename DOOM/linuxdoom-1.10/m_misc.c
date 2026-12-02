@@ -246,15 +246,18 @@ default_t	defaults[] =
     
 
 #ifdef NORMALUNIX
+    // RDOOM: modern FPS layout. W/S walk, A/D strafe, E uses; the mouse
+    // (or the arrow keys) turns. Originally: arrows walk/turn, ',' and '.'
+    // strafe, space uses. Everything can still be rebound in .doomrc.
     DEFAULT_INT("key_right", &key_right, KEY_RIGHTARROW),
     DEFAULT_INT("key_left", &key_left, KEY_LEFTARROW),
-    DEFAULT_INT("key_up", &key_up, KEY_UPARROW),
-    DEFAULT_INT("key_down", &key_down, KEY_DOWNARROW),
-    DEFAULT_INT("key_strafeleft", &key_strafeleft, ','),
-    DEFAULT_INT("key_straferight", &key_straferight, '.'),
+    DEFAULT_INT("key_up", &key_up, 'w'),
+    DEFAULT_INT("key_down", &key_down, 's'),
+    DEFAULT_INT("key_strafeleft", &key_strafeleft, 'a'),
+    DEFAULT_INT("key_straferight", &key_straferight, 'd'),
 
     DEFAULT_INT("key_fire", &key_fire, KEY_RCTRL),
-    DEFAULT_INT("key_use", &key_use, ' '),
+    DEFAULT_INT("key_use", &key_use, 'e'),
     DEFAULT_INT("key_strafe", &key_strafe, KEY_RALT),
     DEFAULT_INT("key_speed", &key_speed, KEY_RSHIFT),
 

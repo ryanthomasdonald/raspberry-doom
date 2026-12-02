@@ -107,6 +107,27 @@ password `doom`, a **development-only** setting); logging out restarts DOOM.
 The same login is available on the Pi 5's debug UART (115200 baud) and over
 SSH (Ethernet, DHCP).
 
+### Controls
+
+The default bindings follow a modern FPS layout. Mouse turning is
+horizontal only ("novert"; see `RDOOM_NOVERT`).
+
+| Action | Keys / mouse |
+|--------|--------------|
+| Walk forward / back | `W` / `S` (middle mouse button also walks forward) |
+| Strafe left / right | `A` / `D` |
+| Turn | mouse, or `←` / `→` |
+| Fire | left mouse button, or right `Ctrl` |
+| Use (doors, switches) | `E` |
+| Run | `Shift` (held) |
+| Strafe with mouse/arrows | `Alt` (held), or right mouse button |
+| Weapons | `1`–`7` |
+| Automap | `Tab` |
+| Menu | `Esc` |
+
+Bindings can be changed in `rdoom/.doomrc` on the boot partition (written
+when you quit DOOM).
+
 ### Settings: `rdoom.env`
 
 `rdoom.env` on the boot partition is read at every start:
@@ -118,6 +139,7 @@ SSH (Ethernet, DHCP).
 | `RDOOM_ROTATE` | `0`/`90`/`180`/`270`; empty = automatic (portrait panel gets 90). Set `270` if the picture is upside down |
 | `RDOOM_FIT` | `aspect` (5x6, 1600x1200, 4:3) or `square` (6x6, 1920x1200) |
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
+| `RDOOM_DISPLAY_WAIT` | seconds to wait for the display driver at startup (default 10) |
 | `RDOOM_NOVERT` | `1` (default) = mouse only turns and never walks; `0` = original behaviour |
 | `RDOOM_MOUSE_SHIFT` | mouse speed as a power of two (default 2 = x4) |
 

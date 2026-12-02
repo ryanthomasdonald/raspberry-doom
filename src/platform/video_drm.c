@@ -134,13 +134,15 @@ static int find_output(int fd, drmModeRes *res)
     return V.crtc_id ? 0 : -1;
 }
 
+static int g_quiet; /* suppress probe diagnostics while still retrying */
+
 /* Open a card that can drive a connected display. On failure, explain why
  * on stderr: these messages are what you see on screen when it goes wrong. */
 static int open_card(const char *path, int quiet_if_missing)
 {
     int fd = open(path, O_RDWR | O_CLOEXEC);
     if (fd < 0) {
-        if (errno != ENOENT || !quiet_if_missing)
+        if (!g_quiet && (errno != ENOENT || !quiet_if_missing))
             fprintf(stderr, "video: %s: %s\n", path, strerror(errno));
         return -1;
     }
@@ -156,7 +158,7 @@ static int open_card(const char *path, int quiet_if_missing)
     else if (find_output(fd, res) < 0)
         why = "no connected display on any connector";
 
-    if (why)
+    if (why && !g_quiet)
         fprintf(stderr, "video: %s (%s): %s\n", path,
                 ver ? ver->name : "?", why);
     if (ver)
@@ -212,14 +214,32 @@ static void destroy_buf(dumb_buf *b)
 
 int rv_init(const rv_config *cfg)
 {
-    if (cfg->device) {
-        V.fd = open_card(cfg->device, 0);
-    } else {
-        char path[32];
-        for (int i = 0; i < 8 && V.fd < 0; i++) {
-            snprintf(path, sizeof(path), "/dev/dri/card%d", i);
-            V.fd = open_card(path, 1);
+    /* At boot the display driver may still be probing: on a Pi 4 the 3D
+     * engine (v3d, render-only) can appear as card0 before the display
+     * controller (vc4) is ready. Keep re-probing for up to
+     * RDOOM_DISPLAY_WAIT seconds (default 10), quietly except for the last
+     * attempt, which explains what was found. */
+    const char *e = getenv("RDOOM_DISPLAY_WAIT");
+    int attempts = ((e && *e) ? atoi(e) : 10) * 4 + 1;
+    for (int a = 1; a <= attempts && V.fd < 0; a++) {
+        int verbose = (a == attempts);
+        if (!verbose)
+            g_quiet = 1;
+        if (cfg->device) {
+            V.fd = open_card(cfg->device, 0);
+        } else {
+            char path[32];
+            for (int i = 0; i < 8 && V.fd < 0; i++) {
+                snprintf(path, sizeof(path), "/dev/dri/card%d", i);
+                V.fd = open_card(path, 1);
+            }
         }
+        g_quiet = 0;
+        if (V.fd < 0 && !verbose)
+            usleep(250 * 1000);
+        else if (V.fd >= 0 && a > 1)
+            fprintf(stderr, "video: display ready after %.2fs\n",
+                    (a - 1) * 0.25);
     }
     if (V.fd < 0) {
         if (access("/dev/dri", F_OK) != 0)
