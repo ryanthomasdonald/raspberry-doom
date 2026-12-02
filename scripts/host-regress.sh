@@ -34,9 +34,10 @@ echo ">>> Building (host, fake PPM panel)"
 make -s -C "${ROOT}/src" clean >/dev/null
 make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer, MUS sequencer)" || bad "unit tests (scaler, mixer, MUS sequencer)"
 # Music alone at full volume: audible, below clipping, through the bundled
-# soundfont. (D_E1M2 is the loudest shareware song.)
+# soundfont. (D_E1M2 is the loudest shareware song.) Dry, because reverb
+# levels differ between FluidSynth versions (host vs device).
 make -s -C "${ROOT}/src" musrender >/dev/null 2>&1
-if out=$( cd "${ROOT}" && src/musrender WADs/doom1.wad D_E1M2 60 "${WORK}/e1m2.wav" 2>&1 ) &&
+if out=$( cd "${ROOT}" && RDOOM_MUSIC_REVERB=0 src/musrender WADs/doom1.wad D_E1M2 60 "${WORK}/e1m2.wav" 2>&1 ) &&
    echo "$out" | grep -q "soundfont .*TimGM6mb.sf2" &&
    echo "$out" | python3 -I -c '
 import re, sys
@@ -99,6 +100,7 @@ if [ "${FULL}" = 1 ]; then
 	echo ">>> Sound: 20 s of attract mode (effects + music) under ThreadSanitizer"
 	make -s -C "${ENGINE}" VIDEO=ppm O="${WORK}/tsan" -j"$(nproc)" \
 		CFLAGS="-O1 -g -fsanitize=thread" LDFLAGS="-fsanitize=thread" >/dev/null 2>&1
+	TSAN_OPTIONS="suppressions=${ROOT}/tools/tsan.supp" \
 	RDOOM_FAKE_AUDIO_OUT="${WORK}/snd.wav" RDOOM_FAKE_VSYNC_HZ=60 \
 		timeout -s INT 20 env HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" \
 		RDOOM_FAKE_FRAME=999999 "${WORK}/tsan/rdoom" > "${WORK}/tsan.txt" 2>&1 || true

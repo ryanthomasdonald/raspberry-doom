@@ -23,13 +23,14 @@
 #define SAMPLES_PER_TICK (RA_OUT_RATE / MUS_TICK_RATE)    /* 315 */
 
 /*
- * Output level. FluidSynth's float output at synth.gain 0.2 is around
- * +-0.3 for a busy General MIDI arrangement. MUSIC_SCALE maps that so the
- * music peaks somewhat below full scale at the top of the music slider,
- * comparable with a loud sound effect (one effect peaks at -6 dBFS), and
+ * Output level, calibrated on the device's FluidSynth (2.5.7) with the
+ * bundled TimGM6mb: at the top of the music slider the loudest shareware
+ * song (D_E1M2) peaks around -2 dBFS; one sound effect peaks at -6 dBFS.
  * RDOOM_MUSIC_GAIN adjusts from there for louder or quieter soundfonts.
+ * (FluidSynth 2.3's reverb is ~8 dB louder than 2.5's, so host builds
+ * with an older library sound wetter and louder than the Pi.)
  */
-#define MUSIC_SCALE     63000.0f
+#define MUSIC_SCALE     100000.0f
 
 static_assert(RA_OUT_RATE % MUS_TICK_RATE == 0, "tick must be whole samples");
 

@@ -121,8 +121,10 @@ mixer unit tests.
   - Pause freezes the synth mid-note (no rendering); resume continues.
     After a song stops, rendering continues 3 s for tails, then idles.
   - Volume: slider 0..15 -> 0..120 -> squared (like a MIDI volume CC), times
-    `MUSIC_SCALE` (calibrated so the loudest shareware song, D_E1M2, peaks
-    around -2 dBFS on TimGM6mb at full volume) times `RDOOM_MUSIC_GAIN`.
+    `MUSIC_SCALE` (calibrated on the device's FluidSynth 2.5.7, under qemu:
+    the loudest shareware song, D_E1M2, peaks around -2 dBFS on TimGM6mb at
+    full volume). FluidSynth 2.3 (e.g. an Ubuntu host) has a reverb ~8 dB
+    louder, so host renders are wetter; the regression check renders dry. times `RDOOM_MUSIC_GAIN`.
   - Soundfont choice: `RDOOM_SOUNDFONT`, else the first `.sf2` in
     `/boot/SoundFonts` (alphabetical, skipping `._*` macOS companions)
     that isn't the bundled `TimGM6mb.sf2`, else that. The bundled one is
