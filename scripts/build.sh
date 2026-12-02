@@ -2,22 +2,34 @@
 # Build the Raspberry DOOM SD card image.
 #
 #   scripts/build.sh                 configure (first run) and build
+#   RDOOM_BOARD=pi4 scripts/build.sh build for the Raspberry Pi 4 instead
+#                                    (default board: pi5)
 #   scripts/build.sh menuconfig      any Buildroot make target
 #   scripts/build.sh rdoom-doom-rebuild all
 #                                    rebuild after changing DOOM/ or src/
 #                                    (Buildroot copies local sources once)
 #
 # Buildroot itself is downloaded (pinned version, hash-checked) into
-# .buildroot/ and builds into output/. The result is output/images/sdcard.img.
+# .buildroot/ and builds into output/ (Pi 5) or output-<board>/ (others).
+# The result is <output>/images/sdcard.img. Downloads are shared.
 set -euo pipefail
 
 BR_VERSION=2026.08.2
 BR_SHA256=bc9497c8e3a734c277e541e2f7fcf9a6275dc92f75bd2f753b05981c54be8705
-DEFCONFIG=raspberry_doom_pi5_defconfig
+BOARD="${RDOOM_BOARD:-pi5}"
+DEFCONFIG="raspberry_doom_${BOARD}_defconfig"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BR_DIR="${ROOT}/.buildroot/buildroot-${BR_VERSION}"
-OUT="${RDOOM_OUTPUT:-${ROOT}/output}"
+if [ "${BOARD}" = pi5 ]; then
+	OUT="${RDOOM_OUTPUT:-${ROOT}/output}"
+else
+	OUT="${RDOOM_OUTPUT:-${ROOT}/output-${BOARD}}"
+fi
+if [ ! -f "${ROOT}/buildroot/configs/${DEFCONFIG}" ]; then
+	echo "Unknown board '${BOARD}': no buildroot/configs/${DEFCONFIG}" >&2
+	exit 1
+fi
 DL="${BR2_DL_DIR:-${ROOT}/.buildroot/dl}"
 
 if [ ! -d "${BR_DIR}" ]; then

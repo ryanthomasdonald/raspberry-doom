@@ -14,3 +14,4 @@
 
 # Host/cross builds of the engine
 /DOOM/linuxdoom-1.10/build-*/
+/output-*/

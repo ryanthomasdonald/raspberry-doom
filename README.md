@@ -18,6 +18,11 @@ keyboard and mouse, and (later) ALSA for sound. No X11, Wayland or SDL.
 | Input   | USB keyboard + USB mouse |
 | Sound   | TBD (an audio HAT); not part of the first milestones |
 
+A **Raspberry Pi 4 + HDMI monitor** is supported too, as a development and
+proof-of-concept target (`RDOOM_BOARD=pi4`, below). On a 1080p monitor the
+image is integer-scaled 5x5 to 1600x1000, since 6x vertical doesn't fit in
+1080 lines.
+
 ### Pixel-perfect scaling
 
 DOOM renders at 320x200 and was designed for a 4:3 CRT, which means its pixels
@@ -46,8 +51,9 @@ src/platform/             hardware layer shared by all our programs
 src/display-test/         bring-up app (test pattern + input echo)
 src/tests/                host tests for the scaler
 buildroot/                Buildroot external tree (BR2_EXTERNAL)
-  configs/raspberry_doom_pi5_defconfig
-  board/pi5/              config.txt, cmdline.txt, inittab, launcher, scripts
+  configs/                raspberry_doom_pi5_defconfig, raspberry_doom_pi4_defconfig
+  board/common/           inittab, launcher, rdoom.env, image scripts, kernel bits
+  board/pi5/, board/pi4/  per-board config.txt and cmdline.txt
   package/                our Buildroot packages
 scripts/build.sh          one-command image build
 ```
@@ -67,6 +73,15 @@ cross toolchain, the Raspberry Pi kernel and the shareware `doom1.wad`, then
 builds everything. It takes a while; later builds are incremental. The result is
 `output/images/sdcard.img`. Write it to a microSD card with Raspberry Pi
 Imager ("Use custom") or `dd`.
+
+For the Raspberry Pi 4 build:
+
+```bash
+RDOOM_BOARD=pi4 scripts/build.sh
+```
+
+That one lands in `output-pi4/images/sdcard.img`. Both boards share the
+download cache.
 
 Other Buildroot targets go through the same script, for example
 `scripts/build.sh menuconfig`, `scripts/build.sh linux-menuconfig` or
