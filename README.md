@@ -34,13 +34,16 @@ available.
 ## Repository layout
 
 ```
-DOOM/                     original id Software source release (GPL-2.0)
+DOOM/                     id Software source release (GPL-2.0)
+  linuxdoom-1.10/         the engine, ported (changes marked RDOOM)
+    i_video_rdoom.c       DOOM <-> src/platform glue (video + input)
+    i_sound_rdoom.c       sound backend (silent for now)
 src/platform/             hardware layer shared by all our programs
   scale.c                 integer scaler + rotation (pure C, unit tested)
   video_drm.c             DRM/KMS output: dumb buffers, vsync page flips
   input_evdev.c           USB keyboard/mouse via evdev, hotplug via inotify
   video_ppm.c             host-only fake panel that writes PPM images
-src/display-test/         phase-1 bring-up app (test pattern + input echo)
+src/display-test/         bring-up app (test pattern + input echo)
 src/tests/                host tests for the scaler
 buildroot/                Buildroot external tree (BR2_EXTERNAL)
   configs/raspberry_doom_pi5_defconfig
@@ -76,14 +79,41 @@ Other Buildroot targets go through the same script, for example
   drop WADs in or edit settings without Linux.
 * **Partition 2 (ext4)**: the root filesystem.
 
-## Current status: phase 1 (platform bring-up)
+## Current status
 
-The image boots straight into **`rdoom-display-test`**, a 320x200 test pattern
-drawn through the same scaler, DRM and input code DOOM will use. On the panel
-you should see:
+**Phase 1 (platform) and phase 2 (engine port) are written and tested
+without hardware. Hardware testing waits for the panel to arrive.**
 
-* an arrow labelled TOP pointing up. If it points down, set `RDOOM_ROTATE=270`
-  in `rdoom.env` on the boot partition.
+The image boots straight into DOOM. It plays the first IWAD it finds in
+`WADs/` on the boot partition (the build puts the shareware `doom1.wad` there).
+Quitting DOOM drops to a maintenance login on the panel (user `root`,
+password `doom`, a **development-only** setting); logging out restarts DOOM.
+The same login is available on the Pi 5's debug UART (115200 baud) and over
+SSH (Ethernet, DHCP).
+
+### Settings: `rdoom.env`
+
+`rdoom.env` on the boot partition is read at every start:
+
+| Setting | Meaning |
+|---------|---------|
+| `RDOOM_APP` | `doom` (default) or `test` for the display/input test pattern |
+| `RDOOM_ARGS` | extra DOOM arguments, e.g. `-iwad /boot/WADs/doom2.wad`, `-warp 1 1`, `-file /boot/WADs/mod.wad` |
+| `RDOOM_ROTATE` | `0`/`90`/`180`/`270`; empty = automatic (portrait panel gets 90). Set `270` if the picture is upside down |
+| `RDOOM_FIT` | `aspect` (5x6, 1600x1200, 4:3) or `square` (6x6, 1920x1200) |
+| `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
+| `RDOOM_NOVERT` | `1` = mouse turns only and never walks |
+| `RDOOM_MOUSE_SHIFT` | mouse speed as a power of two (default 2 = x4) |
+
+DOOM's own settings (`.doomrc`) and savegames are kept in `rdoom/` on the
+boot partition.
+
+### The display test (`RDOOM_APP=test`)
+
+This is a 320x200 test pattern drawn through the same scaler, DRM and input
+code DOOM uses. It's useful the first time the panel is connected:
+
+* an arrow labelled TOP should point up (if not, see `RDOOM_ROTATE`)
 * red/green/blue/yellow corner blocks (top-left, top-right, bottom-left,
   bottom-right)
 * a pin-sharp 1-pixel checkerboard and stripes, which means no filtering
@@ -91,27 +121,58 @@ you should see:
 * the panel mode and chosen scale printed on screen
 * a cursor that follows the mouse and arrow keys, plus the last key pressed
 
-ESC exits to a login prompt on the panel (user `root`, password `doom`, a
-**development-only** setting). Logging out restarts the test. The same login
-is available on the Pi 5's debug UART (115200 baud) and over SSH (Ethernet,
-DHCP).
+### What the engine port changed
+
+`linuxdoom-1.10` was written for 32-bit x86. Every change is marked `RDOOM`
+in the source. In short:
+
+* **64-bit fixes**: pointers stored in `int`s (config file, savegames),
+  pointer arrays sized as `count*4`, an on-disk texture struct containing a
+  pointer, a savegame buffer carved out of a screen buffer, and so on
+* **Latent bugs** found with AddressSanitizer/UBSan: an unterminated sprite
+  name table, an undersized WAD path buffer, button resets clearing the wrong
+  number of bytes
+* **Compatibility**: plays the v1.9 attract demos in the released IWADs;
+  `-iwad <file>` with the game type detected from the WAD's contents
+* **Modern toolchains**: builds with GCC 14/15; `-fsigned-char` (ARM's
+  `char` is unsigned) and `-fwrapv` (the game logic relies on integer
+  wraparound)
+* **Platform**: X11 video and input replaced by `src/platform` (DRM/KMS +
+  evdev); the external sound server is replaced by a silent backend for now
 
 ### Testing without hardware
 
 ```bash
-make -C src test
+make -C src test                                 # scaler tests + display test on a fake panel
+make -C DOOM/linuxdoom-1.10 VIDEO=ppm            # DOOM rendering to PPM files
 ```
 
-This runs the scaler tests (every rotation checked pixel by pixel against a
-reference) and renders the display test onto a simulated 1200x1920 panel at
-`src/tests/out/display-test-portrait.ppm`.
+The `VIDEO=ppm` build pretends to be the 1200x1920 panel and writes frames as
+images (see `src/platform/video_ppm.c` for the `RDOOM_FAKE_*` variables). The
+shareware demos (`-timedemo demo1`, `demo2` and `demo3`) run to completion
+under AddressSanitizer. The aarch64 build, run under `qemu-aarch64`, renders
+frames bit-identical to the x86-64 build.
+
+### Known limitations
+
+* **No sound yet** (phase 4).
+* **Savegames are not compatible with DOS DOOM.** Like linuxdoom, saves are
+  raw memory structures, and those are laid out differently on 64-bit. Saves
+  work within Raspberry DOOM itself, but loading and saving hasn't been
+  tested on the device yet.
+* **Frame pacing**: DOOM runs at 35 frames per second and the panel at
+  60 Hz, so frames alternate between one and two refreshes, as on any
+  non-70 Hz display.
+* After changing `DOOM/` or `src/`, rebuild those packages with
+  `scripts/build.sh rdoom-doom-rebuild rdoom-display-test-rebuild all`.
+  Buildroot copies local sources only once.
 
 ## Roadmap
 
-1. **Platform bring-up** (this milestone): Buildroot image, DSI panel, KMS
-   output with integer scaling and rotation, USB keyboard/mouse.
-2. **Engine port**: make `linuxdoom-1.10` 64-bit clean, replace X11 video and
-   input with `src/platform`, run it from the launcher.
+1. **Platform bring-up** (done, awaiting hardware): Buildroot image, DSI
+   panel, KMS output with integer scaling and rotation, USB keyboard/mouse.
+2. **Engine port** (done, awaiting hardware): `linuxdoom-1.10` 64-bit clean
+   on `src/platform`, started by the launcher.
 3. **WAD menu**: a boot menu that lists everything in `WADs/` on the SD card
    and starts the chosen game.
 4. **Sound**: in-process mixing (replacing the old `sndserv` process) to the
