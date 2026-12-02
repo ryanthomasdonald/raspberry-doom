@@ -11,3 +11,6 @@
 # Game data is never committed (doom1.wad is fetched at build time)
 *.wad
 *.WAD
+
+# Host/cross builds of the engine
+/DOOM/linuxdoom-1.10/build-*/
