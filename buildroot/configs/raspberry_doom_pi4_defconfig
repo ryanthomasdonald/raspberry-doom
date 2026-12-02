@@ -40,6 +40,8 @@ BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
 # (see board/common/linux-overlays.mk), not from the firmware snapshot.
 BR2_PACKAGE_RPI_FIRMWARE=y
 BR2_PACKAGE_RPI_FIRMWARE_VARIANT_PI4=y
+# GPU firmware matched to our kernel (the rpi-firmware pin is ~1 year older)
+BR2_PACKAGE_RDOOM_PI4_FIRMWARE=y
 BR2_PACKAGE_RPI_FIRMWARE_CONFIG_FILE="$(BR2_EXTERNAL_RASPBERRY_DOOM_PATH)/board/pi4/config.txt"
 BR2_PACKAGE_RPI_FIRMWARE_CMDLINE_FILE="$(BR2_EXTERNAL_RASPBERRY_DOOM_PATH)/board/pi4/cmdline.txt"
 # BR2_PACKAGE_RPI_FIRMWARE_INSTALL_DTBS is not set

@@ -159,10 +159,18 @@ mixer unit tests.
     line: the driver loaded, the vchiq device existed, but no `Headphones`
     card appeared (second hardware test). Board-level `dtparam`s go above all
     overlays; the launcher also passes `enable_headphones=1` as a safety net.
-14. **Bluetooth and Wi-Fi are disabled** on the Pi 4 (`disable-bt`,
+14. **GPU firmware must match the kernel's era.** Buildroot's rpi-firmware
+    pin was built in December 2025; our kernel is a November 2026 snapshot.
+    With that combination the Pi 4 jack stayed silent: snd-bcm2835 and the
+    test tone "played" far faster than real time and nothing came out.
+    `package/rdoom-pi4-firmware` installs `start4.elf`/`fixup4.dat` from
+    raspberrypi/firmware 46c2fa4 (2026-11-25) instead, fetching only those
+    files. (Whether this alone fixes the jack is still to be confirmed on
+    hardware.) Bump it together with the kernel.
+15. **Bluetooth and Wi-Fi are disabled** on the Pi 4 (`disable-bt`,
     `disable-wifi`): unused, they put firmware errors in the boot log, and
     disabling Bluetooth gives the serial console the full PL011 UART.
-15. **Known harmless UBSan reports** (vanilla behaviour, filtered in the
+16. **Known harmless UBSan reports** (vanilla behaviour, filtered in the
     harness): signed wraparound, and visplane `top[]/bottom[]` accessed at
     `[-1]` and `[320]` (these land on deliberate pad bytes).
 
