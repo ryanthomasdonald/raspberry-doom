@@ -333,6 +333,12 @@ static void wait_flip(void)
     }
 }
 
+void rv_wait_ready(void)
+{
+    if (V.fd >= 0)
+        wait_flip();
+}
+
 void rv_present(const uint8_t *src)
 {
     if (V.fd < 0)

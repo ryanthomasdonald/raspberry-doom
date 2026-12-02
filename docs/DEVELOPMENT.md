@@ -73,6 +73,11 @@ The ARM build can run here under `qemu-aarch64 -L output/host/aarch64-buildroot-
   - moves over 128 units in one tic snap instead of sliding
   - savegames carry the new struct fields; the version string is
     `rdoom save 2` (bump it whenever a saved struct changes)
+  - latency: the loop waits for the previous page flip (`rv_wait_ready`
+    in `I_StartFrame`) *before* drawing, so a frame is drawn just after a
+    vblank and shown at the next one (one refresh of latency, not two).
+    Interpolation adds up to one tic (~28 ms) on top; that cost is
+    inherent. Input is still sampled once per tic, as in the original.
 * **Settings** live on the FAT boot partition (`rdoom.env`, read by
   `rdoom-launch`; DOOM's own `rdoom/.doomrc`), editable from any PC.
   `rdoom.env` values override `.doomrc`.

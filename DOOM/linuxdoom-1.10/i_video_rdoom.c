@@ -99,6 +99,10 @@ void I_SetPalette (byte* palette)
 //
 void I_StartFrame (void)
 {
+    // RDOOM: wait for the previous frame to reach the screen *before*
+    // building and drawing this one, so what we draw is as fresh as
+    // possible when it is shown (one refresh of latency instead of two).
+    rv_wait_ready ();
 }
 
 static void PostMouse (int dx, int dy)

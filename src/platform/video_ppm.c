@@ -29,7 +29,7 @@ static struct {
     uint32_t *fb;
     int frame, target, every, remaining;
     const char *out;
-    int vsync_hz, stats;
+    int vsync_hz, stats, waited;
     long long next_vblank_ns;
     uint8_t *prev;              /* previous source frame, for repeat stats */
     int stat_frames, stat_repeats;
@@ -101,6 +101,28 @@ static long long now_ns(void)
     return (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec;
 }
 
+/* Sleep until the next simulated vertical blank (RDOOM_FAKE_VSYNC_HZ). */
+static void wait_vblank(void)
+{
+    if (P.vsync_hz <= 0)
+        return;
+    long long period = 1000000000LL / P.vsync_hz, t = now_ns();
+    if (P.next_vblank_ns <= t)
+        P.next_vblank_ns = t + period;
+    struct timespec ts = { P.next_vblank_ns / 1000000000LL,
+                           P.next_vblank_ns % 1000000000LL };
+    clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
+    P.next_vblank_ns += period;
+}
+
+void rv_wait_ready(void)
+{
+    if (!P.waited) {
+        wait_vblank();
+        P.waited = 1;
+    }
+}
+
 void rv_present(const uint8_t *src)
 {
     size_t n = (size_t)P.sc.src_w * P.sc.src_h;
@@ -121,15 +143,9 @@ void rv_present(const uint8_t *src)
             P.stat_start_ns = t;
         }
     }
-    if (P.vsync_hz > 0) {               /* wait for the simulated vblank */
-        long long period = 1000000000LL / P.vsync_hz, t = now_ns();
-        if (P.next_vblank_ns <= t)
-            P.next_vblank_ns = t + period;
-        struct timespec ts = { P.next_vblank_ns / 1000000000LL,
-                               P.next_vblank_ns % 1000000000LL };
-        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
-        P.next_vblank_ns += period;
-    }
+    if (!P.waited)                      /* caller didn't rv_wait_ready() */
+        wait_vblank();
+    P.waited = 0;
     rs_blit(&P.sc, P.fb, (size_t)P.sc.phys_w * 4, src, P.pal);
     if (++P.frame != P.target || P.remaining <= 0)
         return;
