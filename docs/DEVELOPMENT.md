@@ -129,10 +129,13 @@ mixer unit tests.
    its old keys and view size. Reflash, or delete `rdoom/.doomrc`.
 7. **Buildroot copies local package sources once.** Use
    `<pkg>-rebuild`. `build.sh` re-applies the defconfig when it changes.
-8. **The 10.1" Touch Display 2 overlay** (`vc4-kms-dsi-ili79600-10-1inch`)
-   isn't in Buildroot's pinned Pi kernel. We pin a newer `rpi-6.12.y`
-   commit and build the overlays from the kernel source
-   (`board/common/linux-overlays.mk`).
+8. **Kernel and firmware are pinned as a matched pair.** Kernel: rpi-6.18.y
+   `0509e035` (6.18.65). Firmware: raspberrypi/firmware `46c2fa4`, whose
+   `extra/git_hash` names that kernel commit. Bump both together: pick a
+   firmware commit, read its `extra/git_hash`, and pin the kernel to it.
+   (Originally rpi-6.12.y, chosen for the 10.1" Touch Display 2 overlay
+   `vc4-kms-dsi-ili79600-10-1inch`, which 6.18 also has.) The overlays are
+   built from the kernel source (`board/common/linux-overlays.mk`).
 9. **Cloud build environment**: GitHub *archive* downloads are blocked, so
    the kernel is fetched by `git` (shallow, pinned commit; hash in
    `board/common/patches/linux/linux.hash`). The `raspberry-doom` cloud
@@ -179,19 +182,30 @@ mixer unit tests.
 ## Open issue: silent headphone jack (Pi 4)
 
 Facts so far:
-- DOOM's mixer sends real audio to card `Headphones` (peak -8.5 dBFS, no
+- DOOM's mixer sends real audio to card `Headphones` (peak -8.3 dBFS, no
   write errors).
 - `tinyplay` on the test tone is silent too, so the problem is below our
   code.
 - The driver loads with `enable_headphones=1`. Route = headphones, volume
-  0 dB, unmuted. GPIO 40/41 pin setup is attached to the vchiq node. Clocks
-  are `CLK_IGNORE_UNUSED`.
-- The GPU firmware acknowledges audio blocks about 50x faster than real
-  time (2 s file in 0.04 s; 1330 s "played" in about 30 s). Firmware from
+  0 dB, unmuted. GPIO 40/41 are in `alt0` (PWM). There are no driver errors
+  in `dmesg`.
+- The GPU firmware acknowledges audio blocks about 50-120x faster than real
+  time (a 2 s file in 0.04 s; 3838 s "played" in about 30 s). Firmware from
   2025-12 and from 2026-11 behave the same.
-- Not yet known: whether the same Pi and jack work under Raspberry Pi OS
-  (hardware baseline), the live pinmux of GPIO 40/41, and driver messages
-  after playback.
+- **Baseline: Raspberry Pi OS on the same Pi, jack and speakers works**
+  (`speaker-test -D hw:Headphones`, real-time periods). The PWM clock reads
+  0 there too, and the PLL rates are identical to ours, so clocks aren't the
+  difference.
+- Remaining difference: Pi OS runs **kernel 6.18.65** (firmware
+  2026-09-14). We ran 6.12.119. Between the two, the vchiq transport that
+  carries audio to the firmware was reworked (~1400 changed lines in
+  `vchiq_core.c` and `vchiq_arm.c`). The audio driver's own changes are only
+  API adaptations. Pi OS also loads the camera/codec/ISP vchiq modules, but
+  snd-bcm2835 doesn't depend on any of them.
+- **Change made:** both boards now use rpi-6.18.y at `0509e035` (6.18.65):
+  the exact kernel Raspberry Pi built and released with the firmware we
+  ship (raspberrypi/firmware 46c2fa4, `extra/git_hash`). Awaiting a hardware
+  test.
 
 ## Hardware checklist
 

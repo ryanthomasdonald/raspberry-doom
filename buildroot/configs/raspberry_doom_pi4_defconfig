@@ -24,12 +24,15 @@ BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_RASPBERRY_DOOM_PATH)/board/common/rootfs-over
 BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_RASPBERRY_DOOM_PATH)/board/common/post-build.sh"
 BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_RASPBERRY_DOOM_PATH)/board/common/post-image.sh"
 
-# Kernel: Raspberry Pi fork, rpi-6.12.y; same commit as the Pi 5 image.
+# Kernel: Raspberry Pi fork, rpi-6.18.y (6.18.65), the exact commit Raspberry
+# Pi built and released together with the GPU firmware we ship
+# (raspberrypi/firmware 46c2fa4). The 6.12 branch left the Pi 4 headphone
+# jack silent; Raspberry Pi OS runs 6.18.
 # Fetched with git (shallow, by commit) rather than as a GitHub tarball.
 BR2_LINUX_KERNEL=y
 BR2_LINUX_KERNEL_CUSTOM_GIT=y
 BR2_LINUX_KERNEL_CUSTOM_REPO_URL="https://github.com/raspberrypi/linux.git"
-BR2_LINUX_KERNEL_CUSTOM_REPO_VERSION="8f5f2e15840330091c7116b2ef9454108d4bc423"
+BR2_LINUX_KERNEL_CUSTOM_REPO_VERSION="0509e035d8a0b97252df818d154518845decc210"
 BR2_LINUX_KERNEL_DEFCONFIG="bcm2711"
 BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_RASPBERRY_DOOM_PATH)/board/common/linux.fragment"
 BR2_LINUX_KERNEL_DTS_SUPPORT=y
