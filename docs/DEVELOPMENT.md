@@ -14,8 +14,8 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 | Branch | Contents | State |
 |--------|----------|-------|
-| `main` | Proof of concept (#2) and smooth 60 FPS rendering (#3) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles |
-| `claude/laughing-brahmagupta-u5jf6q` | Sound effects on the Pi 4 jack (alsa-lib), the vanilla volume fix, the Pi 4 as the main target, kernel 6.18.65 + matched firmware | **Verified on a Pi 4**: DOOM's sound effects play on the jack, stable over repeated power cycles, no audible A/V offset |
+| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects on the jack |
+| `claude/laughing-brahmagupta-u5jf6q` | Music: MUS sequencer + FluidSynth, `SoundFonts/` (bundled TimGM6mb.sf2), 512 MB boot partition | Host-tested; awaiting the Pi 4 test (see the music checklist) |
 
 ## Building and testing
 
@@ -104,6 +104,35 @@ mixer unit tests.
     as DOS DOOM did. linuxdoom had dropped the x8, so effects were quiet and
     never attenuated with distance.
   - `snd_channels` defaults to 8 (DOS; linuxdoom had 3).
+* **Music** (`src/platform/mus.c`, `music.c`):
+  - DMX's music code was never released, so MUS is sequenced here (`mus.c`,
+    pure C, unit tested on hand-made scores and every shareware song) and
+    played on FluidSynth with a General MIDI soundfont: the Roland Sound
+    Canvas style DOOM was composed for (OPL/FM emulation was the other
+    option, not chosen).
+  - FluidSynth has no audio driver here: `music.c` is a *source* of the
+    effects mixer (`ra_set_source`), rendered on the audio thread. One
+    stream, one clock: MUS ticks are exactly 315 samples (44100 / 140), so
+    music timing is sample-accurate and unaffected by level loads.
+  - MUS channel 15 -> MIDI 9 (percussion), 9..14 -> 10..15. A new song
+    gets a GS-style channel reset (reverb send 40, chorus 0) without
+    `fluid_synth_system_reset`, which would cut off the previous song's
+    release tails.
+  - Pause freezes the synth mid-note (no rendering); resume continues.
+    After a song stops, rendering continues 3 s for tails, then idles.
+  - Volume: slider 0..15 -> 0..120 -> squared (like a MIDI volume CC), times
+    `MUSIC_SCALE` (calibrated so the loudest shareware song, D_E1M2, peaks
+    around -2 dBFS on TimGM6mb at full volume) times `RDOOM_MUSIC_GAIN`.
+  - Soundfont choice: `RDOOM_SOUNDFONT`, else the first `.sf2` in
+    `/boot/SoundFonts` (alphabetical, skipping `._*` macOS companions)
+    that isn't the bundled `TimGM6mb.sf2`, else that. The bundled one is
+    GPL-2 (redistributable); SC-55 sets generally are not, so `.gitignore`
+    keeps other `.sf2` files out of the repository.
+  - FluidSynth 2.5.7 from Buildroot, single-precision floats, no ALSA
+    backend. MIDI lumps (some PWADs) use FluidSynth's file player, clocked
+    by rendered samples (`player.timing-source=sample`).
+  - `src/musrender` renders any WAD music lump to WAV with the same code,
+    for comparing soundfonts and checking levels on a PC.
 * **Settings** live on the FAT boot partition (`rdoom.env`, read by
   `rdoom-launch`; DOOM's own `rdoom/.doomrc`), editable from any PC.
   `rdoom.env` values override `.doomrc`.
@@ -230,12 +259,21 @@ Sound (headphone jack):
 - [ ] Sound continues smoothly through level loads and the screen melt
 - [ ] The menu's Sound Volume slider works, and the setting survives a restart
 
+Music:
+
+- [ ] The title screen plays its music; demos and levels change song
+- [ ] Music keeps time through level loads and the melt (no stutter)
+- [ ] The Music Volume slider works (0 = silent), and survives a restart
+- [ ] Pause (Pause key) freezes the music, unpausing continues it
+- [ ] Effects and music together don't distort at default volumes
+- [ ] A soundfont added to `SoundFonts/` is picked up (boot log line
+      `music: soundfont ...`, on screen after quitting DOOM)
+
 ## Roadmap
 
-1. **Sound, part 2: music.** DOOM's MUS songs need a synthesiser. The
-   choice is yours: OPL FM emulation, for the authentic Sound Blaster/AdLib
-   sound using the IWAD's GENMIDI instrument bank, or a General MIDI
-   soundfont, for the Roland Sound Canvas style.
+1. **Music on hardware**: run the music checklist; measure CPU use on the
+   Pi 4 (FluidSynth renders ~120x real time on a PC); tune `MUSIC_SCALE`
+   against the effects if needed.
 2. **WAD boot menu**: list `/boot/WADs` and start the choice with `-iwad`
    (game mode is detected from the lumps, `d_main.c: IdentifyIWADContents`).
 3. **Polish**:

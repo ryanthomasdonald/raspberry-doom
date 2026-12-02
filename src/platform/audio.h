@@ -34,6 +34,13 @@ void ra_stop(int handle);
 int  ra_playing(int handle);
 void ra_set_volume(int handle, int lvol, int rvol);
 
+/* A second sound source mixed in after the voices (the music synth).
+ * It adds `frames` stereo frames to acc (interleaved L, R) at the same
+ * scale as the voices: 32767 = full scale. Called on the audio thread,
+ * outside the voice lock; NULL removes it. */
+typedef void (*ra_source_fn)(int32_t *acc, int frames);
+void ra_set_source(ra_source_fn fn);
+
 /* ---- mixer core (mixer.c), used by the backends and the tests ---- */
 void ra_mixer_reset(void);
 /* Mix `frames` stereo frames (interleaved L, R) into out. Locks

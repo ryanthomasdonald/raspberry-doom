@@ -7,7 +7,8 @@ only job is to run DOOM fullscreen on the attached display.
 
 The engine is the original id Software `linuxdoom-1.10` release (in `DOOM/`),
 ported to talk directly to the kernel: DRM/KMS for video, evdev for
-keyboard and mouse, and ALSA for sound. No X11, Wayland or SDL.
+keyboard and mouse, ALSA for sound, and FluidSynth with a General MIDI
+soundfont for the music. No X11, Wayland or SDL.
 
 ## Target hardware
 
@@ -54,14 +55,18 @@ src/platform/             hardware layer shared by all our programs
   mixer.c                 sound effect mixer (16 voices, 44.1 kHz stereo)
   audio_alsa.c            sound output via alsa-lib (Pi 4 headphone jack)
   audio_wav.c             host-only stand-in that records the mix to a WAV
+  mus.c                   DOOM MUS music sequencer (pure C, unit tested)
+  music.c                 music through FluidSynth + a soundfont, mixed in
   video_ppm.c             host-only fake panel that writes PPM images
 src/display-test/         bring-up app (test pattern + input echo)
-src/tests/                host tests for the scaler and the mixer
+src/tests/                host tests for the scaler, mixer and MUS sequencer
+src/tools/musrender.c     host tool: render a WAD's music to WAV (try soundfonts)
 buildroot/                Buildroot external tree (BR2_EXTERNAL)
   configs/                raspberry_doom_pi5_defconfig, raspberry_doom_pi4_defconfig
   board/common/           inittab, launcher, rdoom.env, image scripts, kernel bits
   board/pi5/, board/pi4/  per-board config.txt and cmdline.txt
   package/                our Buildroot packages
+SoundFonts/                soundfonts for the music (bundled: TimGM6mb.sf2, GPL-2)
 scripts/build.sh          one-command image build
 scripts/host-regress.sh   regression checks without hardware (--full: ~3 min)
 tools/gdb/                world-state fingerprint used by the checks
@@ -100,9 +105,10 @@ Other Buildroot targets go through the same script, for example
 
 ### SD card layout
 
-* **Partition 1 (FAT32, `RDOOMBOOT`)**: firmware config, kernel, device trees,
-  `rdoom.env` (settings) and `WADs/`. It's readable from any PC, so you can
-  drop WADs in or edit settings without Linux.
+* **Partition 1 (FAT32, `RDOOMBOOT`, 512 MB)**: firmware config, kernel,
+  device trees, `rdoom.env` (settings), `WADs/` and `SoundFonts/`. It's
+  readable from any PC, so you can drop WADs or soundfonts in or edit
+  settings without Linux.
 * **Partition 2 (ext4)**: the root filesystem.
 
 ## Current status
@@ -110,7 +116,8 @@ Other Buildroot targets go through the same script, for example
 **DOOM runs on a Raspberry Pi 4 with an HDMI monitor.** It boots straight
 into the game, has run stably through overnight demo loops and repeated power
 cycles, renders at a smooth 60 FPS, and plays sound effects through the
-headphone jack (verified on hardware). Music is next. The Pi 5 + Touch Display 2 image builds but
+headphone jack (verified on hardware). Music (FluidSynth with a General MIDI
+soundfont) is in testing. The Pi 5 + Touch Display 2 image builds but
 hasn't been tested on hardware yet.
 
 The image boots straight into DOOM. It plays the first IWAD it finds in
@@ -160,6 +167,10 @@ when you quit DOOM).
 | `RDOOM_AUDIO_HW_DB` | jack hardware level in dB: `0` (default) is the loudest clean setting; lower it if needed |
 | `RDOOM_AUDIO_LATENCY_MS` | sound output buffering (default 60 ms) |
 | `RDOOM_AUDIO_DEVICE` | any ALSA device name, overriding `RDOOM_AUDIO_CARD` |
+| `RDOOM_MUSIC` | `1` (default) = music on; `0` = off (effects stay on) |
+| `RDOOM_SOUNDFONT` | empty (default) = the first `.sf2` in `SoundFonts/` other than the bundled `TimGM6mb.sf2`, else `TimGM6mb.sf2`; or a file name such as `SC-55.sf2` |
+| `RDOOM_MUSIC_GAIN` | music level in dB relative to normal (default `0`), for louder or quieter soundfonts |
+| `RDOOM_MUSIC_REVERB` | `1` (default) = synthesiser reverb and chorus; `0` = dry |
 | `RDOOM_DISPLAY_WAIT` | seconds to wait for the display driver at startup (default 10) |
 | `RDOOM_ALWAYS_RUN` | `1` (default) = always run, `Shift` walks; `0` = original (`Shift` runs) |
 | `RDOOM_NOVERT` | `1` (default) = mouse only turns and never walks; `0` = original behaviour |
@@ -198,12 +209,15 @@ in the source. In short:
   `char` is unsigned) and `-fwrapv` (the game logic relies on integer
   wraparound)
 * **Platform**: X11 video and input replaced by `src/platform` (DRM/KMS +
-  evdev); the external sound server is replaced by a silent backend for now
+  evdev); the external sound server is replaced by an in-process mixer
+  (ALSA) and the never-released DMX music code by a MUS sequencer driving
+  FluidSynth
 
 ### Testing without hardware
 
 ```bash
-make -C src test                                 # scaler tests + display test on a fake panel
+make -C src test                                 # unit tests + display test on a fake panel
+make -C src musrender && src/musrender WADs/doom1.wad D_E1M1 60 e1m1.wav   # music to WAV
 make -C DOOM/linuxdoom-1.10 VIDEO=ppm            # DOOM rendering to PPM files
 HOME=/tmp DOOMWADDIR=WADs RDOOM_FAKE_FRAME=300 RDOOM_FAKE_OUT=frame.ppm \
     DOOM/linuxdoom-1.10/build-ppm/rdoom           # writes frame 300, then quits
@@ -217,7 +231,14 @@ frames bit-identical to the x86-64 build.
 
 ### Known limitations
 
-* **Sound effects only, no music yet.** Effects play through a software
+* **Music sounds like the soundfont.** DOOM's music is note data, composed
+  on a Roland SC-55 (Sound Canvas). The bundled `TimGM6mb.sf2` is a small
+  free General MIDI set: it plays everything, but for the sound of the
+  original PC release put an SC-55 soundfont in `SoundFonts/` (it is picked
+  automatically). MUS music is sequenced at DOOM's 140 Hz on the audio
+  thread, so it keeps perfect time while levels load; standard MIDI music
+  (some PWADs) also plays.
+* **Sound effects**: effects play through a software
   mixer on its own thread: 16 voices, resampled from DOOM's 11,025 Hz to
   44,100 Hz with linear interpolation, using linuxdoom's stereo panning.
   The Pi 4 jack is a PWM output that hard-clips above 0 dB of hardware gain,
@@ -256,7 +277,7 @@ frames bit-identical to the x86-64 build.
    (WASD + E, mouse turning, always run).
 3. **Smooth 60 FPS** (done; verified on a Pi 4).
 4. **Sound** (in progress): sound effects on the Pi 4 headphone jack are
-   done; music is next.
+   done (verified on hardware); music through FluidSynth is in testing.
 5. **WAD menu**: a boot menu that lists everything in `WADs/` on the SD card
    and starts the chosen game.
 6. **Polish**: fast boot, read-only root, clean power-off, release image
@@ -268,4 +289,5 @@ frames bit-identical to the x86-64 build.
 The DOOM source code is distributed by id Software under the GNU GPL v2 (see
 `DOOM/LICENSE.TXT`). Code in `src/` and `buildroot/` is GPL-2.0-or-later. The
 only game data in the repository is the freely distributable shareware
-`WADs/doom1.wad` (v1.9).
+`WADs/doom1.wad` (v1.9). `SoundFonts/TimGM6mb.sf2` is GPL-2 (Tim Brechbill,
+David Bolton; see `SoundFonts/README.md`). FluidSynth is LGPL-2.1+.

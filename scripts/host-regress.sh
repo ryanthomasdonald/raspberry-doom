@@ -15,6 +15,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ENGINE="${ROOT}/DOOM/linuxdoom-1.10"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
+# Music uses the repo's soundfonts (the device looks in /boot/SoundFonts)
+export RDOOM_SOUNDFONT_DIR="${ROOT}/SoundFonts"
 FULL=0
 [ "${1:-}" = "--full" ] && FULL=1
 
@@ -30,7 +32,20 @@ run_doom() {	# run_doom <binary> <args...>; env vars pass through
 
 echo ">>> Building (host, fake PPM panel)"
 make -s -C "${ROOT}/src" clean >/dev/null
-make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer)" || bad "unit tests (scaler, mixer)"
+make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer, MUS sequencer)" || bad "unit tests (scaler, mixer, MUS sequencer)"
+# Music alone at full volume: audible, below clipping, through the bundled
+# soundfont. (D_E1M2 is the loudest shareware song.)
+make -s -C "${ROOT}/src" musrender >/dev/null 2>&1
+if out=$( cd "${ROOT}" && src/musrender WADs/doom1.wad D_E1M2 60 "${WORK}/e1m2.wav" 2>&1 ) &&
+   echo "$out" | grep -q "soundfont .*TimGM6mb.sf2" &&
+   echo "$out" | python3 -I -c '
+import re, sys
+m = re.search(r"peak (\d+) .* (\d+) clipped", sys.stdin.read())
+sys.exit(0 if m and 8000 < int(m.group(1)) < 32767 and m.group(2) == "0" else 1)'; then
+	ok "music: D_E1M2 rendered ($(echo "$out" | sed -n 's/.*\(peak [^,]*\).*/\1/p'))"
+else
+	bad "music render: ${out}"
+fi
 make -s -C "${ENGINE}" VIDEO=ppm -j"$(nproc)" >/dev/null
 DOOM="${ENGINE}/build-ppm/rdoom"
 
@@ -81,7 +96,7 @@ if [ "${FULL}" = 1 ]; then
 	grep -E "ERROR|runtime error" "${WORK}/asan_rt.txt" | grep -vE "${filter}" | grep -q . \
 		&& bad "sanitizers: uncapped real time" || ok "sanitizers: uncapped real time"
 
-	echo ">>> Sound: 20 s of attract mode recorded under ThreadSanitizer"
+	echo ">>> Sound: 20 s of attract mode (effects + music) under ThreadSanitizer"
 	make -s -C "${ENGINE}" VIDEO=ppm O="${WORK}/tsan" -j"$(nproc)" \
 		CFLAGS="-O1 -g -fsanitize=thread" LDFLAGS="-fsanitize=thread" >/dev/null 2>&1
 	RDOOM_FAKE_AUDIO_OUT="${WORK}/snd.wav" RDOOM_FAKE_VSYNC_HZ=60 \
@@ -92,7 +107,8 @@ if [ "${FULL}" = 1 ]; then
 	else
 		ok "ThreadSanitizer: no data races in game + audio threads"
 	fi
-	# The title screen is silent; demo 1 must make sound, without clipping.
+	grep -q "music: soundfont" "${WORK}/tsan.txt" && ok "music started" || bad "music did not start"
+	# Title music, then demo 1's music and effects, without clipping.
 	if python3 -I - "${WORK}/snd.wav" <<'PY'
 import sys, wave, array
 w = wave.open(sys.argv[1]); a = array.array('h'); a.frombytes(w.readframes(w.getnframes()))

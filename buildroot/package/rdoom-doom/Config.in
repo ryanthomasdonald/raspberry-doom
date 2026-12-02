@@ -1,10 +1,14 @@
 config BR2_PACKAGE_RDOOM_DOOM
 	bool "rdoom-doom"
+	depends on BR2_INSTALL_LIBSTDCPP # fluidsynth
+	depends on BR2_USE_WCHAR # fluidsynth
 	select BR2_PACKAGE_LIBDRM
 	select BR2_PACKAGE_ALSA_LIB
 	select BR2_PACKAGE_ALSA_LIB_PCM
 	select BR2_PACKAGE_ALSA_LIB_MIXER
+	select BR2_PACKAGE_FLUIDSYNTH
 	help
 	  The DOOM engine (id Software linuxdoom-1.10, made 64-bit
 	  clean) running directly on DRM/KMS and evdev through the
-	  Raspberry DOOM platform layer. Installs /usr/games/rdoom.
+	  Raspberry DOOM platform layer, with music through
+	  FluidSynth. Installs /usr/games/rdoom.

@@ -1,8 +1,10 @@
 #!/bin/bash
 # Raspberry DOOM post-image: assembles the boot partition and sdcard.img.
 #
-# Boot (FAT32, 256 MiB): firmware config, kernel, device trees, overlays,
-#   rdoom.env and a WADs/ folder for game data.
+# Boot (FAT32, 512 MiB): firmware config, kernel, device trees, overlays,
+#   rdoom.env, a WADs/ folder for game data and a SoundFonts/ folder for
+#   the music synthesiser. Sized to leave room for the user's own WADs and
+#   soundfonts.
 # Root (ext4): the Buildroot root filesystem.
 set -euo pipefail
 
@@ -18,13 +20,19 @@ rm -rf "${BINARIES_DIR}/WADs"
 mkdir -p "${BINARIES_DIR}/WADs"
 find "${WAD_SRC}" -maxdepth 1 -type f -iname '*.wad' \
 	-exec cp {} "${BINARIES_DIR}/WADs/" \;
+# Likewise the soundfonts: the bundled TimGM6mb.sf2 plus any local ones.
+SF_SRC="$(cd "${BOARD_DIR}/../../../SoundFonts" && pwd)"
+rm -rf "${BINARIES_DIR}/SoundFonts"
+mkdir -p "${BINARIES_DIR}/SoundFonts"
+find "${SF_SRC}" -maxdepth 1 -type f \( -iname '*.sf2' -o -name 'README.md' \
+	-o -name 'COPYING.*' \) -exec cp {} "${BINARIES_DIR}/SoundFonts/" \;
 cp "${BOARD_DIR}/bootfs/rdoom.env" "${BINARIES_DIR}/rdoom.env"
 
 FILES=()
 for f in "${BINARIES_DIR}"/*.dtb "${BINARIES_DIR}"/rpi-firmware/*; do
 	FILES+=( "${f#${BINARIES_DIR}/}" )
 done
-FILES+=( Image rdoom.env WADs )
+FILES+=( Image rdoom.env WADs SoundFonts )
 
 {
 	echo 'image boot.vfat {'
@@ -36,7 +44,7 @@ FILES+=( Image rdoom.env WADs )
 	done
 	echo '		}'
 	echo '	}'
-	echo '	size = 256M'
+	echo '	size = 512M'
 	echo '}'
 	echo
 	echo 'image sdcard.img {'

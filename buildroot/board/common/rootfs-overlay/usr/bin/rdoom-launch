@@ -21,13 +21,15 @@ esac
 export RDOOM_ROTATE RDOOM_FIT RDOOM_VSYNC RDOOM_DRM_DEVICE RDOOM_NOVERT \
 	RDOOM_MOUSE_SHIFT RDOOM_ALWAYS_RUN RDOOM_DISPLAY_WAIT \
 	RDOOM_UNCAPPED RDOOM_SHOW_FPS RDOOM_AUDIO RDOOM_AUDIO_CARD RDOOM_AUDIO_HW_DB \
-	RDOOM_AUDIO_LATENCY_MS RDOOM_AUDIO_DEVICE
+	RDOOM_AUDIO_LATENCY_MS RDOOM_AUDIO_DEVICE \
+	RDOOM_MUSIC RDOOM_SOUNDFONT RDOOM_MUSIC_GAIN RDOOM_MUSIC_REVERB
 
 # DOOM keeps its settings (~/.doomrc) in $HOME and writes savegames to the
 # current directory: keep both on the SD card's boot partition so they
 # survive and can be backed up from any PC.
 export HOME=/boot/rdoom
 export DOOMWADDIR=/boot/WADs
+export RDOOM_SOUNDFONT_DIR=/boot/SoundFonts
 mkdir -p "$HOME/saves" 2>/dev/null
 cd "$HOME/saves" 2>/dev/null || cd /
 
