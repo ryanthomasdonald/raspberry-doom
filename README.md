@@ -97,15 +97,19 @@ Other Buildroot targets go through the same script, for example
 
 ## Current status
 
-**Phase 1 (platform) and phase 2 (engine port) are written and tested
-without hardware. Hardware testing waits for the panel to arrive.**
+**Proof of concept reached: DOOM runs on real hardware.** On a
+Raspberry Pi 4 with a 1080p HDMI monitor, the image boots straight into the
+game and runs stably, with the keyboard and mouse controls working, and it has
+come up cleanly over repeated power cycles. The Pi 5 + Touch Display 2 image
+builds and is verified on the build machine, but waits for that hardware to
+arrive.
 
 The image boots straight into DOOM. It plays the first IWAD it finds in
 `WADs/` on the boot partition (the build puts the shareware `doom1.wad` there).
 Quitting DOOM drops to a maintenance login on the panel (user `root`,
 password `doom`, a **development-only** setting); logging out restarts DOOM.
-The same login is available on the Pi 5's debug UART (115200 baud) and over
-SSH (Ethernet, DHCP).
+The same login is available on the serial console (Pi 5: debug UART connector;
+Pi 4: GPIO 14/15; 115200 baud) and over SSH (Ethernet, DHCP).
 
 ### Controls
 
@@ -198,9 +202,14 @@ frames bit-identical to the x86-64 build.
 
 * **No sound yet** (phase 4).
 * **Savegames are not compatible with DOS DOOM.** Like linuxdoom, saves are
-  raw memory structures, and those are laid out differently on 64-bit. Saves
-  work within Raspberry DOOM itself, but loading and saving hasn't been
-  tested on the device yet.
+  raw memory structures, and those are laid out differently on 64-bit. Within
+  Raspberry DOOM they work: a save reloaded in a fresh process reproduces the
+  level exactly (every object's position, health and state), and keeps
+  running cleanly under AddressSanitizer.
+* **Unclean power-off**: there is no shutdown step yet, and settings and saves
+  live on the FAT boot partition. Pulling the power *while* DOOM is writing
+  (quitting, or saving) could corrupt that file. A read-only root and safe
+  power-off are planned (phase 5).
 * **Frame pacing**: DOOM runs at 35 frames per second and the panel at
   60 Hz, so frames alternate between one and two refreshes, as on any
   non-70 Hz display.
@@ -210,10 +219,12 @@ frames bit-identical to the x86-64 build.
 
 ## Roadmap
 
-1. **Platform bring-up** (done, awaiting hardware): Buildroot image, DSI
-   panel, KMS output with integer scaling and rotation, USB keyboard/mouse.
-2. **Engine port** (done, awaiting hardware): `linuxdoom-1.10` 64-bit clean
-   on `src/platform`, started by the launcher.
+1. **Platform bring-up** (done; verified on a Pi 4 over HDMI, the Pi 5 DSI
+   panel awaits hardware): Buildroot image, KMS output with integer scaling
+   and rotation, USB keyboard/mouse.
+2. **Engine port** (done; verified on a Pi 4): `linuxdoom-1.10` 64-bit
+   clean on `src/platform`, started by the launcher, with modern controls
+   (WASD + E, mouse turning, always run).
 3. **WAD menu**: a boot menu that lists everything in `WADs/` on the SD card
    and starts the chosen game.
 4. **Sound**: in-process mixing (replacing the old `sndserv` process) to the

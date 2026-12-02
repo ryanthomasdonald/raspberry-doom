@@ -34,6 +34,7 @@ static struct {
     dev devs[MAX_DEVS];
     int ndevs;
     int inotify_fd;
+    int watching;         /* inotify watch on /dev/input is active */
     ri_event q[QUEUE_LEN];
     int q_head, q_tail;
     int initialised;
@@ -112,13 +113,26 @@ static void drop(int i)
     I.devs[i] = I.devs[--I.ndevs];
 }
 
+/* Watch /dev/input for hotplugged devices. The directory itself only
+ * appears once the first input device exists, so if it is missing (booted
+ * with nothing plugged in) this is retried from pump() until it works. */
+static void try_watch(void)
+{
+    if (I.watching || I.inotify_fd < 0)
+        return;
+    if (inotify_add_watch(I.inotify_fd, "/dev/input",
+                          IN_CREATE | IN_ATTRIB) >= 0) {
+        I.watching = 1;
+        scan(); /* catch anything created before the watch existed */
+    }
+}
+
 int ri_init(void)
 {
     if (I.initialised)
         return 0;
     I.inotify_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-    if (I.inotify_fd >= 0)
-        inotify_add_watch(I.inotify_fd, "/dev/input", IN_CREATE | IN_ATTRIB);
+    try_watch();
     scan();
     I.initialised = 1;
     return 0;
@@ -169,6 +183,7 @@ static void handle(dev *d, const struct input_event *e)
 
 static void pump(void)
 {
+    try_watch();
     if (I.inotify_fd >= 0) {
         char buf[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
         ssize_t n;
@@ -220,5 +235,6 @@ void ri_shutdown(void)
     if (I.inotify_fd >= 0)
         close(I.inotify_fd);
     I.inotify_fd = -1;
+    I.watching = 0;
     I.initialised = 0;
 }
