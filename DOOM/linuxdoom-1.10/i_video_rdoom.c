@@ -64,9 +64,10 @@ void I_InitGraphics (void)
 
     ri_init ();
 
-    // RDOOM_NOVERT=1: mouse only turns, never walks (a common preference;
-    // the original behaviour, mouse forward = walk forward, is the default).
-    novert = (e = getenv ("RDOOM_NOVERT")) && atoi (e);
+    // Mouse only turns, never walks forward/back ("novert"). On by default;
+    // RDOOM_NOVERT=0 restores the original behaviour.
+    e = getenv ("RDOOM_NOVERT");
+    novert = !(e && *e && atoi (e) == 0);
     if ((e = getenv ("RDOOM_MOUSE_SHIFT")) && *e)
 	mouse_shift = atoi (e);
 

@@ -118,7 +118,7 @@ SSH (Ethernet, DHCP).
 | `RDOOM_ROTATE` | `0`/`90`/`180`/`270`; empty = automatic (portrait panel gets 90). Set `270` if the picture is upside down |
 | `RDOOM_FIT` | `aspect` (5x6, 1600x1200, 4:3) or `square` (6x6, 1920x1200) |
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
-| `RDOOM_NOVERT` | `1` = mouse turns only and never walks |
+| `RDOOM_NOVERT` | `1` (default) = mouse only turns and never walks; `0` = original behaviour |
 | `RDOOM_MOUSE_SHIFT` | mouse speed as a power of two (default 2 = x4) |
 
 DOOM's own settings (`.doomrc`) and savegames are kept in `rdoom/` on the
