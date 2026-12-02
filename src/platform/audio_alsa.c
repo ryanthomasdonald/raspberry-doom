@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <tinyalsa/asoundlib.h>
 
@@ -108,10 +109,28 @@ int ra_init(void)
     const char *want = getenv("RDOOM_AUDIO_CARD");
     if (!want || !*want)
         want = "Headphones";
-    int card = find_card(want);
+    /* The driver may still be registering the card (the launcher loads
+     * it just before starting us): wait up to 3 s, like the video code. */
+    int card = -1;
+    for (int i = 0; i < 30 && card < 0; i++) {
+        card = find_card(want);
+        if (card < 0)
+            usleep(100 * 1000);
+    }
     if (card < 0) {
-        fprintf(stderr, "audio: no ALSA card \"%s\" (see "
-                "/proc/asound/cards); running silent\n", want);
+        fprintf(stderr, "audio: no ALSA card \"%s\"; running silent. "
+                "Cards present:\n", want);
+        FILE *f = fopen("/proc/asound/cards", "r");
+        char line[256];
+        int any = 0;
+        while (f && fgets(line, sizeof(line), f)) {
+            fprintf(stderr, "audio:   %s", line);
+            any = 1;
+        }
+        if (f)
+            fclose(f);
+        if (!any)
+            fprintf(stderr, "audio:   (none: no sound driver is loaded)\n");
         return -1;
     }
 

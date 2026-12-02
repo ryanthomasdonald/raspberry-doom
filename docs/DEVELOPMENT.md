@@ -143,10 +143,19 @@ mixer unit tests.
 11. **`config.txt`/`cmdline.txt` are installed by the `rpi-firmware`
     package.** After editing them, run `scripts/build.sh rpi-firmware-rebuild
     all`, or the image keeps the old file.
-12. **The jack's driver binds through vchiq** (`vchiq:bcm2835-audio`), not
-    the device tree, and needs `dtparam=audio=on`. vchiq is built into the
-    kernel, so the boot-time module loading in `S10mdev` picks it up.
-13. **Known harmless UBSan reports** (vanilla behaviour, filtered in the
+12. **The jack's driver is never auto-loaded.** `snd-bcm2835` binds to a
+    device on the GPU's vchiq bus (`vchiq:bcm2835-audio`). That bus
+    announces devices only with a hotplug event during early boot (vchiq
+    is built in), before mdev runs, and has no sysfs `modalias` file for
+    `S10mdev`'s scan, so nothing loads the driver and the `Headphones` card
+    never appears (first hardware test: "no ALSA card"). `rdoom-launch`
+    now runs `modprobe snd-bcm2835`; it also needs `dtparam=audio=on`.
+    The audio code waits up to 3 s for the card and lists the cards present
+    if it gives up.
+13. **Bluetooth and Wi-Fi are disabled** on the Pi 4 (`disable-bt`,
+    `disable-wifi`): unused, they put firmware errors in the boot log, and
+    disabling Bluetooth gives the serial console the full PL011 UART.
+14. **Known harmless UBSan reports** (vanilla behaviour, filtered in the
     harness): signed wraparound, and visplane `top[]/bottom[]` accessed at
     `[-1]` and `[320]` (these land on deliberate pad bytes).
 

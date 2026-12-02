@@ -30,6 +30,15 @@ export DOOMWADDIR=/boot/WADs
 mkdir -p "$HOME/saves" 2>/dev/null
 cd "$HOME/saves" 2>/dev/null || cd /
 
+# Sound: the Pi 4 jack's driver sits on the GPU's vchiq bus, which only
+# announces its devices with a hotplug event during early boot, before mdev
+# runs, and offers no modalias file for the boot-time scan. So nothing
+# loads it automatically; do it here. (Harmless where there's no such
+# device, e.g. on a Pi 5.)
+if [ "${RDOOM_AUDIO:-1}" != 0 ]; then
+	modprobe -q snd-bcm2835 2>/dev/null
+fi
+
 # Give the display driver a moment if it is still probing (modules are
 # loaded asynchronously by mdev at boot). The display may be card0 or card1
 # depending on probe order; the application picks the right one.

@@ -17,5 +17,9 @@ dtoverlay=vc4-kms-v3d
 # Analogue audio on the 3.5 mm jack (ALSA card "Headphones").
 dtparam=audio=on
 
-# Put the full PL011 UART on GPIO 14/15 for the serial console.
-dtoverlay=miniuart-bt
+# Bluetooth and Wi-Fi are unused (keyboard and mouse are USB, networking
+# is Ethernet): switch them off. This also frees the full PL011 UART on
+# GPIO 14/15 for the serial console, and removes their firmware errors
+# from the boot log.
+dtoverlay=disable-bt
+dtoverlay=disable-wifi
