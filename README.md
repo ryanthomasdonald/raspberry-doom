@@ -110,7 +110,7 @@ Other Buildroot targets go through the same script, for example
 **DOOM runs on a Raspberry Pi 4 with an HDMI monitor.** It boots straight
 into the game, has run stably through overnight demo loops and repeated power
 cycles, renders at a smooth 60 FPS, and plays sound effects through the
-headphone jack. Music is next. The Pi 5 + Touch Display 2 image builds but
+headphone jack (verified on hardware). Music is next. The Pi 5 + Touch Display 2 image builds but
 hasn't been tested on hardware yet.
 
 The image boots straight into DOOM. It plays the first IWAD it finds in

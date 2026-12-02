@@ -15,7 +15,7 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 | Branch | Contents | State |
 |--------|----------|-------|
 | `main` | Proof of concept (#2) and smooth 60 FPS rendering (#3) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles |
-| `claude/laughing-brahmagupta-u5jf6q` | Sound effects on the Pi 4 jack (alsa-lib), the vanilla volume fix, the Pi 4 as the main target, kernel 6.18.65 + matched firmware | alsa-lib on the jack verified on hardware with aplay/speaker-test; DOOM on alsa-lib awaiting a listen |
+| `claude/laughing-brahmagupta-u5jf6q` | Sound effects on the Pi 4 jack (alsa-lib), the vanilla volume fix, the Pi 4 as the main target, kernel 6.18.65 + matched firmware | **Verified on a Pi 4**: DOOM's sound effects play on the jack, stable over repeated power cycles, no audible A/V offset |
 
 ## Building and testing
 
