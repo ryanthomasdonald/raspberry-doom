@@ -8,9 +8,10 @@
 /src/tests/display-test-ppm
 /src/tests/out/
 
-# Game data is never committed (doom1.wad is fetched at build time)
+# Game data: only the freely distributable shareware IWAD is committed.
 *.wad
 *.WAD
+!/WADs/doom1.wad
 
 # Host/cross builds of the engine
 /DOOM/linuxdoom-1.10/build-*/

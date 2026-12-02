@@ -69,8 +69,9 @@ scripts/build.sh
 ```
 
 The first build downloads Buildroot (pinned and hash-checked), a prebuilt
-cross toolchain, the Raspberry Pi kernel and the shareware `doom1.wad`, then
-builds everything. It takes a while; later builds are incremental. The result is
+cross toolchain and the Raspberry Pi kernel, then builds everything. Every
+WAD in the repository's `WADs/` folder goes onto the SD card (see
+`WADs/README.md`). It takes a while; later builds are incremental. The result is
 `output/images/sdcard.img`. Write it to a microSD card with Raspberry Pi
 Imager ("Use custom") or `dd`.
 
@@ -160,6 +161,8 @@ in the source. In short:
 ```bash
 make -C src test                                 # scaler tests + display test on a fake panel
 make -C DOOM/linuxdoom-1.10 VIDEO=ppm            # DOOM rendering to PPM files
+HOME=/tmp DOOMWADDIR=WADs RDOOM_FAKE_FRAME=300 RDOOM_FAKE_OUT=frame.ppm \
+    DOOM/linuxdoom-1.10/build-ppm/rdoom           # writes frame 300, then quits
 ```
 
 The `VIDEO=ppm` build pretends to be the 1200x1920 panel and writes frames as
@@ -198,5 +201,6 @@ frames bit-identical to the x86-64 build.
 ## Licence
 
 The DOOM source code is distributed by id Software under the GNU GPL v2 (see
-`DOOM/LICENSE.TXT`). Code in `src/` and `buildroot/` is GPL-2.0-or-later. No
-game data is stored in this repository.
+`DOOM/LICENSE.TXT`). Code in `src/` and `buildroot/` is GPL-2.0-or-later. The
+only game data in the repository is the freely distributable shareware
+`WADs/doom1.wad` (v1.9).

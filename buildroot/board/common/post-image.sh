@@ -10,14 +10,14 @@ BOARD_DIR="$(dirname "$0")"
 GENIMAGE_CFG="${BINARIES_DIR}/genimage.cfg"
 GENIMAGE_TMP="${BUILD_DIR}/genimage.tmp"
 
-# Game data goes on the FAT partition so it can be managed from any PC.
-# For now that is only the shareware IWAD that Buildroot's doom-wad package
-# downloads at build time; it is never stored in git.
+# Game data goes on the FAT partition so it can be managed from any PC:
+# every WAD in the repository's WADs/ folder (the shareware doom1.wad, plus
+# any local, uncommitted ones).
+WAD_SRC="$(cd "${BOARD_DIR}/../../../WADs" && pwd)"
 rm -rf "${BINARIES_DIR}/WADs"
 mkdir -p "${BINARIES_DIR}/WADs"
-if [ -f "${TARGET_DIR}/usr/share/games/doom/doom1.wad" ]; then
-	cp "${TARGET_DIR}/usr/share/games/doom/doom1.wad" "${BINARIES_DIR}/WADs/"
-fi
+find "${WAD_SRC}" -maxdepth 1 -type f -iname '*.wad' \
+	-exec cp {} "${BINARIES_DIR}/WADs/" \;
 cp "${BOARD_DIR}/bootfs/rdoom.env" "${BINARIES_DIR}/rdoom.env"
 
 FILES=()
