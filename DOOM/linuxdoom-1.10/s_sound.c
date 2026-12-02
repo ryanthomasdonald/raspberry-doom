@@ -115,6 +115,16 @@ int 		snd_SfxVolume = 15;
 // Maximum volume of music. Useless so far.
 int 		snd_MusicVolume = 15; 
 
+// RDOOM: the menu/config volumes (snd_SfxVolume, snd_MusicVolume) are
+// 0..15. The sound code works in 0..127: vanilla DOOM passes the menu value
+// times 8, but linuxdoom had that "*8" commented out and wrote the result
+// back into the shared variable. Effects were then far too quiet and,
+// worse, the distance formula in S_AdjustSoundParams() degenerated to a
+// constant, so sounds never got quieter with distance. These private
+// copies hold the 0..127 values; callers pass menu value * 8 again.
+static int	sfxVolume127 = 15*8;
+static int	musicVolume127 = 15*8;
+
 
 
 // whether songs are mus_paused
@@ -289,8 +299,8 @@ S_StartSoundAtVolume
     if (volume < 1)
       return;
     
-    if (volume > snd_SfxVolume)
-      volume = snd_SfxVolume;
+    if (volume > sfxVolume127)
+      volume = sfxVolume127;
   }	
   else
   {
@@ -404,7 +414,7 @@ S_StartSound
     // sfx_id = sfx_itemup;
 #endif
   
-    S_StartSoundAtVolume(origin, sfx_id, snd_SfxVolume);
+    S_StartSoundAtVolume(origin, sfx_id, sfxVolume127);
 
 
     // UNUSED. We had problems, had we not?
@@ -560,7 +570,7 @@ void S_UpdateSounds(void* listener_p)
 	    if (I_SoundIsPlaying(c->handle))
 	    {
 		// initialize parameters
-		volume = snd_SfxVolume;
+		volume = sfxVolume127;
 		pitch = NORM_PITCH;
 		sep = NORM_SEP;
 
@@ -573,9 +583,9 @@ void S_UpdateSounds(void* listener_p)
 			S_StopChannel(cnum);
 			continue;
 		    }
-		    else if (volume > snd_SfxVolume)
+		    else if (volume > sfxVolume127)
 		    {
-			volume = snd_SfxVolume;
+			volume = sfxVolume127;
 		    }
 		}
 
@@ -623,7 +633,7 @@ void S_SetMusicVolume(int volume)
 
     I_SetMusicVolume(127);
     I_SetMusicVolume(volume);
-    snd_MusicVolume = volume;
+    musicVolume127 = volume;
 }
 
 
@@ -634,7 +644,7 @@ void S_SetSfxVolume(int volume)
     if (volume < 0 || volume > 127)
 	I_Error("Attempt to set sfx volume at %d", volume);
 
-    snd_SfxVolume = volume;
+    sfxVolume127 = volume;
 
 }
 
@@ -795,21 +805,21 @@ S_AdjustSoundParams
     // volume calculation
     if (approx_dist < S_CLOSE_DIST)
     {
-	*vol = snd_SfxVolume;
+	*vol = sfxVolume127;
     }
     else if (gamemap == 8)
     {
 	if (approx_dist > S_CLIPPING_DIST)
 	    approx_dist = S_CLIPPING_DIST;
 
-	*vol = 15+ ((snd_SfxVolume-15)
+	*vol = 15+ ((sfxVolume127-15)
 		    *((S_CLIPPING_DIST - approx_dist)>>FRACBITS))
 	    / S_ATTENUATOR;
     }
     else
     {
 	// distance effect
-	*vol = (snd_SfxVolume
+	*vol = (sfxVolume127
 		* ((S_CLIPPING_DIST - approx_dist)>>FRACBITS))
 	    / S_ATTENUATOR; 
     }

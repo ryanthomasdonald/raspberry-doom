@@ -24,20 +24,24 @@ rdoom-display-test: display-test/main.c $(PLATFORM_SRCS) platform/*.h
 tests/test_scale: tests/test_scale.c platform/scale.c platform/scale.h
 	$(CC) $(CFLAGS) -o $@ tests/test_scale.c platform/scale.c
 
+tests/test_mixer: tests/test_mixer.c platform/mixer.c platform/audio.h
+	$(CC) $(CFLAGS) -o $@ tests/test_mixer.c platform/mixer.c -lpthread
+
 # display-test against the fake PPM "panel" instead of DRM
 tests/display-test-ppm: display-test/main.c platform/scale.c platform/video_ppm.c platform/input_evdev.c platform/*.h
 	$(CC) $(CFLAGS) -o $@ display-test/main.c platform/scale.c \
 		platform/video_ppm.c platform/input_evdev.c
 
-test: tests/test_scale tests/display-test-ppm
+test: tests/test_scale tests/test_mixer tests/display-test-ppm
 	mkdir -p tests/out
 	./tests/test_scale
+	./tests/test_mixer
 	RDOOM_FAKE_OUT=tests/out/display-test-portrait.ppm ./tests/display-test-ppm
 
 install: rdoom-display-test
 	install -D -m 0755 rdoom-display-test $(DESTDIR)/usr/bin/rdoom-display-test
 
 clean:
-	rm -rf rdoom-display-test tests/test_scale tests/display-test-ppm tests/out
+	rm -rf rdoom-display-test tests/test_scale tests/test_mixer tests/display-test-ppm tests/out
 
 .PHONY: all test install clean

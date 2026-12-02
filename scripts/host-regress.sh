@@ -30,7 +30,7 @@ run_doom() {	# run_doom <binary> <args...>; env vars pass through
 
 echo ">>> Building (host, fake PPM panel)"
 make -s -C "${ROOT}/src" clean >/dev/null
-make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "scaler unit tests" || bad "scaler unit tests"
+make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer)" || bad "unit tests (scaler, mixer)"
 make -s -C "${ENGINE}" VIDEO=ppm -j"$(nproc)" >/dev/null
 DOOM="${ENGINE}/build-ppm/rdoom"
 
@@ -80,6 +80,27 @@ if [ "${FULL}" = 1 ]; then
 		> "${WORK}/asan_rt.txt" 2>&1 || true
 	grep -E "ERROR|runtime error" "${WORK}/asan_rt.txt" | grep -vE "${filter}" | grep -q . \
 		&& bad "sanitizers: uncapped real time" || ok "sanitizers: uncapped real time"
+
+	echo ">>> Sound: 20 s of attract mode recorded under ThreadSanitizer"
+	make -s -C "${ENGINE}" VIDEO=ppm O="${WORK}/tsan" -j"$(nproc)" \
+		CFLAGS="-O1 -g -fsanitize=thread" LDFLAGS="-fsanitize=thread" >/dev/null 2>&1
+	RDOOM_FAKE_AUDIO_OUT="${WORK}/snd.wav" RDOOM_FAKE_VSYNC_HZ=60 \
+		timeout -s INT 20 env HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" \
+		RDOOM_FAKE_FRAME=999999 "${WORK}/tsan/rdoom" > "${WORK}/tsan.txt" 2>&1 || true
+	if grep -q "ThreadSanitizer" "${WORK}/tsan.txt"; then
+		bad "ThreadSanitizer: $(grep -m1 'WARNING: ThreadSanitizer' "${WORK}/tsan.txt")"
+	else
+		ok "ThreadSanitizer: no data races in game + audio threads"
+	fi
+	# The title screen is silent; demo 1 must make sound, without clipping.
+	if python3 -I - "${WORK}/snd.wav" <<'PY'
+import sys, wave, array
+w = wave.open(sys.argv[1]); a = array.array('h'); a.frombytes(w.readframes(w.getnframes()))
+peak = max(max(a), -min(a)); clip = sum(1 for v in a if v in (32767, -32768))
+print(f"  (recorded {w.getnframes()/w.getframerate():.1f} s, peak {peak}, {clip} clipped samples)")
+sys.exit(0 if peak > 2000 and clip == 0 else 1)
+PY
+	then ok "sound recorded, audible and unclipped"; else bad "sound recording"; fi
 
 	echo ">>> Interpolation leaves the simulation untouched (demo1, tic 1500)"
 	cat > "${WORK}/rt.gdb" <<GDB

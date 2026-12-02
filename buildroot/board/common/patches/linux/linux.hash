@@ -1,3 +1,3 @@
 # Locally computed: reproducible tarball Buildroot generates from the git
-# checkout of raspberrypi/linux at the commit in the defconfig.
-sha256  094a49da5e31f7d8811f66b546ac31b0cd74dc7f675f615848e705c9fb9724ca  linux-8f5f2e15840330091c7116b2ef9454108d4bc423-git4.tar.gz
+# checkout of raspberrypi/linux at the commit in the defconfig (6.18.65).
+sha256  66f0187378d5a039e02228f81d60e2ab816f27115beed5c1e9be45534f88f400  linux-0509e035d8a0b97252df818d154518845decc210-git4.tar.gz

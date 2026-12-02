@@ -1,4 +1,5 @@
 menu "Raspberry DOOM"
 source "$BR2_EXTERNAL_RASPBERRY_DOOM_PATH/package/rdoom-display-test/Config.in"
 source "$BR2_EXTERNAL_RASPBERRY_DOOM_PATH/package/rdoom-doom/Config.in"
+source "$BR2_EXTERNAL_RASPBERRY_DOOM_PATH/package/rdoom-pi4-firmware/Config.in"
 endmenu

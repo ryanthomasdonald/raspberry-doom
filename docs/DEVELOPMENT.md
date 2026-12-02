@@ -6,23 +6,26 @@ anything. The user-facing overview is in `README.md`.
 
 ## Where things stand
 
+**Hardware direction (decided after the proof of concept):** the main target
+is a **Raspberry Pi 4 Model B + any 1920x1200 HDMI monitor + the Pi 4's
+built-in 3.5 mm jack**: cheap, standard parts with no audio HAT to buy. The
+**Pi 5 + Touch Display 2** is the deluxe option (the Pi 5 has no jack, so
+its sound goes over HDMI). The Pi 5 image builds but has never booted.
+
 | Branch | Contents | State |
 |--------|----------|-------|
-| `main` | Proof of concept: Buildroot image, 64-bit linuxdoom on DRM/evdev, WASD/E, novert, always run, Pi 4 + Pi 5 configs | Verified on a Pi 4 + 1080p HDMI (stable, repeated power cycles) |
-| `claude/laughing-brahmagupta-u5jf6q` | Smooth 60 FPS (interpolated rendering), level-start and post-melt fixes, full-width view default, regression harness, these notes | Verified on a Pi 4; the user's report: "every single outstanding bug fixed". **Kept open for a renderer stress test before merging** |
-
-Hardware: the Pi 5 (8 GB) and the Raspberry Pi Touch Display 2 10.1" have
-been ordered but haven't arrived. The Pi 5 image builds and is checked on
-the build machine, but has never booted. Audio HAT: still being chosen.
+| `main` | Proof of concept (#2) and smooth 60 FPS rendering (#3) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles |
+| `claude/laughing-brahmagupta-u5jf6q` | Sound effects on the Pi 4 jack (alsa-lib), the vanilla volume fix, the Pi 4 as the main target, kernel 6.18.65 + matched firmware | **Verified on a Pi 4**: DOOM's sound effects play on the jack, stable over repeated power cycles, no audible A/V offset |
 
 ## Building and testing
 
 ```bash
-scripts/build.sh                    # Pi 5 image  -> output/images/sdcard.img
-RDOOM_BOARD=pi4 scripts/build.sh    # Pi 4 image  -> output-pi4/images/sdcard.img
+scripts/build.sh                    # Pi 4 image  -> output-pi4/images/sdcard.img
+RDOOM_BOARD=pi5 scripts/build.sh    # Pi 5 image  -> output-pi5/images/sdcard.img
 scripts/build.sh rdoom-doom-rebuild all   # after changing DOOM/ or src/
 scripts/host-regress.sh             # ~1 min: unit tests, demo sync, 60 fps check
-scripts/host-regress.sh --full      # ~3 min: + sanitizers, interpolation vs
+scripts/host-regress.sh --full      # ~4 min: + sanitizers, ThreadSanitizer with sound,
+                                    #   interpolation vs
                                     #   classic world state, savegame round trip
 ```
 
@@ -40,6 +43,9 @@ and what they prove:
   off. This proves the renderer never leaks into the simulation.
 * **Savegame round trip**: save mid-level, load in a fresh process, and the
   fingerprints must match.
+* **Sound under ThreadSanitizer**: 20 s of attract mode with the mixer
+  thread running and recording; no data races, and the recording must be
+  audible and unclipped.
 
 Hardware-free development: `make -C DOOM/linuxdoom-1.10 VIDEO=ppm` builds
 DOOM against `src/platform/video_ppm.c`, a fake 1200x1920 panel that writes
@@ -48,7 +54,12 @@ PPM frames. It's driven by these environment variables:
 * `RDOOM_FAKE_VSYNC_HZ`: simulated vsync
 * `RDOOM_FAKE_STATS`: fps and repeated-frame counts
 
-The ARM build can run here under `qemu-aarch64 -L output/host/aarch64-buildroot-linux-gnu/sysroot`.
+The ARM build can run here under `qemu-aarch64 -L output-pi4/host/aarch64-buildroot-linux-gnu/sysroot`.
+
+Sound without hardware: the `VIDEO=ppm` build also uses `audio_wav.c`, so
+`RDOOM_FAKE_AUDIO_OUT=out.wav` records exactly what would go to the jack
+(the same mixer, paced in real time). `make -C src test` includes the
+mixer unit tests.
 
 ## Key design decisions (and why)
 
@@ -78,6 +89,21 @@ The ARM build can run here under `qemu-aarch64 -L output/host/aarch64-buildroot-
     vblank and shown at the next one (one refresh of latency, not two).
     Interpolation adds up to one tic (~28 ms) on top; that cost is
     inherent. Input is still sampled once per tic, as in the original.
+* **Sound** (`src/platform/mixer.c`, `audio_alsa.c`; `i_sound_rdoom.c`):
+  - a software mixer on its own thread, so audio never stutters during
+    level loads or the melt
+  - 16 voices; linear interpolation from 11,025 to 44,100 Hz (exactly 4x)
+  - linuxdoom's x^2 stereo panning law; no pitch variation (as in v1.9)
+  - output through alsa-lib (`hw:` device, no software mixing) to the ALSA card
+    `Headphones`. The jack is PWM, measured at ~56 dB SINAD, and hard-clips
+    just above full scale at 0 dB of hardware gain (its control goes to
+    +4 dB, which distorts). So the hardware gain is pinned at 0 dB and all
+    headroom is digital: one full-volume sound peaks at -6 dBFS and the sum
+    clamps at full scale.
+  - s_sound.c now keeps private 0..127 volumes and the menu passes 0..15 x 8,
+    as DOS DOOM did. linuxdoom had dropped the x8, so effects were quiet and
+    never attenuated with distance.
+  - `snd_channels` defaults to 8 (DOS; linuxdoom had 3).
 * **Settings** live on the FAT boot partition (`rdoom.env`, read by
   `rdoom-launch`; DOOM's own `rdoom/.doomrc`), editable from any PC.
   `rdoom.env` values override `.doomrc`.
@@ -103,22 +129,87 @@ The ARM build can run here under `qemu-aarch64 -L output/host/aarch64-buildroot-
    its old keys and view size. Reflash, or delete `rdoom/.doomrc`.
 7. **Buildroot copies local package sources once.** Use
    `<pkg>-rebuild`. `build.sh` re-applies the defconfig when it changes.
-8. **The 10.1" Touch Display 2 overlay** (`vc4-kms-dsi-ili79600-10-1inch`)
-   isn't in Buildroot's pinned Pi kernel. We pin a newer `rpi-6.12.y`
-   commit and build the overlays from the kernel source
-   (`board/common/linux-overlays.mk`).
+8. **Kernel and firmware are pinned as a matched pair.** Kernel: rpi-6.18.y
+   `0509e035` (6.18.65). Firmware: raspberrypi/firmware `46c2fa4`, whose
+   `extra/git_hash` names that kernel commit. Bump both together: pick a
+   firmware commit, read its `extra/git_hash`, and pin the kernel to it.
+   (Originally rpi-6.12.y, chosen for the 10.1" Touch Display 2 overlay
+   `vc4-kms-dsi-ili79600-10-1inch`, which 6.18 also has.) The overlays are
+   built from the kernel source (`board/common/linux-overlays.mk`).
 9. **Cloud build environment**: GitHub *archive* downloads are blocked, so
    the kernel is fetched by `git` (shallow, pinned commit; hash in
    `board/common/patches/linux/linux.hash`). The `raspberry-doom` cloud
    environment allows the needed hosts and installs the host tools in its
    setup script. A first build takes about an hour.
-10. **Known harmless UBSan reports** (vanilla behaviour, filtered in the
+10. **Use alsa-lib, not tinyalsa, with snd-bcm2835.** With tinyalsa 2.0.0
+    (DOOM and `tinyplay` alike), the Pi 4 jack's driver accepted audio ~70x
+    faster than real time and played nothing. On the same boot, alsa-lib's
+    `aplay` and `speaker-test` played correctly at 44.1 and 48 kHz. The exact
+    tinyalsa quirk wasn't identified: larger buffers didn't help. The
+    backend now uses alsa-lib (`snd_pcm_set_params`, RW interleaved, `hw:`).
+11. **`config.txt`/`cmdline.txt` are installed by the `rpi-firmware`
+    package.** After editing them, run `scripts/build.sh rpi-firmware-rebuild
+    all`, or the image keeps the old file.
+12. **The jack's driver is never auto-loaded.** `snd-bcm2835` binds to a
+    device on the GPU's vchiq bus (`vchiq:bcm2835-audio`). That bus
+    announces devices only with a hotplug event during early boot (vchiq
+    is built in), before mdev runs, and has no sysfs `modalias` file for
+    `S10mdev`'s scan, so nothing loads the driver and the `Headphones` card
+    never appears (first hardware test: "no ALSA card"). `rdoom-launch`
+    now runs `modprobe snd-bcm2835`; it also needs `dtparam=audio=on`.
+    The audio code waits up to 3 s for the card and lists the cards present
+    if it gives up.
+13. **`dtparam=` lines bind to the preceding `dtoverlay=`.** With
+    `dtparam=audio=on` *below* `dtoverlay=vc4-kms-v3d`, it set that
+    overlay's own `audio` parameter. The board's audio stayed off, and the
+    firmware put `snd_bcm2835.enable_headphones=0` on the kernel command
+    line: the driver loaded, the vchiq device existed, but no `Headphones`
+    card appeared (second hardware test). Board-level `dtparam`s go above all
+    overlays; the launcher also passes `enable_headphones=1` as a safety net.
+14. **GPU firmware must match the kernel's era.** Buildroot's rpi-firmware
+    pin was built in December 2025; our kernel is a November 2026 snapshot.
+    With that combination the Pi 4 jack stayed silent: snd-bcm2835 and the
+    test tone "played" far faster than real time and nothing came out.
+    `package/rdoom-pi4-firmware` installs `start4.elf`/`fixup4.dat` from
+    raspberrypi/firmware 46c2fa4 (2026-11-25) instead, fetching only those
+    files. Bump it together with the kernel. (It did not fix the silent
+    jack: that was tinyalsa, trap 10.)
+15. **Bluetooth and Wi-Fi are disabled** on the Pi 4 (`disable-bt`,
+    `disable-wifi`): unused, they put firmware errors in the boot log, and
+    disabling Bluetooth gives the serial console the full PL011 UART.
+16. **Known harmless UBSan reports** (vanilla behaviour, filtered in the
     harness): signed wraparound, and visplane `top[]/bottom[]` accessed at
     `[-1]` and `[320]` (these land on deliberate pad bytes).
 
-## Renderer stress test (before merging the 60 FPS branch)
+## Solved: silent headphone jack (Pi 4)
 
-Turn on `RDOOM_SHOW_FPS=1`, and look for judder, smearing or stray frames
+Symptom: the `Headphones` card opened (pop, then hiss), but nothing played,
+and the driver accepted audio ~50-120x faster than real time.
+
+Ruled out one by one on hardware:
+- the driver not loading (traps 12 and 13)
+- the controls, the route and the pin setup
+- the GPU firmware (2025-12 and 2026-11)
+- the kernel (6.12.119 and 6.18.65)
+- the extra vchiq modules Pi OS loads
+- buffer sizes
+- the sample rate
+
+Raspberry Pi OS on the same board worked, which proved the hardware fine.
+The decisive A/B was alsa-utils on our image: `aplay` and `speaker-test`
+played correctly, while DOOM (tinyalsa) still failed **in the same boot**.
+**Root cause: tinyalsa.** The fix was moving the backend to alsa-lib (trap 10).
+
+Changes made along the way that were kept because they're better practice,
+although they weren't the fix:
+- the matched kernel/firmware pair (trap 8)
+- `enable_headphones=1` (trap 13)
+- the end-of-run audio summary and the test tone
+
+## Hardware checklist
+
+Used before merging #3 (all passed on a Pi 4); rerun after renderer
+changes. Turn on `RDOOM_SHOW_FPS=1`, and look for judder, smearing or stray frames
 in:
 
 - [ ] Teleporters (the player and monsters should snap, not streak)
@@ -131,22 +222,31 @@ in:
 - [ ] Long sessions: the FPS counter should hold 60 throughout
 - [ ] `RDOOM_UNCAPPED=0` still gives classic 35 FPS behaviour
 
+Sound (headphone jack):
+
+- [ ] Effects play without crackle, hum is acceptable, no distortion when many sounds overlap
+- [ ] Panning: a monster on the left is heard on the left
+- [ ] Distance: far-away sounds are quieter
+- [ ] Sound continues smoothly through level loads and the screen melt
+- [ ] The menu's Sound Volume slider works, and the setting survives a restart
+
 ## Roadmap
 
-1. **Merge the 60 FPS branch** after the stress test.
-2. **WAD boot menu**: list `/boot/WADs`, start the choice with `-iwad`
+1. **Sound, part 2: music.** DOOM's MUS songs need a synthesiser. The
+   choice is yours: OPL FM emulation, for the authentic Sound Blaster/AdLib
+   sound using the IWAD's GENMIDI instrument bank, or a General MIDI
+   soundfont, for the Roland Sound Canvas style.
+2. **WAD boot menu**: list `/boot/WADs` and start the choice with `-iwad`
    (game mode is detected from the lumps, `d_main.c: IdentifyIWADContents`).
-3. **Sound** for the chosen audio HAT: in-process mixing in
-   `i_sound_rdoom.c` (the old mixer in `i_sound.c` is kept for reference).
-4. **Pi 5 + Touch Display 2 bring-up** when it arrives. Rebuild the image
-   first (the old one predates the xz fix), then check rotation with
-   `RDOOM_APP=test`.
-5. **Polish**:
+3. **Polish**:
    - read-only root and safe power-off (FAT writes can be corrupted by
      pulling the power mid-write)
    - fast boot
    - a release image without the debug root login and SSH
-6. **Possible renderer extras**:
-   - mouse turning applied every frame (snappier aim)
+   - quieter boot
+4. **Pi 5 + Touch Display 2** (deluxe option): rebuild the image, check
+   rotation with `RDOOM_APP=test`, set `RDOOM_AUDIO_CARD` to the HDMI card.
+5. **Possible renderer extras**:
+   - mouse turning applied every frame
    - the screen melt at 60 Hz
    - interpolated wall-texture scrolling

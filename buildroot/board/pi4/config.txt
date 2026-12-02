@@ -10,9 +10,20 @@ disable_overscan=1
 disable_splash=1
 boot_delay=0
 
+# Analogue audio on the 3.5 mm jack (ALSA card "Headphones").
+# Keep this ABOVE every dtoverlay= line: a dtparam after a dtoverlay
+# applies to that overlay. (vc4-kms-v3d has its own "audio" parameter, so
+# placed below it this line silently did nothing and the firmware passed
+# snd_bcm2835.enable_headphones=0 to the kernel.)
+dtparam=audio=on
+
 # KMS display driver (vc4 on the Pi 4). The connected monitor's preferred
 # mode is used; on 1080p DOOM is scaled 5x5 to 1600x1000 and centred.
 dtoverlay=vc4-kms-v3d
 
-# Put the full PL011 UART on GPIO 14/15 for the serial console.
-dtoverlay=miniuart-bt
+# Bluetooth and Wi-Fi are unused (keyboard and mouse are USB, networking
+# is Ethernet): switch them off. This also frees the full PL011 UART on
+# GPIO 14/15 for the serial console, and removes their firmware errors
+# from the boot log.
+dtoverlay=disable-bt
+dtoverlay=disable-wifi

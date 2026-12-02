@@ -5,6 +5,7 @@
 # Host builds of the platform code
 /src/rdoom-display-test
 /src/tests/test_scale
+/src/tests/test_mixer
 /src/tests/display-test-ppm
 /src/tests/out/
 

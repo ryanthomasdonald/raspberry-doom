@@ -292,7 +292,7 @@ default_t	defaults[] =
     DEFAULT_INT("screenblocks", &screenblocks, 10),	// RDOOM: was 9 (bordered); 10 = full width above the status bar
     DEFAULT_INT("detaillevel", &detailLevel, 0),
 
-    DEFAULT_INT("snd_channels", &numChannels, 3),
+    DEFAULT_INT("snd_channels", &numChannels, 8),	// RDOOM: 8 as in DOS DOOM (linuxdoom: 3)
 
 
 
