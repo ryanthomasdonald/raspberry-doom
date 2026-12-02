@@ -8,7 +8,7 @@
  * stereo on a dedicated thread, so playback never stutters while the game
  * is busy (level loads, the screen melt).
  *
- * Backends: audio_alsa.c (the device, via tinyalsa) and audio_wav.c (host
+ * Backends: audio_alsa.c (the device, via alsa-lib) and audio_wav.c (host
  * testing: records the output to a WAV file). The mixer itself is in
  * mixer.c and has no I/O.
  */

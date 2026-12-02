@@ -19,7 +19,7 @@ CC		?= gcc
 PKG_CONFIG	?= pkg-config
 PLATFORM_DIR	?= ../../src/platform
 VIDEO		?= drm
-# Sound output: alsa (device, tinyalsa) or wav (host: records to a file)
+# Sound output: alsa (device, alsa-lib) or wav (host: records to a file)
 ifeq ($(VIDEO),drm)
 AUDIO		?= alsa
 else
@@ -48,7 +48,8 @@ override CFLAGS	+= -std=gnu11 -fsigned-char -fno-strict-aliasing -fcommon -fwrap
 override CFLAGS	+= -MMD -MP
 LIBS		:= -lm -lpthread
 ifeq ($(AUDIO),alsa)
-LIBS		+= -ltinyalsa
+override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags alsa)
+LIBS		+= $(shell $(PKG_CONFIG) --libs alsa)
 endif
 
 ifeq ($(VIDEO),drm)

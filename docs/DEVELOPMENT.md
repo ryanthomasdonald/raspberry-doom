@@ -15,7 +15,7 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 | Branch | Contents | State |
 |--------|----------|-------|
 | `main` | Proof of concept (#2) and smooth 60 FPS rendering (#3) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles |
-| `claude/laughing-brahmagupta-u5jf6q` | Sound effects on the Pi 4 jack, the vanilla volume fix, the Pi 4 as the main target | Built and tested on the build machine; awaiting a hardware listen |
+| `claude/laughing-brahmagupta-u5jf6q` | Sound effects on the Pi 4 jack (alsa-lib), the vanilla volume fix, the Pi 4 as the main target, kernel 6.18.65 + matched firmware | alsa-lib on the jack verified on hardware with aplay/speaker-test; DOOM on alsa-lib awaiting a listen |
 
 ## Building and testing
 
@@ -94,7 +94,7 @@ mixer unit tests.
     level loads or the melt
   - 16 voices; linear interpolation from 11,025 to 44,100 Hz (exactly 4x)
   - linuxdoom's x^2 stereo panning law; no pitch variation (as in v1.9)
-  - output through tinyalsa (small and direct; no alsa-lib) to the ALSA card
+  - output through alsa-lib (`hw:` device, no software mixing) to the ALSA card
     `Headphones`. The jack is PWM, measured at ~56 dB SINAD, and hard-clips
     just above full scale at 0 dB of hardware gain (its control goes to
     +4 dB, which distorts). So the hardware gain is pinned at 0 dB and all
@@ -141,8 +141,12 @@ mixer unit tests.
    `board/common/patches/linux/linux.hash`). The `raspberry-doom` cloud
    environment allows the needed hosts and installs the host tools in its
    setup script. A first build takes about an hour.
-10. **tinyalsa 2.0.0 doesn't install `attributes.h`** with meson, so nothing
-    compiles against it. Patched in `board/common/patches/tinyalsa/`.
+10. **Use alsa-lib, not tinyalsa, with snd-bcm2835.** With tinyalsa 2.0.0
+    (DOOM and `tinyplay` alike), the Pi 4 jack's driver accepted audio ~70x
+    faster than real time and played nothing. On the same boot, alsa-lib's
+    `aplay` and `speaker-test` played correctly at 44.1 and 48 kHz. The exact
+    tinyalsa quirk wasn't identified: larger buffers didn't help. The
+    backend now uses alsa-lib (`snd_pcm_set_params`, RW interleaved, `hw:`).
 11. **`config.txt`/`cmdline.txt` are installed by the `rpi-firmware`
     package.** After editing them, run `scripts/build.sh rpi-firmware-rebuild
     all`, or the image keeps the old file.
@@ -168,10 +172,8 @@ mixer unit tests.
     test tone "played" far faster than real time and nothing came out.
     `package/rdoom-pi4-firmware` installs `start4.elf`/`fixup4.dat` from
     raspberrypi/firmware 46c2fa4 (2026-11-25) instead, fetching only those
-    files. Bump it together with the kernel. **It did not fix the jack**
-    (fifth hardware test: tinyplay still finishes a 2 s file in 0.04 s; the
-    firmware reports blocks as played almost instantly). That is still under
-    investigation; see "Open issue: silent headphone jack" below.
+    files. Bump it together with the kernel. (It did not fix the silent
+    jack: that was tinyalsa, trap 10.)
 15. **Bluetooth and Wi-Fi are disabled** on the Pi 4 (`disable-bt`,
     `disable-wifi`): unused, they put firmware errors in the boot log, and
     disabling Bluetooth gives the serial console the full PL011 UART.
@@ -179,33 +181,30 @@ mixer unit tests.
     harness): signed wraparound, and visplane `top[]/bottom[]` accessed at
     `[-1]` and `[320]` (these land on deliberate pad bytes).
 
-## Open issue: silent headphone jack (Pi 4)
+## Solved: silent headphone jack (Pi 4)
 
-Facts so far:
-- DOOM's mixer sends real audio to card `Headphones` (peak -8.3 dBFS, no
-  write errors).
-- `tinyplay` on the test tone is silent too, so the problem is below our
-  code.
-- The driver loads with `enable_headphones=1`. Route = headphones, volume
-  0 dB, unmuted. GPIO 40/41 are in `alt0` (PWM). There are no driver errors
-  in `dmesg`.
-- The GPU firmware acknowledges audio blocks about 50-120x faster than real
-  time (a 2 s file in 0.04 s; 3838 s "played" in about 30 s). Firmware from
-  2025-12 and from 2026-11 behave the same.
-- **Baseline: Raspberry Pi OS on the same Pi, jack and speakers works**
-  (`speaker-test -D hw:Headphones`, real-time periods). The PWM clock reads
-  0 there too, and the PLL rates are identical to ours, so clocks aren't the
-  difference.
-- Remaining difference: Pi OS runs **kernel 6.18.65** (firmware
-  2026-09-14). We ran 6.12.119. Between the two, the vchiq transport that
-  carries audio to the firmware was reworked (~1400 changed lines in
-  `vchiq_core.c` and `vchiq_arm.c`). The audio driver's own changes are only
-  API adaptations. Pi OS also loads the camera/codec/ISP vchiq modules, but
-  snd-bcm2835 doesn't depend on any of them.
-- **Change made:** both boards now use rpi-6.18.y at `0509e035` (6.18.65):
-  the exact kernel Raspberry Pi built and released with the firmware we
-  ship (raspberrypi/firmware 46c2fa4, `extra/git_hash`). Awaiting a hardware
-  test.
+Symptom: the `Headphones` card opened (pop, then hiss), but nothing played,
+and the driver accepted audio ~50-120x faster than real time.
+
+Ruled out one by one on hardware:
+- the driver not loading (traps 12 and 13)
+- the controls, the route and the pin setup
+- the GPU firmware (2025-12 and 2026-11)
+- the kernel (6.12.119 and 6.18.65)
+- the extra vchiq modules Pi OS loads
+- buffer sizes
+- the sample rate
+
+Raspberry Pi OS on the same board worked, which proved the hardware fine.
+The decisive A/B was alsa-utils on our image: `aplay` and `speaker-test`
+played correctly, while DOOM (tinyalsa) still failed **in the same boot**.
+**Root cause: tinyalsa.** The fix was moving the backend to alsa-lib (trap 10).
+
+Changes made along the way that were kept because they're better practice,
+although they weren't the fix:
+- the matched kernel/firmware pair (trap 8)
+- `enable_headphones=1` (trap 13)
+- the end-of-run audio summary and the test tone
 
 ## Hardware checklist
 

@@ -1,20 +1,29 @@
 /*
- * audio_alsa.c - audio.h backend for the device, using tinyalsa.
+ * audio_alsa.c - audio.h backend for the device, using alsa-lib.
  *
  * Output: the Raspberry Pi 4's 3.5 mm jack (ALSA card "Headphones",
- * driver snd-bcm2835, enabled by dtparam=audio=on). RDOOM_AUDIO_CARD picks
- * another card by name or number, e.g. "vc4hdmi0" for HDMI audio, and
- * RDOOM_AUDIO=0 disables sound.
+ * driver snd-bcm2835, enabled by dtparam=audio=on). Settings:
+ *   RDOOM_AUDIO=0          no sound
+ *   RDOOM_AUDIO_CARD=name  another card by name or number, e.g. "vc4hdmi0"
+ *   RDOOM_AUDIO_DEVICE=dev any ALSA device string instead (e.g. "null")
+ *   RDOOM_AUDIO_HW_DB=dB   the jack's hardware level (default 0, the max)
+ *   RDOOM_AUDIO_LATENCY_MS output buffering (default 60)
+ *
+ * Why alsa-lib and not tinyalsa: with tinyalsa, snd-bcm2835 accepted audio
+ * about 70x faster than real time and the jack stayed silent (see
+ * docs/DEVELOPMENT.md). With the same card, kernel and firmware, alsa-lib's
+ * aplay and speaker-test play correctly, so the device is driven the same
+ * way they drive it.
  *
  * The jack is a PWM output that hard-clips just above digital full scale
- * at 0 dB of hardware gain; its "PCM Playback Volume" control goes up to
- * +4 dB, which distorts badly. The hardware gain is therefore pinned at
- * RDOOM_AUDIO_HW_DB (default 0 dB) and all mixing headroom is digital.
+ * at 0 dB of hardware gain; its "PCM" control goes up to +4 dB, which
+ * distorts badly. The hardware gain is therefore pinned at RDOOM_AUDIO_HW_DB
+ * (never above 0 dB) and all mixing headroom is digital.
  */
 #define _GNU_SOURCE
 #include "audio.h"
 
-#include <ctype.h>
+#include <alsa/asoundlib.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -23,90 +32,111 @@
 #include <string.h>
 #include <unistd.h>
 
-#include <tinyalsa/asoundlib.h>
-
-#define PERIOD_FRAMES 512      /* ~11.6 ms at 44.1 kHz */
-#define PERIOD_COUNT  4        /* ~46 ms of buffering */
+#define CHUNK_FRAMES 512        /* mixed and written per loop (~11.6 ms) */
 
 static struct {
-    struct pcm *pcm;
-    int card;
-    unsigned long long frames;   /* written to the device */
-    int peak;                    /* loudest sample sent */
-    int errors;                  /* failed writes (underruns etc.) */
+    snd_pcm_t *pcm;
+    char name[64];
+    unsigned long long frames;  /* written to the device */
+    int peak;                   /* loudest sample sent */
+    int errors;                 /* underruns / write errors recovered */
     pthread_t thread;
-    atomic_int running;     /* stop flag shared with the audio thread */
+    atomic_int running;         /* stop flag shared with the audio thread */
 } A;
 
-/* Find an ALSA card by name in /proc/asound/cards; -1 if not found. */
-static int find_card(const char *want)
+/* Wait up to 3 s for an ALSA card to appear (the launcher loads the
+ * driver just before starting us). Returns its index, or -1. */
+static int wait_for_card(const char *card)
 {
-    if (want && isdigit((unsigned char)want[0]))
-        return atoi(want);
-    FILE *f = fopen("/proc/asound/cards", "r");
-    if (!f)
-        return -1;
-    char line[256];
-    int found = -1;
-    while (found < 0 && fgets(line, sizeof(line), f)) {
-        int num;
-        char id[64];
-        /* " 0 [Headphones     ]: bcm2835_headpho - bcm2835 Headphones" */
-        if (sscanf(line, " %d [%63[^] ]", &num, id) == 2 &&
-            strcasecmp(id, want) == 0)
-            found = num;
+    for (int i = 0; i < 30; i++) {
+        int idx = snd_card_get_index(card);
+        if (idx >= 0)
+            return idx;
+        usleep(100 * 1000);
     }
-    fclose(f);
-    return found;
+    return -1;
 }
 
-/* Pin the hardware volume (bcm2835 headphones: "PCM Playback Volume",
- * range -10239..400 in 0.01 dB). Other cards are left alone. */
+static void list_cards(void)
+{
+    int card = -1, any = 0;
+    while (snd_card_next(&card) == 0 && card >= 0) {
+        char *name = NULL, *longname = NULL;
+        snd_card_get_name(card, &name);
+        snd_card_get_longname(card, &longname);
+        fprintf(stderr, "audio:   card %d: %s (%s)\n", card,
+                name ? name : "?", longname ? longname : "?");
+        free(name);
+        free(longname);
+        any = 1;
+    }
+    if (!any)
+        fprintf(stderr, "audio:   (none: no sound driver is loaded)\n");
+}
+
+/* Pin the hardware volume. bcm2835 headphones: simple control "PCM",
+ * -102.39..+4.00 dB. Other cards are left alone. */
 static void set_hw_volume(int card)
 {
-    struct mixer *m = mixer_open(card);
-    if (!m)
+    snd_mixer_t *m = NULL;
+    char hw[16];
+    snprintf(hw, sizeof(hw), "hw:%d", card);
+    if (snd_mixer_open(&m, 0) < 0)
         return;
-    struct mixer_ctl *ctl = mixer_get_ctl_by_name(m, "PCM Playback Volume");
-    if (ctl) {
-        int lo = mixer_ctl_get_range_min(ctl);
-        int hi = mixer_ctl_get_range_max(ctl);
-        if (lo == -10239 && hi == 400) {
-            const char *e = getenv("RDOOM_AUDIO_HW_DB");
-            int v = (int)((e && *e ? atof(e) : 0.0) * 100);
-            if (v > 0)
-                v = 0;      /* never above 0 dB: the jack clips */
-            if (v < lo)
-                v = lo;
-            for (unsigned i = 0; i < mixer_ctl_get_num_values(ctl); i++)
-                mixer_ctl_set_value(ctl, i, v);
-            fprintf(stderr, "audio: hardware volume %.2f dB\n", v / 100.0);
-        }
+    if (snd_mixer_attach(m, hw) < 0 ||
+        snd_mixer_selem_register(m, NULL, NULL) < 0 ||
+        snd_mixer_load(m) < 0) {
+        snd_mixer_close(m);
+        return;
     }
-    struct mixer_ctl *sw = mixer_get_ctl_by_name(m, "PCM Playback Switch");
-    if (sw)
-        for (unsigned i = 0; i < mixer_ctl_get_num_values(sw); i++)
-            mixer_ctl_set_value(sw, i, 1);
-    mixer_close(m);
+    snd_mixer_selem_id_t *sid;
+    snd_mixer_selem_id_alloca(&sid);
+    snd_mixer_selem_id_set_name(sid, "PCM");
+    snd_mixer_elem_t *e = snd_mixer_find_selem(m, sid);
+    long lo, hi;
+    if (e && snd_mixer_selem_has_playback_volume(e) &&
+        snd_mixer_selem_get_playback_dB_range(e, &lo, &hi) == 0 &&
+        lo == -10239 && hi == 400) {
+        const char *env = getenv("RDOOM_AUDIO_HW_DB");
+        long v = (long)((env && *env ? atof(env) : 0.0) * 100);
+        if (v > 0)
+            v = 0;      /* never above 0 dB: the jack clips */
+        if (v < lo)
+            v = lo;
+        snd_mixer_selem_set_playback_dB_all(e, v, 0);
+        if (snd_mixer_selem_has_playback_switch(e))
+            snd_mixer_selem_set_playback_switch_all(e, 1);
+        fprintf(stderr, "audio: hardware volume %.2f dB\n", v / 100.0);
+    }
+    snd_mixer_close(m);
 }
 
 static void *audio_thread(void *arg)
 {
     (void)arg;
-    static int16_t buf[PERIOD_FRAMES * 2];
+    static int16_t buf[CHUNK_FRAMES * 2];
     while (atomic_load(&A.running)) {
-        ra_mix(buf, PERIOD_FRAMES);
-        for (int i = 0; i < PERIOD_FRAMES * 2; i++) {
+        ra_mix(buf, CHUNK_FRAMES);
+        for (int i = 0; i < CHUNK_FRAMES * 2; i++) {
             int v = buf[i] < 0 ? -buf[i] : buf[i];
             if (v > A.peak)
                 A.peak = v;
         }
-        if (pcm_writei(A.pcm, buf, PERIOD_FRAMES) < 0) {
-            /* underrun or error: tinyalsa re-prepares on the next write */
-            if (A.errors++ < 5)
-                fprintf(stderr, "audio: %s\n", pcm_get_error(A.pcm));
-        } else {
-            A.frames += PERIOD_FRAMES;
+        const int16_t *p = buf;
+        snd_pcm_uframes_t left = CHUNK_FRAMES;
+        while (left > 0 && atomic_load(&A.running)) {
+            snd_pcm_sframes_t n = snd_pcm_writei(A.pcm, p, left);
+            if (n < 0) {
+                /* underrun (EPIPE) or suspend: recover and carry on */
+                if (A.errors++ < 5)
+                    fprintf(stderr, "audio: %s\n", snd_strerror((int)n));
+                if (snd_pcm_recover(A.pcm, (int)n, 1) < 0)
+                    break;
+                continue;
+            }
+            p += n * 2;
+            left -= (snd_pcm_uframes_t)n;
+            A.frames += (unsigned long long)n;
         }
     }
     return NULL;
@@ -119,65 +149,63 @@ int ra_init(void)
         fprintf(stderr, "audio: disabled (RDOOM_AUDIO=0)\n");
         return -1;
     }
-    const char *want = getenv("RDOOM_AUDIO_CARD");
-    if (!want || !*want)
-        want = "Headphones";
-    /* The driver may still be registering the card (the launcher loads
-     * it just before starting us): wait up to 3 s, like the video code. */
+
     int card = -1;
-    for (int i = 0; i < 30 && card < 0; i++) {
-        card = find_card(want);
-        if (card < 0)
-            usleep(100 * 1000);
-    }
-    if (card < 0) {
-        fprintf(stderr, "audio: no ALSA card \"%s\"; running silent. "
-                "Cards present:\n", want);
-        FILE *f = fopen("/proc/asound/cards", "r");
-        char line[256];
-        int any = 0;
-        while (f && fgets(line, sizeof(line), f)) {
-            fprintf(stderr, "audio:   %s", line);
-            any = 1;
+    const char *dev = getenv("RDOOM_AUDIO_DEVICE");
+    if (dev && *dev) {
+        snprintf(A.name, sizeof(A.name), "%s", dev);
+    } else {
+        const char *want = getenv("RDOOM_AUDIO_CARD");
+        if (!want || !*want)
+            want = "Headphones";
+        card = wait_for_card(want);
+        if (card < 0) {
+            fprintf(stderr, "audio: no ALSA card \"%s\"; running silent. "
+                    "Cards present:\n", want);
+            list_cards();
+            return -1;
         }
-        if (f)
-            fclose(f);
-        if (!any)
-            fprintf(stderr, "audio:   (none: no sound driver is loaded)\n");
-        return -1;
+        /* hw: talk to the card directly: no software mixing/resampling */
+        snprintf(A.name, sizeof(A.name), "hw:%d,0", card);
     }
 
-    struct pcm_config cfg = {
-        .channels = 2,
-        .rate = RA_OUT_RATE,
-        .period_size = PERIOD_FRAMES,
-        .period_count = PERIOD_COUNT,
-        .format = PCM_FORMAT_S16_LE,
-        .start_threshold = PERIOD_FRAMES,
-        .stop_threshold = PERIOD_FRAMES * PERIOD_COUNT,
-    };
-    A.pcm = pcm_open((unsigned)card, 0, PCM_OUT, &cfg);
-    if (!A.pcm || !pcm_is_ready(A.pcm)) {
-        fprintf(stderr, "audio: card %d (%s): %s; running silent\n", card,
-                want, A.pcm ? pcm_get_error(A.pcm) : "open failed");
-        if (A.pcm)
-            pcm_close(A.pcm);
+    int err = snd_pcm_open(&A.pcm, A.name, SND_PCM_STREAM_PLAYBACK, 0);
+    if (err < 0) {
+        fprintf(stderr, "audio: %s: %s; running silent\n", A.name,
+                snd_strerror(err));
         A.pcm = NULL;
         return -1;
     }
-    set_hw_volume(card);
-    A.card = card;
+    const char *l = getenv("RDOOM_AUDIO_LATENCY_MS");
+    unsigned latency_us = (unsigned)((l && *l ? atoi(l) : 60) * 1000);
+    err = snd_pcm_set_params(A.pcm, SND_PCM_FORMAT_S16_LE,
+                             SND_PCM_ACCESS_RW_INTERLEAVED, 2, RA_OUT_RATE,
+                             0 /* no resampling */, latency_us);
+    if (err < 0) {
+        fprintf(stderr, "audio: %s: %s; running silent\n", A.name,
+                snd_strerror(err));
+        snd_pcm_close(A.pcm);
+        A.pcm = NULL;
+        return -1;
+    }
+    if (card >= 0)
+        set_hw_volume(card);
+
+    snd_pcm_uframes_t buffer = 0, period = 0;
+    snd_pcm_get_params(A.pcm, &buffer, &period);
 
     ra_mixer_reset();
     atomic_store(&A.running, 1);
     if (pthread_create(&A.thread, NULL, audio_thread, NULL) != 0) {
         atomic_store(&A.running, 0);
-        pcm_close(A.pcm);
+        snd_pcm_close(A.pcm);
         A.pcm = NULL;
         return -1;
     }
-    fprintf(stderr, "audio: card %d (%s), %d Hz stereo, %d x %d frames\n",
-            card, want, RA_OUT_RATE, PERIOD_COUNT, PERIOD_FRAMES);
+    fprintf(stderr, "audio: %s, %d Hz stereo, buffer %lu frames "
+            "(%.0f ms), period %lu\n", A.name, RA_OUT_RATE,
+            (unsigned long)buffer, buffer * 1000.0 / RA_OUT_RATE,
+            (unsigned long)period);
     return 0;
 }
 
@@ -187,12 +215,13 @@ void ra_shutdown(void)
         return;
     atomic_store(&A.running, 0);
     pthread_join(A.thread, NULL);
-    /* One line that tells, after the fact, whether sound reached the card:
-     * peak 0 means only silence was ever sent. */
-    fprintf(stderr, "audio: played %.1f s to card %d, loudest sample %d "
-            "(%.1f dBFS), %d write errors\n",
-            A.frames / (double)RA_OUT_RATE, A.card, A.peak,
+    /* One line that tells, after the fact, whether sound was clocked out
+     * in real time: "played" should match how long the game ran. */
+    fprintf(stderr, "audio: played %.1f s to %s, loudest sample %d "
+            "(%.1f dBFS), %d underruns/errors\n",
+            A.frames / (double)RA_OUT_RATE, A.name, A.peak,
             A.peak ? 20.0 * log10(A.peak / 32768.0) : -999.0, A.errors);
-    pcm_close(A.pcm);
+    snd_pcm_drop(A.pcm);
+    snd_pcm_close(A.pcm);
     A.pcm = NULL;
 }

@@ -52,7 +52,7 @@ src/platform/             hardware layer shared by all our programs
   video_drm.c             DRM/KMS output: dumb buffers, vsync page flips
   input_evdev.c           USB keyboard/mouse via evdev, hotplug via inotify
   mixer.c                 sound effect mixer (16 voices, 44.1 kHz stereo)
-  audio_alsa.c            sound output via tinyalsa (Pi 4 headphone jack)
+  audio_alsa.c            sound output via alsa-lib (Pi 4 headphone jack)
   audio_wav.c             host-only stand-in that records the mix to a WAV
   video_ppm.c             host-only fake panel that writes PPM images
 src/display-test/         bring-up app (test pattern + input echo)
@@ -158,6 +158,8 @@ when you quit DOOM).
 | `RDOOM_AUDIO` | `1` (default) = sound on; `0` = off |
 | `RDOOM_AUDIO_CARD` | output: `Headphones` (Pi 4 jack, default) or an HDMI card such as `vc4hdmi0` |
 | `RDOOM_AUDIO_HW_DB` | jack hardware level in dB: `0` (default) is the loudest clean setting; lower it if needed |
+| `RDOOM_AUDIO_LATENCY_MS` | sound output buffering (default 60 ms) |
+| `RDOOM_AUDIO_DEVICE` | any ALSA device name, overriding `RDOOM_AUDIO_CARD` |
 | `RDOOM_DISPLAY_WAIT` | seconds to wait for the display driver at startup (default 10) |
 | `RDOOM_ALWAYS_RUN` | `1` (default) = always run, `Shift` walks; `0` = original (`Shift` runs) |
 | `RDOOM_NOVERT` | `1` (default) = mouse only turns and never walks; `0` = original behaviour |

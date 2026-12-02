@@ -19,7 +19,7 @@ if [ -n "${PORT}" ]; then
 fi
 
 # A test tone for checking the sound output without DOOM:
-#   tinyplay /usr/share/rdoom/test-tone.wav -D <card>
+#   aplay -D hw:Headphones /usr/share/rdoom/test-tone.wav
 # 1 s of 440 Hz in the left channel, then 1 s of 660 Hz in the right, at
 # -12 dBFS, 44.1 kHz 16-bit stereo (the format DOOM uses).
 mkdir -p "${TARGET_DIR}/usr/share/rdoom"

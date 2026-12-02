@@ -1,8 +1,9 @@
 config BR2_PACKAGE_RDOOM_DOOM
 	bool "rdoom-doom"
 	select BR2_PACKAGE_LIBDRM
-	select BR2_PACKAGE_TINYALSA
-	depends on !BR2_STATIC_LIBS # tinyalsa
+	select BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_ALSA_LIB_PCM
+	select BR2_PACKAGE_ALSA_LIB_MIXER
 	help
 	  The DOOM engine (id Software linuxdoom-1.10, made 64-bit
 	  clean) running directly on DRM/KMS and evdev through the
