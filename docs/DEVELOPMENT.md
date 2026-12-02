@@ -165,14 +165,33 @@ mixer unit tests.
     test tone "played" far faster than real time and nothing came out.
     `package/rdoom-pi4-firmware` installs `start4.elf`/`fixup4.dat` from
     raspberrypi/firmware 46c2fa4 (2026-11-25) instead, fetching only those
-    files. (Whether this alone fixes the jack is still to be confirmed on
-    hardware.) Bump it together with the kernel.
+    files. Bump it together with the kernel. **It did not fix the jack**
+    (fifth hardware test: tinyplay still finishes a 2 s file in 0.04 s; the
+    firmware reports blocks as played almost instantly). That is still under
+    investigation; see "Open issue: silent headphone jack" below.
 15. **Bluetooth and Wi-Fi are disabled** on the Pi 4 (`disable-bt`,
     `disable-wifi`): unused, they put firmware errors in the boot log, and
     disabling Bluetooth gives the serial console the full PL011 UART.
 16. **Known harmless UBSan reports** (vanilla behaviour, filtered in the
     harness): signed wraparound, and visplane `top[]/bottom[]` accessed at
     `[-1]` and `[320]` (these land on deliberate pad bytes).
+
+## Open issue: silent headphone jack (Pi 4)
+
+Facts so far:
+- DOOM's mixer sends real audio to card `Headphones` (peak -8.5 dBFS, no
+  write errors).
+- `tinyplay` on the test tone is silent too, so the problem is below our
+  code.
+- The driver loads with `enable_headphones=1`. Route = headphones, volume
+  0 dB, unmuted. GPIO 40/41 pin setup is attached to the vchiq node. Clocks
+  are `CLK_IGNORE_UNUSED`.
+- The GPU firmware acknowledges audio blocks about 50x faster than real
+  time (2 s file in 0.04 s; 1330 s "played" in about 30 s). Firmware from
+  2025-12 and from 2026-11 behave the same.
+- Not yet known: whether the same Pi and jack work under Raspberry Pi OS
+  (hardware baseline), the live pinmux of GPIO 40/41, and driver messages
+  after playback.
 
 ## Hardware checklist
 
