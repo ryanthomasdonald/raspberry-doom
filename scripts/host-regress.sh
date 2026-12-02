@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# Host regression checks for Raspberry DOOM; no Raspberry Pi needed.
+#
+#   scripts/host-regress.sh          quick checks (~1 minute)
+#   scripts/host-regress.sh --full   also: sanitizers, real-time demo
+#                                    state with interpolation on vs off,
+#                                    savegame round trip (needs gdb)
+#
+# Uses the shareware WADs/doom1.wad. Expected values come from the
+# original game: the three shareware demos must take exactly these
+# numbers of tics, or the simulation has changed (a desync).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ENGINE="${ROOT}/DOOM/linuxdoom-1.10"
+WORK="$(mktemp -d)"
+trap 'rm -rf "${WORK}"' EXIT
+FULL=0
+[ "${1:-}" = "--full" ] && FULL=1
+
+pass=0; fail=0
+ok()  { echo "  PASS  $*"; pass=$((pass + 1)); }
+bad() { echo "  FAIL  $*"; fail=$((fail + 1)); }
+
+run_doom() {	# run_doom <binary> <args...>; env vars pass through
+	local bin="$1"; shift
+	HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME="${RDOOM_FAKE_FRAME:-999999}" \
+		"${bin}" "$@" 2>&1
+}
+
+echo ">>> Building (host, fake PPM panel)"
+make -s -C "${ROOT}/src" clean >/dev/null
+make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "scaler unit tests" || bad "scaler unit tests"
+make -s -C "${ENGINE}" VIDEO=ppm -j"$(nproc)" >/dev/null
+DOOM="${ENGINE}/build-ppm/rdoom"
+
+echo ">>> Demo sync (-timedemo): tic counts must match the original"
+declare -A expect=([demo1]=5026 [demo2]=3836 [demo3]=2134)
+for d in demo1 demo2 demo3; do
+	# (-timedemo always ends through I_Error, so its exit status is 255)
+	got=$( { run_doom "${DOOM}" -timedemo "$d" || true; } | sed -n 's/.*timed \([0-9]*\) gametics.*/\1/p')
+	[ "${got}" = "${expect[$d]}" ] && ok "$d: ${got} tics" \
+		|| bad "$d: got '${got}', expected ${expect[$d]}"
+done
+
+echo ">>> Smooth framerate on a simulated 60 Hz panel"
+for mode in 1 0; do
+	RDOOM_UNCAPPED=$mode RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_STATS=1 \
+		timeout -s INT 12 env HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" \
+		RDOOM_FAKE_FRAME=999999 "${DOOM}" > "${WORK}/fps$mode.txt" 2>&1 || true
+	line=$(grep "fps" "${WORK}/fps$mode.txt" | tail -1)
+	fps=$(echo "${line}" | sed -n 's/.*: \([0-9.]*\) fps.*/\1/p')
+	reps=$(echo "${line}" | sed -n 's/.*fps, \([0-9]*\) of.*/\1/p')
+	if [ "$mode" = 1 ]; then
+		awk "BEGIN{exit !(${fps:-0} >= 59 && ${reps:-99} == 0)}" \
+			&& ok "uncapped: ${fps} fps, ${reps} repeated frames" \
+			|| bad "uncapped: '${line}'"
+	else
+		awk "BEGIN{exit !(${fps:-0} > 33 && ${fps:-0} < 37)}" \
+			&& ok "classic: ${fps} fps" || bad "classic: '${line}'"
+	fi
+done
+
+if [ "${FULL}" = 1 ]; then
+	echo ">>> AddressSanitizer + UBSan: three demos and 30 s of uncapped play"
+	make -s -C "${ENGINE}" VIDEO=ppm O="${WORK}/asan" -j"$(nproc)" \
+		CFLAGS="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer" \
+		LDFLAGS="-fsanitize=address,undefined" >/dev/null
+	export ASAN_OPTIONS=detect_leaks=0
+	# Known, harmless vanilla UB: signed wraparound the game relies on, and
+	# visplane top[]/bottom[] accessed at [-1] and [320], which land on the
+	# pad bytes id put around those arrays (r_defs.h) for exactly that.
+	filter="left shift|signed integer overflow|index (-1|320) out of bounds for type 'byte \\[320\\]'"
+	for d in demo1 demo2 demo3; do
+		if { run_doom "${WORK}/asan/rdoom" -timedemo "$d" || true; } | grep -E "ERROR|runtime error" | grep -vE "${filter}" | grep -q .; then
+			bad "sanitizers: $d"; else ok "sanitizers: $d"; fi
+	done
+	RDOOM_UNCAPPED=1 RDOOM_FAKE_VSYNC_HZ=60 timeout -s INT 30 env HOME="${WORK}" \
+		DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=999999 "${WORK}/asan/rdoom" \
+		> "${WORK}/asan_rt.txt" 2>&1 || true
+	grep -E "ERROR|runtime error" "${WORK}/asan_rt.txt" | grep -vE "${filter}" | grep -q . \
+		&& bad "sanitizers: uncapped real time" || ok "sanitizers: uncapped real time"
+
+	echo ">>> Interpolation leaves the simulation untouched (demo1, tic 1500)"
+	cat > "${WORK}/rt.gdb" <<GDB
+set pagination off
+source ${ROOT}/tools/gdb/fingerprint.gdb
+break P_Ticker if leveltime == 1500
+run
+fingerprint
+kill
+GDB
+	for mode in 0 1; do
+		RDOOM_UNCAPPED=$mode RDOOM_FAKE_VSYNC_HZ=60 HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" \
+			RDOOM_FAKE_FRAME=999999 timeout 200 gdb -q -batch -x "${WORK}/rt.gdb" \
+			--args "${DOOM}" -playdemo demo1 2>&1 | grep "leveltime=" > "${WORK}/fp$mode.txt" || true
+	done
+	if [ -s "${WORK}/fp0.txt" ] && cmp -s "${WORK}/fp0.txt" "${WORK}/fp1.txt"; then
+		ok "identical world state: $(cat "${WORK}/fp1.txt")"
+	else
+		bad "world state differs: classic='$(cat "${WORK}/fp0.txt")' uncapped='$(cat "${WORK}/fp1.txt")'"
+	fi
+
+	echo ">>> Savegame round trip"
+	cat > "${WORK}/save.gdb" <<GDB
+set pagination off
+source ${ROOT}/tools/gdb/fingerprint.gdb
+break I_FinishUpdate
+ignore 1 150
+run
+delete
+call G_SaveGame(1, "REGRESS")
+break G_DoSaveGame
+continue
+fingerprint
+finish
+kill
+GDB
+	cat > "${WORK}/load.gdb" <<GDB
+set pagination off
+source ${ROOT}/tools/gdb/fingerprint.gdb
+break G_DoLoadGame
+run
+finish
+fingerprint
+kill
+GDB
+	( cd "${WORK}" && HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=999999 \
+		gdb -q -batch -x save.gdb --args "${DOOM}" -warp 1 1 -skill 3 2>&1 | grep "leveltime=" > saved.txt || true
+	  HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=999999 \
+		gdb -q -batch -x load.gdb --args "${DOOM}" -loadgame 1 2>&1 | grep "leveltime=" > loaded.txt || true )
+	if [ -s "${WORK}/saved.txt" ] && cmp -s "${WORK}/saved.txt" "${WORK}/loaded.txt"; then
+		ok "save/load restores the exact state: $(cat "${WORK}/loaded.txt")"
+	else
+		bad "save/load: saved='$(cat "${WORK}/saved.txt")' loaded='$(cat "${WORK}/loaded.txt")'"
+	fi
+fi
+
+echo
+echo ">>> ${pass} passed, ${fail} failed"
+[ "${fail}" = 0 ]

@@ -36,6 +36,8 @@ rotates the image by 90 degrees. Both happen in one pass at no extra cost (see
 `src/platform/scale.c`). A "square pixels" mode (6x6 = 1920x1200) is also
 available.
 
+Development notes (status, design decisions, traps already found, test plan): [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
+
 ## Repository layout
 
 ```
@@ -56,6 +58,9 @@ buildroot/                Buildroot external tree (BR2_EXTERNAL)
   board/pi5/, board/pi4/  per-board config.txt and cmdline.txt
   package/                our Buildroot packages
 scripts/build.sh          one-command image build
+scripts/host-regress.sh   regression checks without hardware (--full: ~3 min)
+tools/gdb/                world-state fingerprint used by the checks
+docs/DEVELOPMENT.md       development notes
 ```
 
 ## Building the SD card image
