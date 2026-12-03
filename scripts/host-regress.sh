@@ -50,6 +50,23 @@ fi
 make -s -C "${ENGINE}" VIDEO=ppm -j"$(nproc)" >/dev/null
 DOOM="${ENGINE}/build-ppm/rdoom"
 
+echo ">>> Loader (boot menu): scripted session picks the shareware WAD"
+loader_session() {	# loader_session <binary>: WADs -> Enter on the first entry
+	rm -f "${WORK}/choice"
+	DOOMWADDIR="${ROOT}/WADs" RDOOM_LOADER_CHOICE="${WORK}/choice" \
+		RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \
+		RDOOM_LOADER_SCRIPT="wait,enter,enter" timeout 60 "$1" > "${WORK}/loader.txt" 2>&1
+	local st=$?
+	[ $st -eq 0 ] && [ "$(sed -n 1p "${WORK}/choice" 2>/dev/null)" = "${ROOT}/WADs/doom1.wad" ] \
+		&& [ "$(sed -n 2p "${WORK}/choice")" = IWAD ]
+}
+make -s -C "${ROOT}/src" tests/loader-ppm >/dev/null 2>&1
+if loader_session "${ROOT}/src/tests/loader-ppm"; then
+	ok "loader: menus, WAD list, choice written (doom1.wad, IWAD)"
+else
+	bad "loader session: $(tail -3 "${WORK}/loader.txt")"
+fi
+
 echo ">>> Demo sync (-timedemo): tic counts must match the original"
 declare -A expect=([demo1]=5026 [demo2]=3836 [demo3]=2134)
 for d in demo1 demo2 demo3; do
@@ -96,6 +113,16 @@ if [ "${FULL}" = 1 ]; then
 		> "${WORK}/asan_rt.txt" 2>&1 || true
 	grep -E "ERROR|runtime error" "${WORK}/asan_rt.txt" | grep -vE "${filter}" | grep -q . \
 		&& bad "sanitizers: uncapped real time" || ok "sanitizers: uncapped real time"
+
+	echo ">>> Loader under AddressSanitizer + UBSan"
+	gcc -O1 -g -std=gnu11 -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+		-I"${ROOT}/src/platform" -o "${WORK}/loader-asan" "${ROOT}"/src/loader/*.c \
+		"${ROOT}"/src/platform/{scale,input_evdev,mixer,video_ppm,audio_wav}.c -lm -lpthread
+	if loader_session "${WORK}/loader-asan" && ! grep -qE "ERROR|runtime error" "${WORK}/loader.txt"; then
+		ok "loader: clean under ASan/UBSan"
+	else
+		bad "loader under sanitizers: $(grep -m1 -E "ERROR|runtime error" "${WORK}/loader.txt")"
+	fi
 
 	echo ">>> Sound: 20 s of attract mode (effects + music) under ThreadSanitizer"
 	make -s -C "${ENGINE}" VIDEO=ppm O="${WORK}/tsan" -j"$(nproc)" \

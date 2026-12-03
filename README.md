@@ -58,6 +58,7 @@ src/platform/             hardware layer shared by all our programs
   mus.c                   DOOM MUS music sequencer (pure C, unit tested)
   music.c                 music through FluidSynth + a soundfont, mixed in
   video_ppm.c             host-only fake panel that writes PPM images
+src/loader/               rdoom-loader, the boot menu (WAD list, options)
 src/display-test/         bring-up app (test pattern + input echo)
 src/tests/                host tests for the scaler, mixer and MUS sequencer
 src/tools/musrender.c     host tool: render a WAD's music to WAV (try soundfonts)
@@ -120,12 +121,23 @@ headphone jack with music through FluidSynth and a General MIDI soundfont
 (verified on hardware, including a user-supplied SC-55 soundfont). The Pi 5 + Touch Display 2 image builds but
 hasn't been tested on hardware yet.
 
-The image boots straight into DOOM. It plays the first IWAD it finds in
-`WADs/` on the boot partition (the build puts the shareware `doom1.wad` there).
-Quitting DOOM drops to a maintenance login on the panel (user `root`,
-password `doom`, a **development-only** setting); logging out restarts DOOM.
-The same login is available on the serial console (Pi 5: debug UART connector;
-Pi 4: GPIO 14/15; 115200 baud) and over SSH (Ethernet, DHCP).
+The image boots into the **loader**, a boot menu drawn with DOOM's own title
+picture (dimmed, in true colour), menu lettering, fonts, skull cursor and
+sounds, all read from the IWAD on the card at run time:
+
+* **WADs** lists every `.wad` in `WADs/` on the boot partition; Enter starts
+  DOOM with it (`-iwad` for an IWAD, `-file` for a PWAD) and every current
+  setting. Quitting DOOM returns to the menu, with the cursor on the last
+  game played.
+* **Options**: Video, Audio, Bindings (pages to come).
+* Keys: Up/Down (Page Up/Down, Home/End in the list), Enter, Backspace = back.
+
+`RDOOM_APP=doom` in `rdoom.env` skips the menu and starts the first IWAD, as
+before; quitting then gives a maintenance login on the panel (user `root`,
+password `doom`, a **development-only** setting). The same login is always
+available on the serial console (Pi 5: debug UART connector; Pi 4: GPIO
+14/15; 115200 baud) and over SSH (Ethernet, DHCP). Logs: `/tmp/rdoom.log`
+(DOOM) and `/tmp/rdoom-loader.log`.
 
 ### Controls
 
@@ -155,7 +167,8 @@ when you quit DOOM).
 
 | Setting | Meaning |
 |---------|---------|
-| `RDOOM_APP` | `doom` (default) or `test` for the display/input test pattern |
+| `RDOOM_APP` | `loader` (default: the boot menu), `doom` (straight into the first IWAD) or `test` (display/input test pattern) |
+| `RDOOM_LOADER_DIM` | boot menu background brightness in percent (default `30`) |
 | `RDOOM_ARGS` | extra DOOM arguments, e.g. `-iwad /boot/WADs/doom2.wad`, `-warp 1 1`, `-file /boot/WADs/mod.wad` |
 | `RDOOM_ROTATE` | `0`/`90`/`180`/`270`; empty = automatic (portrait panel gets 90). Set `270` if the picture is upside down |
 | `RDOOM_FIT` | `aspect` (5x6, 1600x1200, 4:3) or `square` (6x6, 1920x1200) |
@@ -279,8 +292,8 @@ frames bit-identical to the x86-64 build.
 3. **Smooth 60 FPS** (done; verified on a Pi 4).
 4. **Sound** (done; verified on a Pi 4): sound effects and music on the
    headphone jack, with any General MIDI soundfont.
-5. **WAD menu**: a boot menu that lists everything in `WADs/` on the SD card
-   and starts the chosen game.
+5. **WAD menu** (in progress): the boot menu (`src/loader`) lists `WADs/`
+   and starts the chosen game; the Options pages are next.
 6. **Polish**: fast boot, read-only root, clean power-off, release image
    without the debug login.
 7. **Pi 5 + Touch Display 2** bring-up (deluxe option).

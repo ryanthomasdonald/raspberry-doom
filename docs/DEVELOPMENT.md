@@ -139,6 +139,34 @@ mixer unit tests.
     by rendered samples (`player.timing-source=sample`).
   - `src/musrender` renders any WAD music lump to WAV with the same code,
     for comparing soundfonts and checking levels on a PC.
+* **Boot menu = a separate program** (`src/loader`, `rdoom-loader`), not
+  part of DOOM: it runs first, writes the chosen WAD to `/tmp/rdoom-choice`
+  (path, then `IWAD`/`PWAD`) and exits; `rdoom-launch` starts DOOM with it
+  and loops back to the loader when DOOM quits. DOOM is untouched (demo
+  sync can't be affected); settings DOOM only reads at start-up (the WAD,
+  interpolation) are naturally in the loader's hands; if the loader fails,
+  the launcher starts DOOM directly. The last game is kept in
+  `/boot/rdoom/last-wad` for the cursor.
+  - **True colour**: the loader draws 320x200 XRGB8888 frames
+    (`rv_present32`, `rs_blit32`: same scaler, rotation and vsync as the
+    game). The title picture is dimmed by scaling RGB (`RDOOM_LOADER_DIM`,
+    default 30%), not with DOOM's COLORMAP, which shifts hues and bands
+    (tried: level 20 turned the logo's orange garish).
+  - **All art comes from an IWAD at run time** (doom1.wad preferred), never
+    stored in the repository: TITLEPIC, PLAYPAL, the HUD font (STCFN*),
+    M_SKULL1/2 and the menu sounds (DSPSTOP move, DSPISTOL select/start,
+    DSSWTCHX back, DSNOWAY not available).
+  - **Big lettering**: DOOM has no big font; menu items are pictures. They
+    are cut into letters at columns holding only the shared outline
+    (palette 191); touching letters split at their thinnest column. Some
+    cuts go wrong where a split and a merge cancel out, so each letter is
+    the medoid of its candidates (the shape closest to all the others).
+    Upper-case characters use the tall capitals, lower-case the small
+    letters, so "WADs" and "Options" render as written. The shareware menus
+    have no B (assembled from the top of P and the bottom of D) or J, and no
+    digits. `tools/loader-art/` holds the Python prototypes.
+  - Testing: `src/tests/loader-ppm` (fake panel, WAV audio) with
+    `RDOOM_LOADER_SCRIPT="wait,enter,down,..."` drives the menus.
 * **Settings** live on the FAT boot partition (`rdoom.env`, read by
   `rdoom-launch`; DOOM's own `rdoom/.doomrc`), editable from any PC.
   `rdoom.env` values override `.doomrc`.
@@ -275,12 +303,25 @@ Music:
 - [ ] A soundfont added to `SoundFonts/` is picked up (boot log line
       `music: soundfont ...`, on screen after quitting DOOM)
 
+Boot menu (loader):
+
+- [ ] Boots to the menu (fade-in), skull blinks, cursor sounds
+- [ ] WADs lists the card's WADs; Enter starts the shareware game with the
+      usual settings (60 FPS, music, controls)
+- [ ] Quitting DOOM returns to the menu, cursor on the last game, also after
+      a reboot
+- [ ] Options shows Video / Audio / Bindings; Enter there gives the "no" grunt
+- [ ] Backspace goes back up; no console text flashes between menu and game
+
 ## Roadmap
 
-1. **Music follow-ups**: measure CPU use on the Pi 4 (FluidSynth renders
-   ~120x real time on a PC); confirm the 75% reverb on heavy tracks.
-2. **WAD boot menu**: list `/boot/WADs` and start the choice with `-iwad`
-   (game mode is detected from the lumps, `d_main.c: IdentifyIWADContents`).
+1. **Boot menu, next**: the Options pages (Video: novert, frame rate,
+   scaling...; Audio: soundfont, volumes...; Bindings), written to a
+   settings file the launcher passes on; PWADs with a chosen IWAD; letters
+   B/J/digits drawn in the menu style for other WADs' names if needed.
+2. **Music follow-up**: measure CPU use on the Pi 4 (FluidSynth renders
+   ~120x real time on a PC). The levels (effects -3 dB, reverb 0.525,
+   sliders at max) are verified on hardware as first-pass final.
 3. **Polish**:
    - read-only root and safe power-off (FAT writes can be corrupted by
      pulling the power mid-write)

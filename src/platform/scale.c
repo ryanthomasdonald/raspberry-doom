@@ -158,6 +158,31 @@ void rs_clear(const rs_scaler *s, uint32_t *dst, size_t pitch, uint32_t color)
     }
 }
 
+void rs_blit32(const rs_scaler *s, uint32_t *dst, size_t pitch,
+               const uint32_t *src)
+{
+    const int x0 = s->span_x0, x1 = s->span_x1;
+    if (x1 <= x0)
+        return;
+    const size_t span_bytes = sizeof(uint32_t) * (size_t)(x1 - x0);
+    int32_t built = -1;
+
+    for (int py = 0; py < s->phys_h; py++) {
+        int32_t ro = s->row_off[py];
+        if (ro < 0)
+            continue;
+        if (ro != built) {
+            const uint32_t *base = src + ro;
+            uint32_t *out = s->line;
+            for (int px = x0; px < x1; px++)
+                out[px] = base[s->col_off[px]];
+            built = ro;
+        }
+        uint32_t *row = (uint32_t *)((uint8_t *)dst + (size_t)py * pitch);
+        memcpy(row + x0, s->line + x0, span_bytes);
+    }
+}
+
 void rs_blit(const rs_scaler *s, uint32_t *dst, size_t pitch,
              const uint8_t *src, const uint32_t pal[256])
 {

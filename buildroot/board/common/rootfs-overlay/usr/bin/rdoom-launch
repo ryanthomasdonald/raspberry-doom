@@ -2,16 +2,24 @@
 # rdoom-launch - started by init on tty1.
 #
 # Reads optional settings from /boot/rdoom.env (on the FAT partition, so it
-# can be edited from any PC), then runs the main application: DOOM, or the
-# display/input test if RDOOM_APP says so.
+# can be edited from any PC), then runs, depending on RDOOM_APP:
 #
-# If the application exits cleanly (quitting DOOM, or ESC in the display
-# test) a maintenance login is offered on the panel; after logout init
-# restarts this script. (The WAD selection menu will replace this.)
+#   loader (default)  the boot menu (rdoom-loader). Choosing a WAD starts
+#                     DOOM with it; quitting DOOM comes back to the menu.
+#                     If the loader fails, DOOM is started directly.
+#   doom              DOOM straight away (first IWAD found), as before the
+#                     loader existed
+#   test              the display/input test pattern
+#
+# With "doom" or "test", a clean exit offers a maintenance login on the
+# panel; after logout init restarts this script. Program output goes to
+# /tmp/rdoom-loader.log and /tmp/rdoom.log (shown on screen if DOOM fails).
 
 [ -r /boot/rdoom.env ] && . /boot/rdoom.env
 
-case "${RDOOM_APP:-doom}" in
+MODE=app
+case "${RDOOM_APP:-loader}" in
+	loader)	MODE=loader ;;
 	doom)	APP=/usr/games/rdoom ;;
 	test)	APP=/usr/bin/rdoom-display-test ;;
 	*)	APP="$RDOOM_APP" ;;
@@ -22,7 +30,8 @@ export RDOOM_ROTATE RDOOM_FIT RDOOM_VSYNC RDOOM_DRM_DEVICE RDOOM_NOVERT \
 	RDOOM_MOUSE_SHIFT RDOOM_ALWAYS_RUN RDOOM_DISPLAY_WAIT \
 	RDOOM_UNCAPPED RDOOM_SHOW_FPS RDOOM_AUDIO RDOOM_AUDIO_CARD RDOOM_AUDIO_HW_DB \
 	RDOOM_AUDIO_LATENCY_MS RDOOM_AUDIO_DEVICE \
-	RDOOM_MUSIC RDOOM_SOUNDFONT RDOOM_MUSIC_GAIN RDOOM_MUSIC_REVERB
+	RDOOM_MUSIC RDOOM_SOUNDFONT RDOOM_MUSIC_GAIN RDOOM_MUSIC_REVERB \
+	RDOOM_LOADER_DIM
 
 # DOOM keeps its settings (~/.doomrc) in $HOME and writes savegames to the
 # current directory: keep both on the SD card's boot partition so they
@@ -55,9 +64,60 @@ while ! ls /dev/dri/card* >/dev/null 2>&1 && [ $i -lt 100 ]; do
 	i=$((i + 1))
 done
 
+# A black, cursor-less console between programs: no boot text flashes up
+# while one program hands the screen to the next.
+blank() { printf '\033[2J\033[H\033[?25l' > /dev/tty1 2>/dev/null; }
+
+# DOOM, with RDOOM_ARGS and any extra arguments; output to /tmp/rdoom.log.
+run_doom() {
+	blank
+	# shellcheck disable=SC2086 # RDOOM_ARGS is deliberately word-split
+	/usr/games/rdoom $RDOOM_ARGS "$@" > /tmp/rdoom.log 2>&1
+	st=$?
+	if [ $st -ne 0 ]; then
+		printf '\033[?25h' > /dev/tty1 2>/dev/null
+		echo "rdoom-launch: DOOM exited with status $st:" >&2
+		tail -n 15 /tmp/rdoom.log >&2
+		sleep 10
+	fi
+	return $st
+}
+
+if [ "$MODE" = loader ]; then
+	CHOICE=/tmp/rdoom-choice
+	LAST=$HOME/last-wad		# remembered across boots
+	export RDOOM_LOADER_CHOICE=$CHOICE
+	while true; do
+		rm -f "$CHOICE"
+		blank
+		RDOOM_LOADER_LAST=$(cat "$LAST" 2>/dev/null) \
+			/usr/bin/rdoom-loader > /tmp/rdoom-loader.log 2>&1
+		lst=$?
+		wad=; kind=
+		if [ $lst -eq 0 ] && [ -r "$CHOICE" ]; then
+			{ read -r wad; read -r kind; } < "$CHOICE"
+		fi
+		if [ -n "$wad" ]; then
+			[ "$(cat "$LAST" 2>/dev/null)" = "$wad" ] \
+				|| echo "$wad" > "$LAST" 2>/dev/null
+			if [ "$kind" = PWAD ]; then
+				run_doom -file "$wad"
+			else
+				run_doom -iwad "$wad"
+			fi
+		else
+			echo "rdoom-launch: loader failed (status $lst), starting DOOM" >&2
+			tail -n 5 /tmp/rdoom-loader.log >&2
+			run_doom || sleep 5
+		fi
+	done
+fi
+
+blank
 # shellcheck disable=SC2086 # RDOOM_ARGS is deliberately word-split
 "$APP" $RDOOM_ARGS
 status=$?
+printf '\033[?25h' > /dev/tty1 2>/dev/null
 
 if [ $status -eq 0 ]; then
 	exec /sbin/getty -L tty1 0 vt100

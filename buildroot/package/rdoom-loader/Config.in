@@ -1,0 +1,12 @@
+config BR2_PACKAGE_RDOOM_LOADER
+	bool "rdoom-loader"
+	select BR2_PACKAGE_LIBDRM
+	select BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_ALSA_LIB_PCM
+	select BR2_PACKAGE_ALSA_LIB_MIXER
+	help
+	  The Raspberry DOOM boot menu: pick a WAD from the SD card's
+	  WADs folder, then rdoom-launch starts DOOM with it. Draws
+	  with DOOM's own title picture, menu lettering, fonts and
+	  sounds, read from an IWAD at run time. Installs
+	  /usr/bin/rdoom-loader.
