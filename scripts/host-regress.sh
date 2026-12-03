@@ -150,6 +150,42 @@ sys.exit(0 if peak > 2000 and clip == 0 else 1)
 PY
 	then ok "sound recorded, audible and unclipped"; else bad "sound recording"; fi
 
+	echo ">>> Quit prompt: every quit message draws cleanly (DOOM and DOOM II modes)"
+	# id's dstrings.c lost two commas, gluing messages into lines that
+	# overflowed M_Drawer's line buffer ("buffer overflow detected" on quit).
+	cat > "${WORK}/quit.gdb" <<'GDB'
+set pagination off
+set confirm off
+break M_Ticker
+run
+delete
+set $mode = 0
+while $mode < 2
+  if $mode == 1
+    set var gamemode = commercial
+  end
+  set $t = 0
+  while $t < 14
+    set var gametic = $t
+    call M_QuitDOOM(0)
+    call M_Drawer()
+    call M_StopMessage()
+    set $t = $t + 1
+  end
+  set $mode = $mode + 1
+end
+printf "QUIT-OK\n"
+kill
+quit
+GDB
+	if HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" RDOOM_AUDIO=0 RDOOM_FAKE_FRAME=999999 \
+		ASAN_OPTIONS=detect_leaks=0 timeout 200 gdb -q -batch -x "${WORK}/quit.gdb" \
+		--args "${WORK}/asan/rdoom" 2>&1 | grep -q "QUIT-OK"; then
+		ok "quit prompt: 28 messages drawn under ASan"
+	else
+		bad "quit prompt: a quit message overflowed"
+	fi
+
 	echo ">>> Interpolation leaves the simulation untouched (demo1, tic 1500)"
 	cat > "${WORK}/rt.gdb" <<GDB
 set pagination off

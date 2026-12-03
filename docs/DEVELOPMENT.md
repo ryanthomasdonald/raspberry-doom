@@ -244,6 +244,16 @@ mixer unit tests.
     harness): signed wraparound, and visplane `top[]/bottom[]` accessed at
     `[-1]` and `[320]` (these land on deliberate pad bytes).
 
+17. **Quitting could abort with "buffer overflow detected"** (seen with
+    DOOM II; ~1 quit in 10, either game). id's `dstrings.c` lost two
+    commas, gluing quit messages into 47- and 51-character lines;
+    `M_Drawer` copied each line into a 40-byte buffer unchecked, and the
+    toolchain's FORTIFY_SOURCE turned the overflow into an abort (on DOS it
+    silently corrupted the stack). Fixed: commas restored, each game picks
+    from its own 7 messages as the released v1.9 executables did (never
+    id's unreleased "FinalDOOM?" jokes), `M_Drawer` bounded. `--full`
+    draws all 28 prompts under ASan.
+
 ## Solved: silent headphone jack (Pi 4)
 
 Symptom: the `Headphones` card opened (pop, then hiss), but nothing played,
