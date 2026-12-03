@@ -17,7 +17,13 @@ from wadimg import lumps, patch, palette
 from PIL import Image
 
 L = lumps(sys.argv[1])
-LEVEL = int(sys.argv[2]) if len(sys.argv) > 2 else 16
+# "16" = COLORMAP light level 16 (8-bit, DOOM's own shading);
+# "t0.45" = true colour: every pixel's RGB times 0.45 (the loader draws to a
+# 32-bit framebuffer, so it is not limited to DOOM's palette)
+ARG = sys.argv[2] if len(sys.argv) > 2 else '16'
+TRUE = ARG.startswith('t')
+LEVEL = 0 if TRUE else int(ARG)
+FACTOR = float(ARG[1:]) if TRUE else 1.0
 OUT = sys.argv[3] if len(sys.argv) > 3 else 'mockup.png'
 pal, cm = palette(L), L['COLORMAP']
 
@@ -148,7 +154,7 @@ def draw_patch(img, name, x, y):
 
 # ------------------------------------------------------------ the screen
 w, h, title = patch(L['TITLEPIC'])
-img = [[cm[LEVEL * 256 + c] for c in row] for row in title]
+img = [[cm[LEVEL * 256 + c] if not TRUE else None for c in row] for row in title]
 
 big_text(img, 60, 40, "CHOOSE YOUR GAME:")
 items = ["DOOM SHAREWARE", "THE ULTIMATE DOOM", "DOOM II", "FINAL DOOM: TNT",
@@ -166,7 +172,12 @@ small_text(img, 2, 178, "ENTER: START   ARROWS: CHOOSE   ESC: SETTINGS")
 im = Image.new('RGB', (w, h))
 for y in range(h):
     for x in range(w):
-        im.putpixel((x, y), pal[img[y][x]])
+        v = img[y][x]
+        if v is None:       # background in true colour: scaled RGB
+            r, g, b = pal[title[y][x]]
+            im.putpixel((x, y), (round(r * FACTOR), round(g * FACTOR), round(b * FACTOR)))
+        else:
+            im.putpixel((x, y), pal[v])
 im.save(OUT)
 im.resize((w * 4, h * 4), Image.NEAREST).save(OUT.replace('.png', '-x4.png'))
 print('body height', BODY, 'letters', ''.join(sorted(small)))
