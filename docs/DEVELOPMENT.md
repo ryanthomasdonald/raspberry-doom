@@ -15,6 +15,45 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 | Branch | Contents | State |
 |--------|----------|-------|
 | `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns) |
+| `claude/laughing-brahmagupta-u5jf6q` (open, not merged) | Boot menu `rdoom-loader` (WADs list, Options pages), true-colour present path, menu lettering clean-up, quit-message overflow fix, `tools/loader-art` prototypes | **Verified on a Pi 4**: menu, animations, sounds, navigation, DOOM II (`DOOM2.WAD`) launched from the list. The last image (stray-free lettering + quit fix) was flashed at the end of the session; not yet re-checked |
+
+### Next session: start here
+
+State at the end of the last session (the user flashed the latest image,
+`74d0448`, and will report back):
+
+- **Re-check on hardware** (latest image): quit DOOM and DOOM II several
+  times: the quit prompt always shows and returns to the menu (the
+  "buffer overflow detected" abort, trap 17, is fixed); the menu words
+  ("WADs", "Options", "Video", "Audio", "Bindings") have no stray pixels
+  (the A of "Audio" had a detached line).
+- **Then build, in this order** (agreed with the user):
+  1. **Options pages** in the loader: Video (novert on/off, classic vs
+     interpolated frame rate, scaling...), Audio (soundfont choice,
+     volumes, reverb...), Bindings. Write the choices to a settings file
+     on the boot partition that `rdoom-launch` exports (the `RDOOM_*`
+     variables DOOM already reads), so `rdoom.env` stays the fallback.
+     Same visual language: big lettering for page items, small HUD font
+     for values, skull cursor, DOOM sounds.
+  2. **Base game for add-on WADs**: for a PWAD, look inside it (`MAPxx`
+     lumps need DOOM II, `ExMy` need DOOM 1) and pass a matching
+     `-iwad` (never the shareware IWAD, which refuses `-file`) plus
+     `-file`. Without it DOOM picks its own IWAD order (doom2 first), so
+     a DOOM 1 add-on loads on top of DOOM II. Sigil: only
+     `SIGIL_COMPAT.WAD` (replaces E3) can run in this engine; `SIGIL.WAD`
+     is episode 5, which vanilla can't play. Needs registered/Ultimate
+     `DOOM.WAD`. The user has a Sigil setup to revisit.
+  3. **Save folders per game**: all games save to `/boot/rdoom/saves`
+     (shared slots: a DOOM II save overwrites a DOOM 1 slot). Give each
+     IWAD/PWAD combination its own folder (the launcher `cd`s into it).
+- The menu lettering has no B/J/digits in the shareware art (B is built
+  from P + D); draw J and digits the same way if a page needs them.
+- The user prefers: commands listed in order, one per block; long
+  options (e.g. `--nloops`) over easily mistyped short ones; milestones
+  merged to `main` via squash PRs when they ask (they delete merged
+  branches themselves); polished, first-timer-friendly UX.
+- Polish settled on hardware as "first-pass final": effects -3 dB,
+  reverb 0.525, both volume sliders default to max, mouse sensitivity 6.
 
 ## Building and testing
 
@@ -315,20 +354,19 @@ Music:
 
 Boot menu (loader):
 
-- [ ] Boots to the menu (fade-in), skull blinks, cursor sounds
-- [ ] WADs lists the card's WADs; Enter starts the shareware game with the
-      usual settings (60 FPS, music, controls)
-- [ ] Quitting DOOM returns to the menu, cursor on the last game, also after
-      a reboot
-- [ ] Options shows Video / Audio / Bindings; Enter there gives the "no" grunt
-- [ ] Backspace goes back up; no console text flashes between menu and game
+- [x] Boots to the menu (fade-in), skull blinks, cursor sounds
+- [x] WADs lists the card's WADs; Enter starts the game with the usual
+      settings (60 FPS, music, controls); DOOM II verified too
+- [x] Quitting DOOM returns to the menu
+- [x] Options shows Video / Audio / Bindings; Enter there gives the "no" grunt
+- [x] Backspace goes back up; no console text flashes between menu and game
+- [ ] Latest image: no stray pixels in the menu words; quitting never
+      aborts (trap 17)
 
 ## Roadmap
 
-1. **Boot menu, next**: the Options pages (Video: novert, frame rate,
-   scaling...; Audio: soundfont, volumes...; Bindings), written to a
-   settings file the launcher passes on; PWADs with a chosen IWAD; letters
-   B/J/digits drawn in the menu style for other WADs' names if needed.
+1. **Boot menu, next** (see "Next session: start here" above): Options
+   pages, base game for add-on WADs (Sigil), save folders per game.
 2. **Music follow-up**: measure CPU use on the Pi 4 (FluidSynth renders
    ~120x real time on a PC). The levels (effects -3 dB, reverb 0.525,
    sliders at max) are verified on hardware as first-pass final.
