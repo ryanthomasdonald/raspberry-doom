@@ -32,7 +32,7 @@ run_doom() {	# run_doom <binary> <args...>; env vars pass through
 
 echo ">>> Building (host, fake PPM panel)"
 make -s -C "${ROOT}/src" clean >/dev/null
-make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer, MUS sequencer)" || bad "unit tests (scaler, mixer, MUS sequencer)"
+make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer, MUS sequencer, menu lettering)" || bad "unit tests (scaler, mixer, MUS sequencer, menu lettering)"
 # Music alone at full volume: audible, below clipping, through the bundled
 # soundfont. (D_E1M2 is the loudest shareware song.) Dry, because reverb
 # levels differ between FluidSynth versions (host vs device).

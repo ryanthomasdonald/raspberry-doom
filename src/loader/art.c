@@ -9,7 +9,8 @@
  * cancel out, so each letter is the *medoid* of its candidates: the one
  * whose shape is closest to all the others. Each word in the menus starts
  * with a taller capital; both sizes are kept. The menus have no B, so a B
- * is assembled from the top of a P and the bottom of a D.
+ * is assembled from the top of a P and the bottom of a D. Each cut is
+ * cleaned of its neighbours' outline and slivers (clean_glyph).
  */
 #include "art.h"
 
@@ -76,6 +77,99 @@ static art_pic crop(const art_pic *p, int x0, int x1, int y0, int y1)
         for (int x = 0; x < c.w; x++)
             c.px[y * c.w + x] = p->px[(y0 + y) * p->w + x0 + x];
     return c;
+}
+
+/* ---------------------------------------------------------------- cleaning */
+
+/*
+ * A cut letter can carry bits of its neighbours: the shared outline
+ * column on each side holds their outline too, and a split between
+ * touching letters can leave a sliver of the neighbour's fill. A letter's
+ * own outline always touches its own fill (8-neighbourhood), so:
+ *  1. fill = the 8-connected areas of non-outline colour; drop small ones
+ *     that touch the left or right edge (neighbours' slivers)
+ *  2. keep outline pixels only where they touch the remaining fill
+ *  3. trim rows/columns left empty
+ */
+static void clean_glyph(art_pic *p)
+{
+    int w = p->w, h = p->h, n = w * h;
+    int *comp = malloc(sizeof(int) * (size_t)n), *stack = malloc(sizeof(int) * (size_t)n);
+    int *size = calloc((size_t)n + 1, sizeof(int)), *edge = calloc((size_t)n + 1, sizeof(int));
+    int ncomp = 0, largest = 0;
+    for (int i = 0; i < n; i++)
+        comp[i] = 0;
+    for (int i = 0; i < n; i++) {
+        if (comp[i] || p->px[i] < 0 || p->px[i] == OUTLINE)
+            continue;
+        int c = ++ncomp, sp = 0;
+        comp[i] = c;
+        stack[sp++] = i;
+        while (sp) {
+            int q = stack[--sp], qx = q % w, qy = q / w;
+            size[c]++;
+            if (qx == 0 || qx == w - 1)
+                edge[c] = 1;
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++) {
+                    int x = qx + dx, y = qy + dy;
+                    if (x < 0 || y < 0 || x >= w || y >= h)
+                        continue;
+                    int r = y * w + x;
+                    if (!comp[r] && p->px[r] >= 0 && p->px[r] != OUTLINE) {
+                        comp[r] = c;
+                        stack[sp++] = r;
+                    }
+                }
+        }
+        if (size[c] > largest)
+            largest = size[c];
+    }
+    /* 1. neighbours' slivers: small fill areas on the cut edges */
+    for (int i = 0; i < n; i++)
+        if (comp[i] && edge[comp[i]] && size[comp[i]] * 5 < largest) {
+            p->px[i] = -1;
+            comp[i] = 0;
+        }
+    /* 2. outline only where it touches the letter's fill */
+    int16_t *keep = malloc(sizeof(int16_t) * (size_t)n);
+    for (int i = 0; i < n; i++) {
+        keep[i] = p->px[i];
+        if (p->px[i] != OUTLINE)
+            continue;
+        int x0 = i % w, y0 = i / w, touch = 0;
+        for (int dy = -1; dy <= 1 && !touch; dy++)
+            for (int dx = -1; dx <= 1; dx++) {
+                int x = x0 + dx, y = y0 + dy;
+                if (x >= 0 && y >= 0 && x < w && y < h && comp[y * w + x]) {
+                    touch = 1;
+                    break;
+                }
+            }
+        if (!touch)
+            keep[i] = -1;
+    }
+    memcpy(p->px, keep, sizeof(int16_t) * (size_t)n);
+    free(keep);
+    free(comp);
+    free(stack);
+    free(size);
+    free(edge);
+    /* 3. trim */
+    int x0 = w, x1 = -1, y0 = h, y1 = -1;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            if (p->px[y * w + x] >= 0) {
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                if (y > y1) y1 = y;
+            }
+    if (x1 < 0 || (x0 == 0 && y0 == 0 && x1 == w - 1 && y1 == h - 1))
+        return;
+    art_pic t = crop(p, x0, x1 + 1, y0, y1 + 1);
+    free(p->px);
+    *p = t;
 }
 
 /* ---------------------------------------------------------------- cutting */
@@ -172,8 +266,11 @@ static void cut_letters(const wad_file *w, cand_list *cands /* [128] */)
                             if (y < y0) y0 = y;
                             if (y + 1 > y1) y1 = y + 1;
                         }
-                if (y1 > y0)
-                    cands[ch].g[cands[ch].n++] = crop(&p, seg[i][0], seg[i][1], y0, y1);
+                if (y1 > y0) {
+                    art_pic g = crop(&p, seg[i][0], seg[i][1], y0, y1);
+                    clean_glyph(&g);
+                    cands[ch].g[cands[ch].n++] = g;
+                }
             }
         }
         free(kind);
@@ -196,7 +293,9 @@ static int mask_dist(const art_pic *a, const art_pic *b)
     return d;
 }
 
-/* medoid of the candidates with height == h (h < 0: taller than -h) */
+/* medoid of the candidates with height == h (h < 0: taller than -h).
+ * (Cuts from pictures that needed no guessing are not more reliable: in
+ * some, a merge and a split cancel out and every letter is shifted.) */
 static const art_pic *medoid(const cand_list *c, int h)
 {
     const art_pic *best = NULL;
@@ -224,11 +323,18 @@ static art_pic copy_pic(const art_pic *p)
     return crop(p, 0, p->w, 0, p->h);
 }
 
-/* B = the top `cut` rows of P on the bottom of D, D's open counter filled
- * with outline colour like the letters' other counters. */
+/* B = the top `cut` rows of P on the bottom of D (whose counter stays
+ * open, as in DOOM's own D). Where D's bowl is
+ * wider than P's, columns of D's counter (just right of the stem) are
+ * dropped so the two bowls line up instead of the lower one jutting out. */
 static art_pic make_b(const art_pic *P, const art_pic *D, int cut)
 {
-    art_pic b = { .w = P->w > D->w ? P->w : D->w, .h = D->h };
+    int drop = D->w > P->w ? D->w - P->w : 0;
+    int stem = 0;                           /* first column after P's stem */
+    for (int x = 0; x < P->w; x++)
+        if (P->px[(P->h - 1) * P->w + x] >= 0)
+            stem = x + 1;
+    art_pic b = { .w = P->w > D->w - drop ? P->w : D->w - drop, .h = D->h };
     b.px = malloc(sizeof(int16_t) * (size_t)b.w * b.h);
     for (int i = 0; i < b.w * b.h; i++)
         b.px[i] = -1;
@@ -240,17 +346,10 @@ static art_pic make_b(const art_pic *P, const art_pic *D, int cut)
                 if (py >= 0 && py < P->h)
                     b.px[y * b.w + x] = P->px[py * P->w + x];
         } else {
-            int first = -1, last = -1;
-            for (int x = 0; x < D->w; x++)
-                if (D->px[y * D->w + x] >= 0) {
-                    if (first < 0) first = x;
-                    last = x;
-                }
-            for (int x = 0; x < D->w; x++) {
-                int v = D->px[y * D->w + x];
-                if (v < 0 && x > first && x < last)
-                    v = OUTLINE;
-                b.px[y * b.w + x] = (int16_t)v;
+            for (int x = 0, bx = 0; x < D->w; x++) {
+                if (x >= stem && x < stem + drop)
+                    continue;
+                b.px[y * b.w + bx++] = D->px[y * D->w + x];
             }
         }
     }
