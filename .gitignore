@@ -30,3 +30,5 @@
 # Compressed images for flashing
 /dist/
 /preview/
+/tools/loader-art/*.pkl
+/tools/loader-art/*.png
