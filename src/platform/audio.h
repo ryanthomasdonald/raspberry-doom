@@ -19,6 +19,11 @@
 
 #define RA_OUT_RATE   44100
 #define RA_MAX_VOICES 16
+/* Sound effect master level, Q8 fixed point: 181/256 = -3.0 dB, so one
+ * full-volume effect peaks at -9 dBFS. Leaves headroom when effects and
+ * music are both at the top of their sliders, and balances effects
+ * against the music (tuned by ear on a Pi 4 with an SC-55 soundfont). */
+#define RA_SFX_GAIN_Q8 181
 
 /* Open the output and start the mixing thread. Returns 0 on success,
  * -1 if there is no usable output (the game then runs silently). */
@@ -33,6 +38,13 @@ int  ra_play(const uint8_t *samples, uint32_t len, int rate,
 void ra_stop(int handle);
 int  ra_playing(int handle);
 void ra_set_volume(int handle, int lvol, int rvol);
+
+/* A second sound source mixed in after the voices (the music synth).
+ * It adds `frames` stereo frames to acc (interleaved L, R) at the same
+ * scale as the voices: 32767 = full scale. Called on the audio thread,
+ * outside the voice lock; NULL removes it. */
+typedef void (*ra_source_fn)(int32_t *acc, int frames);
+void ra_set_source(ra_source_fn fn);
 
 /* ---- mixer core (mixer.c), used by the backends and the tests ---- */
 void ra_mixer_reset(void);

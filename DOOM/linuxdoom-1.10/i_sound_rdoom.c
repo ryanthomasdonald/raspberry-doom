@@ -7,9 +7,10 @@
 //	Replaces i_sound.c (OSS /dev/dsp + external sndserver). The game-side
 //	logic (channels, priorities, distance and stereo) is unchanged in
 //	s_sound.c; this file turns its I_StartSound() calls into mixer voices.
-//	The mixer runs on its own thread (on the device: ALSA via tinyalsa,
+//	The mixer runs on its own thread (on the device: ALSA via alsa-lib,
 //	the Pi 4's 3.5 mm jack by default), so I_UpdateSound/I_SubmitSound
-//	have nothing to do. Music is not implemented yet.
+//	have nothing to do. Music (MUS lumps) plays through FluidSynth and a
+//	General MIDI soundfont, mixed into the same stream (music.h).
 //
 //	i_sound.c is kept in the tree for reference but is not compiled.
 //
@@ -25,8 +26,10 @@
 #include "sounds.h"
 
 #include "audio.h"	// src/platform
+#include "music.h"
 
 static boolean	audio_ok;
+static boolean	music_ok;
 
 // Decoded view of a sound lump.
 typedef struct
@@ -101,6 +104,8 @@ void I_InitSound (void)
     audio_ok = ra_init () == 0;
     if (!audio_ok)
 	fprintf (stderr, "I_InitSound: no audio output (silent)\n");
+    else
+	music_ok = rm_init () == 0;
 }
 
 void I_UpdateSound (void) {}	// mixing happens on the audio thread
@@ -109,6 +114,9 @@ void I_SetChannels (void) {}
 
 void I_ShutdownSound (void)
 {
+    if (music_ok)
+	rm_shutdown ();
+    music_ok = false;
     if (audio_ok)
 	ra_shutdown ();
     audio_ok = false;
@@ -171,13 +179,61 @@ void I_UpdateSoundParams (int handle, int vol, int sep, int pitch)
     ra_set_volume (handle, left, right);
 }
 
-// Music: not yet (next step: MUS playback through a synthesiser).
+//
+// Music. s_sound.c plays one song at a time, so the handle is just 1.
+// I_InitMusic has nothing to do: the synth starts with the audio output
+// in I_InitSound (it is rendered by the mixer).
+//
+static const void*	song_data;
+static int		song_len;
+
 void I_InitMusic (void) {}
-void I_ShutdownMusic (void) {}
-void I_SetMusicVolume (int volume) { (void)volume; }
-void I_PauseSong (int handle) { (void)handle; }
-void I_ResumeSong (int handle) { (void)handle; }
-int  I_RegisterSong (void* data) { (void)data; return 1; }
-void I_PlaySong (int handle, int looping) { (void)handle; (void)looping; }
-void I_StopSong (int handle) { (void)handle; }
-void I_UnRegisterSong (int handle) { (void)handle; }
+void I_ShutdownMusic (void) {}	// done in I_ShutdownSound
+
+void I_SetMusicVolume (int volume)
+{
+    if (music_ok)
+	rm_set_volume (volume);
+}
+
+void I_PauseSong (int handle)
+{
+    (void)handle;
+    if (music_ok)
+	rm_pause (1);
+}
+
+void I_ResumeSong (int handle)
+{
+    (void)handle;
+    if (music_ok)
+	rm_pause (0);
+}
+
+int I_RegisterSong (void* data, int length)
+{
+    song_data = data;
+    song_len = length;
+    return 1;
+}
+
+void I_PlaySong (int handle, int looping)
+{
+    (void)handle;
+    if (music_ok && song_data)
+	rm_play (song_data, song_len, looping);
+}
+
+void I_StopSong (int handle)
+{
+    (void)handle;
+    if (music_ok)
+	rm_stop ();
+}
+
+void I_UnRegisterSong (int handle)
+{
+    (void)handle;
+    song_data = NULL;
+    song_len = 0;
+}

@@ -1,0 +1,4 @@
+# libgomp (OpenMP, used by the host libfluidsynth to load soundfont samples
+# in parallel) is not TSan-instrumented, so its own thread pool shows up
+# as races. Nothing else is suppressed.
+race:libgomp.so

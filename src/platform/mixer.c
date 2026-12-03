@@ -2,14 +2,16 @@
  * mixer.c - the software mixer behind audio.h. No I/O, so it can be unit
  * tested on any machine (src/tests/test_mixer.c).
  *
- * Levels: a sample is (s - 128), -128..127, times the voice volume (0..127).
- * At full volume one sound therefore peaks at 127 * 128 = 16256, about
- * -6 dBFS, which leaves headroom for a couple of overlapping loud sounds;
- * beyond that the sum clamps at full scale, as the original mixer did.
+ * Levels: a sample is (s - 128), -128..127, times the voice volume (0..127),
+ * times the effects master level RA_SFX_GAIN_Q8 (-3 dB). At full volume one
+ * sound therefore peaks at 127 * 128 * 0.707 = 11494, about -9 dBFS, which
+ * leaves headroom for overlapping loud sounds plus music; beyond that the
+ * sum clamps at full scale, as the original mixer did.
  */
 #include "audio.h"
 
 #include <pthread.h>
+#include <stdatomic.h>
 #include <string.h>
 
 typedef struct {
@@ -25,6 +27,7 @@ static struct {
     pthread_mutex_t lock;
     voice v[RA_MAX_VOICES];
     int next_handle;
+    _Atomic(ra_source_fn) source;
 } M = { .lock = PTHREAD_MUTEX_INITIALIZER, .next_handle = 1 };
 
 static int clampvol(int v)
@@ -106,6 +109,11 @@ void ra_set_volume(int handle, int lvol, int rvol)
     pthread_mutex_unlock(&M.lock);
 }
 
+void ra_set_source(ra_source_fn fn)
+{
+    atomic_store(&M.source, fn);
+}
+
 static inline int16_t sat16(int32_t x)
 {
     return x > 32767 ? 32767 : x < -32768 ? -32768 : (int16_t)x;
@@ -141,6 +149,13 @@ void ra_mix(int16_t *out, int frames)
             }
         }
         pthread_mutex_unlock(&M.lock);
+
+        for (int f = 0; f < 2 * n; f++)         /* effects master level */
+            acc[f] = (acc[f] * RA_SFX_GAIN_Q8) >> 8;
+
+        ra_source_fn src = atomic_load(&M.source);
+        if (src)
+            src(acc, n);
 
         for (int f = 0; f < 2 * n; f++)
             out[f] = sat16(acc[f]);

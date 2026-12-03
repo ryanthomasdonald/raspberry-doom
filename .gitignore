@@ -6,6 +6,8 @@
 /src/rdoom-display-test
 /src/tests/test_scale
 /src/tests/test_mixer
+/src/tests/test_mus
+/src/musrender
 /src/tests/display-test-ppm
 /src/tests/out/
 
@@ -14,9 +16,17 @@
 *.WAD
 !/WADs/doom1.wad
 
+# Soundfonts: only the bundled GPL-2 default is committed (SC-55 sample sets
+# and most others may not be redistributed).
+*.sf2
+*.SF2
+*.sf3
+!/SoundFonts/TimGM6mb.sf2
+
 # Host/cross builds of the engine
 /DOOM/linuxdoom-1.10/build-*/
 /output-*/
 
 # Compressed images for flashing
 /dist/
+/preview/

@@ -6,7 +6,8 @@
 # backends are replaced by i_video_rdoom.c, i_keymap_rdoom.c and
 # i_sound_rdoom.c on top of the shared platform layer in src/platform.
 #
-#   make                 DRM/KMS build (the real thing; needs libdrm)
+#   make                 DRM/KMS build (the real thing; needs libdrm,
+#                        alsa-lib and fluidsynth)
 #   make VIDEO=ppm       host build that renders to PPM files instead,
 #                        for testing on a PC without a display
 #
@@ -51,6 +52,10 @@ ifeq ($(AUDIO),alsa)
 override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags alsa)
 LIBS		+= $(shell $(PKG_CONFIG) --libs alsa)
 endif
+
+# Music: FluidSynth renders the MUS scores with a General MIDI soundfont
+override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags fluidsynth)
+LIBS		+= $(shell $(PKG_CONFIG) --libs fluidsynth)
 
 ifeq ($(VIDEO),drm)
 override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags libdrm)
@@ -126,7 +131,9 @@ OBJS =					\
 		$(O)/platform_video.o	\
 		$(O)/platform_input.o	\
 		$(O)/platform_mixer.o	\
-		$(O)/platform_audio.o
+		$(O)/platform_audio.o	\
+		$(O)/platform_mus.o	\
+		$(O)/platform_music.o
 
 all: $(O)/rdoom
 
@@ -145,6 +152,10 @@ $(O)/platform_input.o: $(PLATFORM_DIR)/input_evdev.c | $(O)
 $(O)/platform_mixer.o: $(PLATFORM_DIR)/mixer.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_audio.o: $(PLATFORM_DIR)/audio_$(AUDIO).c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(O)/platform_mus.o: $(PLATFORM_DIR)/mus.c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(O)/platform_music.o: $(PLATFORM_DIR)/music.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(O):
