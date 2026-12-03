@@ -14,8 +14,7 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 | Branch | Contents | State |
 |--------|----------|-------|
-| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects on the jack |
-| `claude/laughing-brahmagupta-u5jf6q` | Music: MUS sequencer + FluidSynth, `SoundFonts/` (bundled TimGM6mb.sf2), 512 MB boot partition | Host-tested; awaiting the Pi 4 test (see the music checklist) |
+| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns) |
 
 ## Building and testing
 
@@ -278,9 +277,8 @@ Music:
 
 ## Roadmap
 
-1. **Music on hardware**: run the music checklist; measure CPU use on the
-   Pi 4 (FluidSynth renders ~120x real time on a PC); tune `MUSIC_SCALE`
-   against the effects if needed.
+1. **Music follow-ups**: measure CPU use on the Pi 4 (FluidSynth renders
+   ~120x real time on a PC); confirm the 75% reverb on heavy tracks.
 2. **WAD boot menu**: list `/boot/WADs` and start the choice with `-iwad`
    (game mode is detected from the lumps, `d_main.c: IdentifyIWADContents`).
 3. **Polish**:

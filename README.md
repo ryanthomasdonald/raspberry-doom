@@ -116,8 +116,8 @@ Other Buildroot targets go through the same script, for example
 **DOOM runs on a Raspberry Pi 4 with an HDMI monitor.** It boots straight
 into the game, has run stably through overnight demo loops and repeated power
 cycles, renders at a smooth 60 FPS, and plays sound effects through the
-headphone jack (verified on hardware). Music (FluidSynth with a General MIDI
-soundfont) is in testing. The Pi 5 + Touch Display 2 image builds but
+headphone jack with music through FluidSynth and a General MIDI soundfont
+(verified on hardware, including a user-supplied SC-55 soundfont). The Pi 5 + Touch Display 2 image builds but
 hasn't been tested on hardware yet.
 
 The image boots straight into DOOM. It plays the first IWAD it finds in
@@ -277,8 +277,8 @@ frames bit-identical to the x86-64 build.
    clean on `src/platform`, started by the launcher, with modern controls
    (WASD + E, mouse turning, always run).
 3. **Smooth 60 FPS** (done; verified on a Pi 4).
-4. **Sound** (in progress): sound effects on the Pi 4 headphone jack are
-   done (verified on hardware); music through FluidSynth is in testing.
+4. **Sound** (done; verified on a Pi 4): sound effects and music on the
+   headphone jack, with any General MIDI soundfont.
 5. **WAD menu**: a boot menu that lists everything in `WADs/` on the SD card
    and starts the chosen game.
 6. **Polish**: fast boot, read-only root, clean power-off, release image
