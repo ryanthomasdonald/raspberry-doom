@@ -85,21 +85,34 @@ def cut_letters():
             cands[ch].append((clean, g))
     return cands
 
+def mask_dist(a, b):
+    """shape difference: pixels where one glyph has ink and the other not,
+    with the two aligned at the bottom left"""
+    h, w = max(len(a), len(b)), max(len(a[0]), len(b[0]))
+    d = 0
+    for y in range(h):
+        for x in range(w):
+            ya, yb = y - (h - len(a)), y - (h - len(b))
+            ia = 0 <= ya < len(a) and x < len(a[0]) and a[ya][x] is not None
+            ib = 0 <= yb < len(b) and x < len(b[0]) and b[yb][x] is not None
+            d += ia != ib
+    return d
+
+def medoid(glyphs):
+    """the candidate most like all the others: a mis-cut is an outlier"""
+    if not glyphs:
+        return None
+    return min(glyphs, key=lambda g: sum(mask_dist(g, o) for o in glyphs))
+
 def pick(cands):
     """per letter: the usual small glyph, and the tall initial capital"""
     heights = collections.Counter(len(g) for v in cands.values() for _, g in v)
     body = heights.most_common(1)[0][0]
     small, big = {}, {}
     for ch, v in cands.items():
-        def best(opts):
-            if not opts:
-                return None
-            opts.sort(key=lambda cg: not cg[0])           # clean cuts first
-            widths = collections.Counter(len(g[0]) for c, g in opts if c == opts[0][0])
-            wmode = widths.most_common(1)[0][0]
-            return next(g for c, g in opts if len(g[0]) == wmode)
-        small[ch] = best([cg for cg in v if len(cg[1]) == body]) or best(list(v))
-        big[ch] = best([cg for cg in v if len(cg[1]) > body]) or small[ch]
+        gs = [g for _, g in v]
+        small[ch] = medoid([g for g in gs if len(g) == body]) or medoid(gs)
+        big[ch] = medoid([g for g in gs if len(g) > body]) or small[ch]
     return small, big, body
 
 small, big, BODY = pick(cut_letters())
