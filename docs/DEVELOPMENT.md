@@ -14,27 +14,41 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 | Branch | Contents | State |
 |--------|----------|-------|
-| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5), the boot menu `rdoom-loader` with WAD list and Video/Audio/Bindings settings pages (#6) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns), the boot menu and its settings, DOOM and DOOM II launched from it |
+| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5), the boot menu `rdoom-loader` with WAD list and Video/Audio/Bindings settings pages (#6), add-ons on the right base game, no static limits, SIGIL as episode 5 (#7) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns), the boot menu and its settings, DOOM and DOOM II launched from it |
 
 ### Next session: start here
 
-State: the boot menu is merged to `main` (#6). Verified on a Pi 4: menu,
-WAD list, DOOM and DOOM II launches, the Options pages, settings applying
-to the very next game (trap 18). The review fixes merged with it (only
-changed options saved, background audio open, save-failure message,
-every key handled) were tested on the PC but not yet on the Pi.
+State: add-on WADs on the right base game, the Enter fix, DOOM's static
+limits removed and SIGIL as a native episode 5 are merged to `main` (#7).
+All verified on a Pi 4 by the user (Sigil through `SIGIL.WAD` on The
+Ultimate Doom, as the fifth episode).
 
-- **Re-check on hardware**: a change in the Options pages applies to the
-  next game and survives a reboot; `rdoom/settings.env` holds only the
-  options changed in the menu; the menu appears without delay after
-  quitting DOOM.
-- **Reverb amount**: the user's listening test (50% default; try 30/70).
-- **Next, in this order** (agreed with the user):
-  1. ~~Base game for add-on WADs~~ (done on the branch: `addon.c`; the
-     user tests Sigil with `DOOM.WAD` + `SIGIL_COMPAT.WAD` on the Pi)
-  2. **Save folders per game**: all games save to `/boot/rdoom/saves`
+**Plan to v1.0.0** (agreed with the user; items 9-13 of the old to-do
+list, below, are "Epic 2"):
+
+1. ~~Merge the add-on / limits / episode 5 branch~~ (#7).
+2. **"MVP" branch, first pass of everything below**, then review and merge:
+   - **Save folders per game**: all games save to `/boot/rdoom/saves`
      (shared slots: a DOOM II save overwrites a DOOM 1 slot). Give each
-     IWAD/PWAD combination its own folder (the launcher `cd`s into it).
+     IWAD/PWAD combination its own folder. Hardened before hand-off.
+   - **Hardware re-checks**: the #6 review fixes (menu right after
+     quitting, settings survive a reboot, `settings.env` holds only
+     changed options), the reverb listening test, music CPU use on the Pi 4.
+   - **Safe power-off**: read-only root; settings and saves written so
+     that pulling the power mid-write can't corrupt them.
+   - **Release image**: no debug login, SSH or debug tools.
+   - **Quiet boot**: no scrolling kernel text before the menu.
+   - **Fast boot**: time it first; work on it only if it's slow.
+   - **First-timer docs and a published download** (GitHub release).
+3. **Deep-dive branch**: a full hunt for remaining bugs on `main`, then
+   merge.
+4. Tag **v1.0.0** and put the image on GitHub.
+
+**Epic 2** (after v1.0.0): Pi 5 + Touch Display 2; key rebinding in the
+menu; renderer extras (mouse turning every frame, the melt at 60 Hz,
+interpolated wall scrolling); Sigil II / UMAPINFO add-ons (episode 6+);
+gamepad support (an idea, not discussed).
+
 - The menu lettering has no B/J/digits in the shareware art (B is built
   from P + D); option pages use the small HUD font for everything except
   page titles (the user's decision), so this rarely matters.
@@ -466,20 +480,4 @@ Boot menu (loader):
 
 ## Roadmap
 
-1. **Boot menu, next** (see "Next session: start here" above): Options
-   pages, base game for add-on WADs (Sigil), save folders per game.
-2. **Music follow-up**: measure CPU use on the Pi 4 (FluidSynth renders
-   ~120x real time on a PC). The levels (effects -3 dB, reverb 0.525,
-   sliders at max) are verified on hardware as first-pass final.
-3. **Polish**:
-   - read-only root and safe power-off (FAT writes can be corrupted by
-     pulling the power mid-write)
-   - fast boot
-   - a release image without the debug root login and SSH
-   - quieter boot
-4. **Pi 5 + Touch Display 2** (deluxe option): rebuild the image, check
-   rotation with `RDOOM_APP=test`, set `RDOOM_AUDIO_CARD` to the HDMI card.
-5. **Possible renderer extras**:
-   - mouse turning applied every frame
-   - the screen melt at 60 Hz
-   - interpolated wall-texture scrolling
+See "Next session: start here" for the plan to v1.0.0 and Epic 2.

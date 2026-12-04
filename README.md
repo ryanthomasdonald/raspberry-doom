@@ -301,7 +301,7 @@ frames bit-identical to the x86-64 build.
 * **Unclean power-off**: there is no shutdown step yet, and settings and saves
   live on the FAT boot partition. Pulling the power *while* DOOM is writing
   (quitting, or saving) could corrupt that file. A read-only root and safe
-  power-off are planned (phase 5).
+  power-off are planned for v1.0.0.
 * **Smooth framerate**: DOOM's game logic always runs at 35 tics per
   second. By default (`RDOOM_UNCAPPED=1`) a frame is drawn on every display
   refresh, showing things, floors, the view and the weapon part of the way
@@ -325,12 +325,14 @@ frames bit-identical to the x86-64 build.
 3. **Smooth 60 FPS** (done; verified on a Pi 4).
 4. **Sound** (done; verified on a Pi 4): sound effects and music on the
    headphone jack, with any General MIDI soundfont.
-5. **WAD menu** (in progress): the boot menu (`src/loader`) lists `WADs/`,
-   starts the chosen game, and has Video/Audio/Bindings settings pages.
-   Next: the right base game for add-on WADs, save folders per game.
-6. **Polish**: fast boot, read-only root, clean power-off, release image
-   without the debug login.
-7. **Pi 5 + Touch Display 2** bring-up (deluxe option).
+5. **WAD menu** (done; verified on a Pi 4): the boot menu (`src/loader`)
+   lists `WADs/`, starts the chosen game (add-ons on the base game they
+   need, SIGIL as episode 5), and has Video/Audio/Bindings settings pages.
+6. **v1.0.0**: save folders per game, safe power-off (read-only root), a
+   release image without the debug login, quiet and fast boot, first-timer
+   docs and a published download.
+7. **Epic 2**: Pi 5 + Touch Display 2, key rebinding in the menu,
+   renderer extras, more add-on formats (Sigil II / UMAPINFO).
 
 ## Licence
 
