@@ -178,7 +178,7 @@ when you quit DOOM).
 |---------|---------|
 | `RDOOM_APP` | `loader` (default: the boot menu), `doom` (straight into the first IWAD) or `test` (display/input test pattern) |
 | `RDOOM_LOADER_DIM` | boot menu background brightness in percent (default `30`) |
-| `RDOOM_ARGS` | extra DOOM arguments, e.g. `-iwad /boot/WADs/doom2.wad`, `-warp 1 1`, `-file /boot/WADs/mod.wad` |
+| `RDOOM_ARGS` | extra DOOM arguments, e.g. `-skill 4`, `-warp 1 1`, `-file /boot/WADs/mod.wad`. Not `-iwad` with the boot menu: it would override the menu's choice (with `RDOOM_APP=doom`, `-iwad /boot/WADs/doom2.wad` picks the game) |
 | `RDOOM_ROTATE` | `0`/`90`/`180`/`270`; empty = automatic (portrait panel gets 90). Set `270` if the picture is upside down |
 | `RDOOM_FIT` | `aspect` (5x6, 1600x1200, 4:3) or `square` (6x6, 1920x1200) |
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |

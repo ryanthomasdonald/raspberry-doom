@@ -33,3 +33,6 @@
 # Compressed images for flashing
 /dist/
 /preview/
+
+# Python bytecode caches
+__pycache__/

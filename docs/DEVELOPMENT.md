@@ -204,8 +204,17 @@ mixer unit tests.
     are dimmed (e.g. reverb amount with reverb off). Saved when leaving a
     page, atomically (write + fsync + rename) to
     `/boot/rdoom/settings.env` as sh assignments; `rdoom-launch` reads
-    `rdoom.env`, then that file, on every pass of its loop. The values the
-    pages show come from the environment the launcher exported.
+    `rdoom.env`, then that file, before the menu and again before DOOM
+    (trap 18). The values the pages show come from the environment the
+    launcher exported. **Only options changed in the menu are saved**
+    (and kept on later saves): everything else stays with `rdoom.env` as
+    written, so values the menu can't show (a reverb amount of 52.5, a
+    music level beyond +-12 dB) are never rounded off. A failed save
+    (read-only card) gives the "no" grunt and an on-screen message.
+  - The audio output is opened on a thread: `ra_init` waits up to 3 s for
+    the card (still loading just after boot, or absent, e.g. a Pi 5's
+    missing jack), and the menu must not sit on a black screen meanwhile.
+  - Every key pressed since the last frame is handled, in order.
   - Reverb amount: `RDOOM_MUSIC_REVERB_LEVEL` percent of FluidSynth's
     `synth.reverb.level` (0..1), default 50 = 0.5 (the 0.525 approved by
     ear was 75% of the first 0.7). On the device's FluidSynth 2.5.7 the

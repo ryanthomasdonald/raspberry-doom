@@ -18,29 +18,28 @@ static const char *FPS_N[] = { "SMOOTH 60 FPS", "CLASSIC 35 FPS" };
 static const char *FIT_V[] = { "aspect", "square" };
 static const char *FIT_N[] = { "4:3 (ORIGINAL)", "SQUARE PIXELS" };
 
-/* soundfont choice: "" = automatic, then the folder's .sf2 files */
-#define MAX_SF 32
-static const char *sf_values[MAX_SF + 1], *sf_names[MAX_SF + 1];
-static char sf_store[MAX_SF][256], sf_shown[MAX_SF][256];
+/* soundfont choice: "" = automatic, then every .sf2 in the folder */
+static const char **sf_values, **sf_names;
+static char **sf_files, **sf_shown;
 static int nsf;
 
 static setting VIDEO[] = {
-    { "FRAME RATE", "RDOOM_UNCAPPED", OPT_CHOICE, 2, FPS_V, FPS_N, 0, 0, 0, 0, NULL, 0, -1, 0 },
-    { "MOUSE NOVERT", "RDOOM_NOVERT", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0 },
-    { "FPS COUNTER", "RDOOM_SHOW_FPS", OPT_CHOICE, 2, OFF_ON_V, OFF_ON_N, 0, 0, 0, 0, NULL, 0, -1, 0 },
-    { "SCALING", "RDOOM_FIT", OPT_CHOICE, 2, FIT_V, FIT_N, 0, 0, 0, 0, NULL, 0, -1, 0 },
+    { "FRAME RATE", "RDOOM_UNCAPPED", OPT_CHOICE, 2, FPS_V, FPS_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
+    { "MOUSE NOVERT", "RDOOM_NOVERT", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
+    { "FPS COUNTER", "RDOOM_SHOW_FPS", OPT_CHOICE, 2, OFF_ON_V, OFF_ON_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
+    { "SCALING", "RDOOM_FIT", OPT_CHOICE, 2, FIT_V, FIT_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
 };
 
 static setting AUDIO[] = {
-    { "MUSIC", "RDOOM_MUSIC", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0 },
-    { "SOUNDFONT", "RDOOM_SOUNDFONT", OPT_CHOICE, 1, sf_values, sf_names, 0, 0, 0, 0, NULL, 0, 0, 0 },
-    { "MUSIC LEVEL", "RDOOM_MUSIC_GAIN", OPT_RANGE, 0, NULL, NULL, -12, 12, 1, 1, " DB", 0, 0, 0 },
-    { "REVERB", "RDOOM_MUSIC_REVERB", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, 0, 0 },
-    { "REVERB AMOUNT", "RDOOM_MUSIC_REVERB_LEVEL", OPT_RANGE, 0, NULL, NULL, 0, 100, 10, 0, "%", 50, 3, 0 },
+    { "MUSIC", "RDOOM_MUSIC", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
+    { "SOUNDFONT", "RDOOM_SOUNDFONT", OPT_CHOICE, 1, NULL, NULL, 0, 0, 0, 0, NULL, 0, 0, 0, 0 },
+    { "MUSIC LEVEL", "RDOOM_MUSIC_GAIN", OPT_RANGE, 0, NULL, NULL, -12, 12, 1, 1, " DB", 0, 0, 0, 0 },
+    { "REVERB", "RDOOM_MUSIC_REVERB", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, 0, 0, 0 },
+    { "REVERB AMOUNT", "RDOOM_MUSIC_REVERB_LEVEL", OPT_RANGE, 0, NULL, NULL, 0, 100, 10, 0, "%", 50, 3, 0, 0 },
 };
 
 static setting BINDINGS[] = {
-    { "ALWAYS RUN", "RDOOM_ALWAYS_RUN", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0 },
+    { "ALWAYS RUN", "RDOOM_ALWAYS_RUN", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
 };
 
 static struct { setting *s; int n; } PAGES[PAGE_COUNT] = {
@@ -59,7 +58,7 @@ static int has_sf2_ext(const char *n)
 
 static int cmp_name(const void *a, const void *b)
 {
-    return strcasecmp((const char *)a, (const char *)b);
+    return strcasecmp(*(char *const *)a, *(char *const *)b);
 }
 
 static void scan_soundfonts(void)
@@ -67,26 +66,60 @@ static void scan_soundfonts(void)
     const char *dir = getenv("RDOOM_SOUNDFONT_DIR");
     if (!dir || !*dir)
         dir = "/boot/SoundFonts";
+    int cap = 0;
     nsf = 0;
     DIR *d = opendir(dir);
     if (d) {
         struct dirent *e;
-        while ((e = readdir(d)) && nsf < MAX_SF)
-            if (e->d_name[0] != '.' && has_sf2_ext(e->d_name))
-                snprintf(sf_store[nsf++], sizeof(sf_store[0]), "%s", e->d_name);
+        while ((e = readdir(d)))
+            if (e->d_name[0] != '.' && has_sf2_ext(e->d_name)) {
+                if (nsf == cap) {
+                    cap = cap ? cap * 2 : 16;
+                    sf_files = realloc(sf_files, sizeof(char *) * (size_t)cap);
+                }
+                sf_files[nsf++] = strdup(e->d_name);
+            }
         closedir(d);
     }
-    qsort(sf_store, (size_t)nsf, sizeof(sf_store[0]), cmp_name);
+    if (nsf)
+        qsort(sf_files, (size_t)nsf, sizeof(char *), cmp_name);
+    sf_values = malloc(sizeof(char *) * (size_t)(nsf + 1));
+    sf_names = malloc(sizeof(char *) * (size_t)(nsf + 1));
+    sf_shown = malloc(sizeof(char *) * (size_t)(nsf + 1));
     sf_values[0] = "";
     sf_names[0] = "AUTO";
     for (int i = 0; i < nsf; i++) {
-        /* shown without the .sf2 */
-        snprintf(sf_shown[i], sizeof(sf_shown[0]), "%.*s",
-                 (int)strlen(sf_store[i]) - 4, sf_store[i]);
-        sf_values[i + 1] = sf_store[i];
+        sf_shown[i] = strndup(sf_files[i], strlen(sf_files[i]) - 4); /* no .sf2 */
+        sf_values[i + 1] = sf_files[i];
         sf_names[i + 1] = sf_shown[i];
     }
+    AUDIO[1].values = sf_values;
+    AUDIO[1].names = sf_names;
     AUDIO[1].n = nsf + 1;
+}
+
+static const char *settings_path(void)
+{
+    const char *path = getenv("RDOOM_LOADER_SETTINGS");
+    return path && *path ? path : "/boot/rdoom/settings.env";
+}
+
+/* Which options are already in the settings file (set in an earlier
+ * session): they stay in it when it is rewritten. */
+static void mark_saved(void)
+{
+    FILE *f = fopen(settings_path(), "r");
+    if (!f)
+        return;
+    char line[512];
+    while (fgets(line, sizeof(line), f))
+        for (int p = 0; p < PAGE_COUNT; p++)
+            for (int i = 0; i < PAGES[p].n; i++) {
+                size_t n = strlen(PAGES[p].s[i].env);
+                if (strncmp(line, PAGES[p].s[i].env, n) == 0 && line[n] == '=')
+                    PAGES[p].s[i].saved = 1;
+            }
+    fclose(f);
 }
 
 static void load(setting *s)
@@ -117,6 +150,7 @@ void settings_init(void)
     for (int p = 0; p < PAGE_COUNT; p++)
         for (int i = 0; i < PAGES[p].n; i++)
             load(&PAGES[p].s[i]);
+    mark_saved();
     dirty = 0;
 }
 
@@ -148,7 +182,7 @@ int setting_change(setting *s, int dir)
         if (s->cur > s->hi) s->cur = s->hi;
     }
     if (s->cur != old)
-        dirty = 1;
+        dirty = s->saved = 1;
     return s->cur != old;
 }
 
@@ -176,9 +210,7 @@ int settings_save(void)
 {
     if (!dirty)
         return 0;
-    const char *path = getenv("RDOOM_LOADER_SETTINGS");
-    if (!path || !*path)
-        path = "/boot/rdoom/settings.env";
+    const char *path = settings_path();
     char tmp[1024];
     snprintf(tmp, sizeof(tmp), "%s.new", path);
     FILE *f = fopen(tmp, "w");
@@ -186,11 +218,14 @@ int settings_save(void)
         perror(tmp);
         return -1;
     }
-    fprintf(f, "# Written by the boot menu's Options pages. Read after rdoom.env,\n"
-               "# so these win; delete this file to go back to rdoom.env.\n");
+    fprintf(f, "# Written by the boot menu's Options pages: the options changed\n"
+               "# in the menu. Read after rdoom.env, so these win; delete this\n"
+               "# file to go back to rdoom.env.\n");
     for (int p = 0; p < PAGE_COUNT; p++)
         for (int i = 0; i < PAGES[p].n; i++) {
             const setting *s = &PAGES[p].s[i];
+            if (!s->saved)
+                continue;
             fprintf(f, "%s=", s->env);
             if (s->kind == OPT_CHOICE)
                 put_quoted(f, s->values[s->cur]);

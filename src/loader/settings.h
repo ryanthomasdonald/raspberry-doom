@@ -3,9 +3,12 @@
  * RDOOM_* variable it sets, its choices, and loading/saving.
  *
  * Current values come from the environment (rdoom-launch exports
- * rdoom.env, then the menu's own settings file on top). Changes are saved
- * to RDOOM_LOADER_SETTINGS (default /boot/rdoom/settings.env) as shell
- * assignments, which the launcher reads before starting DOOM.
+ * rdoom.env, then the menu's own settings file on top). Options changed in
+ * the menu, and only those, are saved to RDOOM_LOADER_SETTINGS (default
+ * /boot/rdoom/settings.env) as shell assignments, which the launcher reads
+ * before starting DOOM; everything else stays with rdoom.env, exactly as
+ * written there (a value the menu can't show, like a reverb amount of
+ * 52.5, is never rounded off by saving another option).
  */
 #ifndef RDOOM_SETTINGS_H
 #define RDOOM_SETTINGS_H
@@ -30,6 +33,8 @@ typedef struct {
     int dep;                    /* index of the option on the same page this
                                  * one needs "on" (choice 0 = on), or -1 */
     int cur;                    /* choice index or range value */
+    int saved;                  /* belongs in the settings file: changed in
+                                 * the menu, now or in an earlier session */
 } setting;
 
 enum { PAGE_VIDEO, PAGE_AUDIO, PAGE_BINDINGS, PAGE_COUNT };
@@ -45,7 +50,8 @@ void setting_text(const setting *s, char *buf, size_t n);
 int  setting_change(setting *s, int dir);
 /* Is the option usable (all options it depends on are "on")? */
 int  setting_active(const setting *page, int i);
-/* Write the settings file if anything changed. Returns 0 or -1. */
+/* Write the settings file if anything changed. Returns 0, or -1 if it
+ * could not be written (read-only card, full partition). */
 int  settings_save(void);
 
 #endif

@@ -36,6 +36,8 @@
 
 #include <dirent.h>
 #include <linux/input-event-codes.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,7 +70,10 @@ static struct {
     char dir[512];
     char **wads;                /* file names in the WADs folder */
     int nwads;
-    int audio;
+    atomic_int audio;           /* output ready (opened in the background) */
+    pthread_t audio_thread;
+    int audio_started;
+    double msg_until;           /* "could not save" shown until then */
     struct { const uint8_t *data; uint32_t len; int rate; } snd[6];
 } L;
 
@@ -189,9 +194,20 @@ static void load_sound(int id, const char *const names[])
     }
 }
 
+/* Opening the output waits up to 3 s for the card to appear (just after
+ * boot the driver may still be loading; with no card, e.g. on a Pi 5, it
+ * never does). Do it on a thread so the menu is on screen meanwhile. */
+static void *open_audio(void *arg)
+{
+    (void)arg;
+    if (ra_init() == 0)
+        atomic_store(&L.audio, 1);
+    return NULL;
+}
+
 static void play(int id)
 {
-    if (L.audio && L.snd[id].data)
+    if (atomic_load(&L.audio) && L.snd[id].data)
         ra_play(L.snd[id].data, L.snd[id].len, L.snd[id].rate, 120, 120);
 }
 
@@ -414,6 +430,9 @@ static void draw(double t)
     default:
         break;
     }
+    /* shown on whichever screen the failed save led to */
+    if (now() < L.msg_until)
+        small_centred("COULD NOT SAVE THE SETTINGS", 166, 1.0f);
 }
 
 /* ---------------------------------------------------------------- actions */
@@ -466,6 +485,16 @@ static int write_choice(int i)
     return 0;
 }
 
+/* Save the Options pages' changes; if the card can't be written (e.g.
+ * write-protected), say so rather than pretend. */
+static void save_or_complain(void)
+{
+    if (settings_save() != 0) {
+        play(SND_NOPE);
+        L.msg_until = now() + 3.0;
+    }
+}
+
 /* returns 1 when a game was chosen */
 static int handle(key k)
 {
@@ -498,7 +527,7 @@ static int handle(key k)
         break;
     case K_BACK:
         if (is_page(L.menu)) {
-            settings_save();            /* back up to Options */
+            save_or_complain();         /* back up to Options */
             L.menu = MENU_OPTIONS;
             play(SND_BACK);
         } else if (L.menu != MENU_MAIN) {
@@ -514,7 +543,7 @@ static int handle(key k)
             L.menu = MENU_VIDEO + *c;
             play(SND_SELECT);
         } else if (L.menu == MENU_WADS && n > 0) {
-            settings_save();
+            save_or_complain();
             if (write_choice(*c) == 0) {
                 play(SND_SELECT);
                 return 1;
@@ -580,30 +609,34 @@ int main(void)
     script = getenv("RDOOM_LOADER_SCRIPT");
     if (!script)
         ri_init();
-    L.audio = ra_init() == 0;
+    L.audio_started = pthread_create(&L.audio_thread, NULL, open_audio, NULL) == 0;
 
     double t0 = now(), fade_out = 0;
     int frame = 0, chosen = 0;
     while (!quit) {
         rv_wait_ready();
         double t = now() - t0;
-        key k = K_NONE;
         if (script) {
-            if (t > FADE_S)
-                k = next_scripted(frame);
+            key k = t > FADE_S ? next_scripted(frame) : K_NONE;
+            if (k != K_NONE && !fade_out && handle(k)) {
+                chosen = 1;
+                fade_out = t;
+            }
         } else {
+            /* every key since the last frame, in order (until a game is
+             * chosen: then the rest is ignored) */
             ri_event ev;
             while (ri_poll(&ev)) {
-                if ((ev.type == RI_KEY_DOWN || ev.type == RI_KEY_REPEAT) &&
-                    !fade_out && map_key(ev.code) != K_NONE)
-                    k = map_key(ev.code);   /* (one per frame is plenty) */
-                else if (ev.type == RI_MOUSE_WHEEL && !fade_out)
+                key k = K_NONE;
+                if (ev.type == RI_KEY_DOWN || ev.type == RI_KEY_REPEAT)
+                    k = map_key(ev.code);
+                else if (ev.type == RI_MOUSE_WHEEL)
                     k = ev.value > 0 ? K_UP : K_DOWN;
+                if (k != K_NONE && !fade_out && handle(k)) {
+                    chosen = 1;
+                    fade_out = t;
+                }
             }
-        }
-        if (k != K_NONE && !fade_out && handle(k)) {
-            chosen = 1;
-            fade_out = t;
         }
         draw(t);
         float b = t < FADE_S ? (float)(t / FADE_S) : 1.0f;
@@ -620,7 +653,9 @@ int main(void)
             break;                  /* tests: script finished, no choice */
     }
     settings_save();                    /* (only if anything changed) */
-    if (L.audio)
+    if (L.audio_started)
+        pthread_join(L.audio_thread, NULL);
+    if (atomic_load(&L.audio))
         ra_shutdown();
     if (!script)
         ri_shutdown();

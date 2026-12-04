@@ -84,11 +84,13 @@ RDOOM_UNCAPPED=1 RDOOM_ALWAYS_RUN=1 DOOMWADDIR="${ROOT}/WADs" \
 	RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \
 	RDOOM_LOADER_SCRIPT="wait,down,enter,enter,right,back,down,enter,up,right,back,down,enter,left,back,back" \
 	timeout 60 "${ROOT}/src/tests/loader-ppm" > "${WORK}/options.txt" 2>&1 || true
-got=$(sh -c ". '${WORK}/settings.env' 2>/dev/null; echo \$RDOOM_UNCAPPED/\$RDOOM_MUSIC_REVERB_LEVEL/\$RDOOM_ALWAYS_RUN/\$RDOOM_FIT")
-if [ "$got" = "0/60/0/aspect" ]; then
-	ok "loader options: saved and readable by the launcher ($got)"
+# Only the options changed in the menu are saved (scaling was not touched,
+# so it stays with rdoom.env: unset here).
+got=$(sh -c ". '${WORK}/settings.env' 2>/dev/null; echo \$RDOOM_UNCAPPED/\$RDOOM_MUSIC_REVERB_LEVEL/\$RDOOM_ALWAYS_RUN/\${RDOOM_FIT-unset}")
+if [ "$got" = "0/60/0/unset" ]; then
+	ok "loader options: changed options saved, untouched ones left to rdoom.env ($got)"
 else
-	bad "loader options: got '$got', want 0/60/0/aspect"
+	bad "loader options: got '$got', want 0/60/0/unset"
 fi
 
 echo ">>> Demo sync (-timedemo): tic counts must match the original"
