@@ -253,7 +253,7 @@ print(n)' "${WORK}/limits.txt")
 	python3 -I "${ROOT}/tools/episode5/standin.py" "${ROOT}/WADs/doom1.wad" \
 		"${WORK}/ult.wad" "${WORK}/sig.wad" >/dev/null
 	HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
-		RDOOM_FAKE_FRAME=300 RDOOM_FAKE_OUT="${WORK}/ep5.ppm" \
+		RDOOM_FAKE_FRAME=600 RDOOM_FAKE_OUT="${WORK}/ep5.ppm" \
 		ASAN_OPTIONS=detect_leaks=0 timeout 900 gdb -q -batch \
 		-x "${ROOT}/tools/episode5/episode5.gdb" --args "${WORK}/asan/rdoom" \
 		-iwad "${WORK}/ult.wad" -file "${WORK}/sig.wad" -warp 5 1 > "${WORK}/ep5.txt" 2>&1 || true
@@ -265,7 +265,7 @@ EP5 secret exit from E5M6 -> E5M9 (want 9), par 420 s
 EP5 exit from E5M9 -> E5M7 (want 7)
 EP5 after E5M8: gamestate 2 (2 = finale), text "STAND-IN SIGIL ENDING"'
 	if [ "$(grep '^EP5' "${WORK}/ep5.txt")" = "${ep5_want}" ] &&
-	   grep -q "wrote frame 300" "${WORK}/ep5.txt" &&
+	   grep -q "wrote frame 600" "${WORK}/ep5.txt" &&
 	   ! grep -E "ERROR|runtime error" "${WORK}/ep5.txt" | grep -qvE "${filter}"; then
 		ok "episode 5: menu, names, music, secret exit, return, ending; ASan clean"
 	else
