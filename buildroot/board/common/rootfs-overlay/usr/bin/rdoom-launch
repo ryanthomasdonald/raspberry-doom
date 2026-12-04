@@ -1,8 +1,10 @@
 #!/bin/sh
 # rdoom-launch - started by init on tty1.
 #
-# Reads optional settings from /boot/rdoom.env (on the FAT partition, so it
-# can be edited from any PC), then runs, depending on RDOOM_APP:
+# Reads settings from /boot/rdoom.env (on the FAT partition, so it can be
+# edited from any PC), then from /boot/rdoom/settings.env, which the boot
+# menu's Options pages write (so those win), and runs, depending on
+# RDOOM_APP:
 #
 #   loader (default)  the boot menu (rdoom-loader). Choosing a WAD starts
 #                     DOOM with it; quitting DOOM comes back to the menu.
@@ -15,7 +17,12 @@
 # panel; after logout init restarts this script. Program output goes to
 # /tmp/rdoom-loader.log and /tmp/rdoom.log (shown on screen if DOOM fails).
 
-[ -r /boot/rdoom.env ] && . /boot/rdoom.env
+SETTINGS=/boot/rdoom/settings.env
+load_settings() {
+	[ -r /boot/rdoom.env ] && . /boot/rdoom.env
+	[ -r "$SETTINGS" ] && . "$SETTINGS"
+}
+load_settings
 
 MODE=app
 case "${RDOOM_APP:-loader}" in
@@ -31,7 +38,8 @@ export RDOOM_ROTATE RDOOM_FIT RDOOM_VSYNC RDOOM_DRM_DEVICE RDOOM_NOVERT \
 	RDOOM_UNCAPPED RDOOM_SHOW_FPS RDOOM_AUDIO RDOOM_AUDIO_CARD RDOOM_AUDIO_HW_DB \
 	RDOOM_AUDIO_LATENCY_MS RDOOM_AUDIO_DEVICE \
 	RDOOM_MUSIC RDOOM_SOUNDFONT RDOOM_MUSIC_GAIN RDOOM_MUSIC_REVERB \
-	RDOOM_LOADER_DIM
+	RDOOM_MUSIC_REVERB_LEVEL RDOOM_LOADER_DIM
+export RDOOM_LOADER_SETTINGS="$SETTINGS"
 
 # DOOM keeps its settings (~/.doomrc) in $HOME and writes savegames to the
 # current directory: keep both on the SD card's boot partition so they
@@ -88,6 +96,7 @@ if [ "$MODE" = loader ]; then
 	LAST=$HOME/last-wad		# remembered across boots
 	export RDOOM_LOADER_CHOICE=$CHOICE
 	while true; do
+		load_settings		# the menu may have changed them
 		rm -f "$CHOICE"
 		blank
 		RDOOM_LOADER_LAST=$(cat "$LAST" 2>/dev/null) \

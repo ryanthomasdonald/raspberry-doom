@@ -5,8 +5,11 @@
  *
  * Menu tree (DOOM's own lettering, sounds and skull cursor):
  *   WADs     -> the WADs folder, listed in the small HUD font; Enter plays
- *   Options  -> Video, Audio, Bindings (not wired up yet)
- * Keys: Up/Down (Page Up/Down, Home/End in the list), Enter, Backspace = back.
+ *   Options  -> Video, Audio, Bindings: settings in the small font,
+ *               changed with Left/Right (or Enter), saved when leaving the
+ *               page (settings.c) and passed to DOOM by the launcher
+ * Keys: Up/Down (Page Up/Down, Home/End in the list), Enter, Left/Right,
+ * Backspace = back.
  *
  * Environment:
  *   DOOMWADDIR             the WADs folder (default /boot/WADs)
@@ -16,6 +19,8 @@
  *   RDOOM_LOADER_ART       IWAD to take the art from (default: doom1.wad,
  *                          doom.wad, doom2.wad, ... whichever is there)
  *   RDOOM_LOADER_DIM       background brightness in percent (default 30)
+ *   RDOOM_LOADER_SETTINGS  the Options pages' file (default
+ *                          /boot/rdoom/settings.env)
  *   RDOOM_LOADER_SCRIPT    testing: keys to press instead of the keyboard,
  *                          e.g. "down,enter,wait,back"
  * Exit status: 0 = a WAD was chosen, 1 = error (the launcher falls back to
@@ -25,6 +30,7 @@
 #include "art.h"
 #include "audio.h"
 #include "input.h"
+#include "settings.h"
 #include "video.h"
 #include "wad.h"
 
@@ -42,9 +48,10 @@
 #define LIST_ROWS   12
 #define FADE_S      0.30
 
-typedef enum { MENU_MAIN, MENU_WADS, MENU_OPTIONS } menu_id;
+typedef enum { MENU_MAIN, MENU_WADS, MENU_OPTIONS,
+               MENU_VIDEO, MENU_AUDIO, MENU_BINDINGS, MENU_COUNT } menu_id;
 typedef enum { K_NONE, K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END,
-               K_ENTER, K_BACK } key;
+               K_ENTER, K_BACK, K_LEFT, K_RIGHT } key;
 
 static const char *MAIN_ITEMS[] = { "WADs", "Options" };
 static const char *OPTION_ITEMS[] = { "Video", "Audio", "Bindings" };
@@ -56,16 +63,16 @@ static struct {
     uint32_t fb[ART_W * ART_H];
     uint32_t bg[ART_W * ART_H];
     menu_id menu;
-    int cur[3];                 /* cursor per menu */
+    int cur[MENU_COUNT];        /* cursor per menu */
     int top;                    /* first visible row of the WAD list */
     char dir[512];
     char **wads;                /* file names in the WADs folder */
     int nwads;
     int audio;
-    struct { const uint8_t *data; uint32_t len; int rate; } snd[5];
+    struct { const uint8_t *data; uint32_t len; int rate; } snd[6];
 } L;
 
-enum { SND_MOVE, SND_SELECT, SND_BACK, SND_NOPE, SND_COUNT };
+enum { SND_MOVE, SND_SELECT, SND_BACK, SND_NOPE, SND_CHANGE, SND_COUNT };
 
 static double now(void)
 {
@@ -202,6 +209,8 @@ static key map_key(int code)
     case KEY_ENTER:
     case KEY_KPENTER:   return K_ENTER;
     case KEY_BACKSPACE: return K_BACK;
+    case KEY_LEFT:      return K_LEFT;
+    case KEY_RIGHT:     return K_RIGHT;
     }
     return K_NONE;
 }
@@ -219,7 +228,8 @@ static key next_scripted(int frame)
     static const struct { const char *s; key k; } T[] = {
         { "up", K_UP }, { "down", K_DOWN }, { "pgup", K_PGUP },
         { "pgdn", K_PGDN }, { "home", K_HOME }, { "end", K_END },
-        { "enter", K_ENTER }, { "back", K_BACK } };
+        { "enter", K_ENTER }, { "back", K_BACK }, { "left", K_LEFT },
+        { "right", K_RIGHT } };
     key k = K_NONE;
     for (size_t i = 0; i < sizeof(T) / sizeof(T[0]); i++)
         if (strlen(T[i].s) == n && strncmp(script, T[i].s, n) == 0)
@@ -268,6 +278,77 @@ static void small_centred(const char *s, int y, float b)
     art_small_text(&L.art, L.fb, (ART_W - w) / 2, y, s, b);
 }
 
+/* Cut text to fit max_w pixels, ending it with "..." */
+static void fit_text(char *s, int max_w)
+{
+    while (art_small_width(&L.art, s) > max_w && strlen(s) > 4) {
+        s[strlen(s) - 4] = 0;
+        strcat(s, "...");
+    }
+}
+
+/* The Bindings page lists the keys (not changeable yet) */
+static const struct { const char *action, *keys; } BIND_LIST[] = {
+    { "MOVE", "W / S" },
+    { "STRAFE", "A / D" },
+    { "TURN", "MOUSE, ARROWS" },
+    { "FIRE", "LEFT MOUSE, CTRL" },
+    { "USE", "E" },
+    { NULL, "SHIFT" },                  /* walk or run, see draw_page */
+    { "STRAFE (HOLD)", "ALT, RIGHT MOUSE" },
+    { "WEAPONS", "1 - 7" },
+    { "AUTOMAP", "TAB" },
+    { "MENU", "ESC" },
+};
+#define NKEYS ((int)(sizeof(BIND_LIST) / sizeof(BIND_LIST[0])))
+
+#define LINE_OPT 12
+
+static void draw_page(menu_id m, const char *title)
+{
+    heading(title);
+    int n;
+    setting *s = settings_page(m - MENU_VIDEO, &n);
+    const int lx = 52, y0 = 52;
+    int lw = 0;
+    for (int i = 0; i < n; i++) {
+        int w = art_small_width(&L.art, s[i].label);
+        if (w > lw) lw = w;
+    }
+    if (m == MENU_BINDINGS)
+        for (int i = 0; i < NKEYS; i++) {
+            int w = art_small_width(&L.art, BIND_LIST[i].action ? BIND_LIST[i].action : "WALK (HOLD)");
+            if (w > lw) lw = w;
+        }
+    const int vx = lx + lw + 16;
+    for (int i = 0; i < n; i++) {
+        int sel = i == L.cur[m], on = setting_active(s, i);
+        float b = !on ? 0.35f : sel ? 1.0f : 0.7f;
+        int y = y0 + i * LINE_OPT;
+        char v[256];
+        setting_text(&s[i], v, sizeof(v));
+        fit_text(v, ART_W - vx - 6);
+        if (sel)
+            art_small_text(&L.art, L.fb, lx - 10, y, ">", 1.0f);
+        art_small_text(&L.art, L.fb, lx, y, s[i].label, b);
+        art_small_text(&L.art, L.fb, vx, y, v, b);
+    }
+    if (m == MENU_BINDINGS) {
+        int y = y0 + n * LINE_OPT + 6;
+        int run = s[0].cur == 0;        /* always run on: Shift walks */
+        for (int i = 0; i < NKEYS; i++, y += LINE_SMALL) {
+            const char *a = BIND_LIST[i].action ? BIND_LIST[i].action
+                          : run ? "WALK (HOLD)" : "RUN (HOLD)";
+            char v[64];
+            snprintf(v, sizeof(v), "%s", BIND_LIST[i].keys);
+            fit_text(v, ART_W - vx - 6);
+            art_small_text(&L.art, L.fb, lx, y, a, 0.55f);
+            art_small_text(&L.art, L.fb, vx, y, v, 0.55f);
+        }
+    }
+    hint("LEFT/RIGHT: CHANGE   BACKSPACE: BACK");
+}
+
 static void draw_wads(void)
 {
     heading("WADs");
@@ -288,11 +369,7 @@ static void draw_wads(void)
         int i = L.top + r;
         char name[256];
         snprintf(name, sizeof(name), "%s", L.wads[i]);
-        /* too long: cut, with "..." */
-        while (art_small_width(&L.art, name) > maxw && strlen(name) > 4) {
-            name[strlen(name) - 4] = 0;
-            strcat(name, "...");
-        }
+        fit_text(name, maxw);
         int sel = i == cur;
         if (sel)
             art_small_text(&L.art, L.fb, x - 10, y0 + r * LINE_SMALL, ">", 1.0f);
@@ -325,6 +402,17 @@ static void draw(double t)
     case MENU_WADS:
         draw_wads();
         break;
+    case MENU_VIDEO:
+        draw_page(L.menu, "Video");
+        break;
+    case MENU_AUDIO:
+        draw_page(L.menu, "Audio");
+        break;
+    case MENU_BINDINGS:
+        draw_page(L.menu, "Bindings");
+        break;
+    default:
+        break;
     }
 }
 
@@ -332,7 +420,32 @@ static void draw(double t)
 
 static int count(menu_id m)
 {
-    return m == MENU_MAIN ? 2 : m == MENU_OPTIONS ? 3 : L.nwads;
+    int n;
+    switch (m) {
+    case MENU_MAIN:     return 2;
+    case MENU_OPTIONS:  return 3;
+    case MENU_WADS:     return L.nwads;
+    default:
+        settings_page(m - MENU_VIDEO, &n);
+        return n;
+    }
+}
+
+static int is_page(menu_id m)
+{
+    return m == MENU_VIDEO || m == MENU_AUDIO || m == MENU_BINDINGS;
+}
+
+/* Left/Right/Enter on an option */
+static void change(int dir)
+{
+    int n;
+    setting *s = settings_page(L.menu - MENU_VIDEO, &n);
+    int i = L.cur[L.menu];
+    if (i >= n || !setting_active(s, i))
+        play(SND_NOPE);
+    else if (setting_change(&s[i], dir))
+        play(SND_CHANGE);
 }
 
 static int write_choice(int i)
@@ -378,8 +491,17 @@ static int handle(key k)
             *c = t;
         }
         break;
+    case K_LEFT:
+    case K_RIGHT:
+        if (is_page(L.menu))
+            change(k == K_RIGHT ? 1 : -1);
+        break;
     case K_BACK:
-        if (L.menu != MENU_MAIN) {
+        if (is_page(L.menu)) {
+            settings_save();            /* back up to Options */
+            L.menu = MENU_OPTIONS;
+            play(SND_BACK);
+        } else if (L.menu != MENU_MAIN) {
             L.menu = MENU_MAIN;
             play(SND_BACK);
         }
@@ -388,13 +510,17 @@ static int handle(key k)
         if (L.menu == MENU_MAIN) {
             L.menu = *c == 0 ? MENU_WADS : MENU_OPTIONS;
             play(SND_SELECT);
+        } else if (L.menu == MENU_OPTIONS) {
+            L.menu = MENU_VIDEO + *c;
+            play(SND_SELECT);
         } else if (L.menu == MENU_WADS && n > 0) {
+            settings_save();
             if (write_choice(*c) == 0) {
                 play(SND_SELECT);
                 return 1;
             }
-        } else {
-            play(SND_NOPE);         /* Options pages: not yet */
+        } else if (is_page(L.menu)) {
+            change(1);
         }
         break;
     default:
@@ -437,10 +563,13 @@ int main(void)
     static const char *const s_sel[] = { "DSPISTOL", NULL };
     static const char *const s_back[] = { "DSSWTCHX", NULL };
     static const char *const s_nope[] = { "DSNOWAY", "DSOOF", NULL };
+    static const char *const s_change[] = { "DSSTNMOV", "DSPSTOP", NULL };
     load_sound(SND_MOVE, s_move);
     load_sound(SND_SELECT, s_sel);
     load_sound(SND_BACK, s_back);
     load_sound(SND_NOPE, s_nope);
+    load_sound(SND_CHANGE, s_change);
+    settings_init();
 
     rv_config cfg;
     rv_default_config(&cfg, ART_W, ART_H);
@@ -490,6 +619,7 @@ int main(void)
         if (script && !*script && !fade_out && frame > 2000)
             break;                  /* tests: script finished, no choice */
     }
+    settings_save();                    /* (only if anything changed) */
     if (L.audio)
         ra_shutdown();
     if (!script)

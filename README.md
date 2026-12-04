@@ -129,8 +129,17 @@ sounds, all read from the IWAD on the card at run time:
   DOOM with it (`-iwad` for an IWAD, `-file` for a PWAD) and every current
   setting. Quitting DOOM returns to the menu, with the cursor on the last
   game played.
-* **Options**: Video, Audio, Bindings (pages to come).
-* Keys: Up/Down (Page Up/Down, Home/End in the list), Enter, Backspace = back.
+* **Options**: three pages of settings, changed with Left/Right (or Enter)
+  and saved when you leave the page:
+  * **Video**: frame rate (smooth 60 / classic 35), mouse novert, FPS
+    counter, scaling (4:3 / square pixels)
+  * **Audio**: music on/off, soundfont (Auto or any `.sf2` in
+    `SoundFonts/`), music level, reverb on/off, reverb amount
+  * **Bindings**: always run, and the current keys
+  They are saved to `rdoom/settings.env` on the boot partition, which is
+  read after `rdoom.env` (delete it to go back to `rdoom.env`'s values).
+* Keys: Up/Down (Page Up/Down, Home/End in the list), Enter, Left/Right,
+  Backspace = back.
 
 `RDOOM_APP=doom` in `rdoom.env` skips the menu and starts the first IWAD, as
 before; quitting then gives a maintenance login on the panel (user `root`,
@@ -184,6 +193,7 @@ when you quit DOOM).
 | `RDOOM_SOUNDFONT` | empty (default) = the first `.sf2` in `SoundFonts/` other than the bundled `TimGM6mb.sf2`, else `TimGM6mb.sf2`; or a file name such as `SC-55.sf2` |
 | `RDOOM_MUSIC_GAIN` | music level in dB relative to normal (default `0`), for louder or quieter soundfonts |
 | `RDOOM_MUSIC_REVERB` | `1` (default) = synthesiser reverb and chorus; `0` = dry |
+| `RDOOM_MUSIC_REVERB_LEVEL` | reverb amount in percent, `0`-`100` (default `50`) |
 | `RDOOM_DISPLAY_WAIT` | seconds to wait for the display driver at startup (default 10) |
 | `RDOOM_ALWAYS_RUN` | `1` (default) = always run, `Shift` walks; `0` = original (`Shift` runs) |
 | `RDOOM_NOVERT` | `1` (default) = mouse only turns and never walks; `0` = original behaviour |
@@ -292,8 +302,9 @@ frames bit-identical to the x86-64 build.
 3. **Smooth 60 FPS** (done; verified on a Pi 4).
 4. **Sound** (done; verified on a Pi 4): sound effects and music on the
    headphone jack, with any General MIDI soundfont.
-5. **WAD menu** (in progress): the boot menu (`src/loader`) lists `WADs/`
-   and starts the chosen game; the Options pages are next.
+5. **WAD menu** (in progress): the boot menu (`src/loader`) lists `WADs/`,
+   starts the chosen game, and has Video/Audio/Bindings settings pages.
+   Next: the right base game for add-on WADs, save folders per game.
 6. **Polish**: fast boot, read-only root, clean power-off, release image
    without the debug login.
 7. **Pi 5 + Touch Display 2** bring-up (deluxe option).

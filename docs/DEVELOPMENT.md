@@ -27,13 +27,7 @@ State at the end of the last session (the user flashed the latest image,
   at the top of the line; HUD font glyphs need their patch offsets
   (`STCFN046` "." has top offset -4), as V_DrawPatch applies them.
 - **Then build, in this order** (agreed with the user):
-  1. **Options pages** in the loader: Video (novert on/off, classic vs
-     interpolated frame rate, scaling...), Audio (soundfont choice,
-     volumes, reverb...), Bindings. Write the choices to a settings file
-     on the boot partition that `rdoom-launch` exports (the `RDOOM_*`
-     variables DOOM already reads), so `rdoom.env` stays the fallback.
-     Same visual language: big lettering for page items, small HUD font
-     for values, skull cursor, DOOM sounds.
+  1. ~~Options pages~~ (done: Video, Audio, Bindings; key remapping later)
   2. **Base game for add-on WADs**: for a PWAD, look inside it (`MAPxx`
      lumps need DOOM II, `ExMy` need DOOM 1) and pass a matching
      `-iwad` (never the shareware IWAD, which refuses `-file`) plus
@@ -203,8 +197,22 @@ mixer unit tests.
     letters, so "WADs" and "Options" render as written. The shareware menus
     have no B (assembled from the top of P and the bottom of D) or J, and no
     digits. `tools/loader-art/` holds the Python prototypes.
+  - **Options pages** (`settings.c`): Video, Audio, Bindings. Titles in
+    the big lettering, every option in the small HUD font (legible as the
+    lists grow, and it has every character). Left/Right/Enter change a
+    value (DSSTNMOV, the sound slider's sound); options that don't apply
+    are dimmed (e.g. reverb amount with reverb off). Saved when leaving a
+    page, atomically (write + fsync + rename) to
+    `/boot/rdoom/settings.env` as sh assignments; `rdoom-launch` reads
+    `rdoom.env`, then that file, on every pass of its loop. The values the
+    pages show come from the environment the launcher exported.
+  - Reverb amount: `RDOOM_MUSIC_REVERB_LEVEL` percent of FluidSynth's
+    `synth.reverb.level` (0..1), default 50 = 0.5 (the 0.525 approved by
+    ear was 75% of the first 0.7). On the device's FluidSynth 2.5.7 the
+    reverb signal is -11.6 dB under the music at 50%, -5.5 dB at 100%.
   - Testing: `src/tests/loader-ppm` (fake panel, WAV audio) with
-    `RDOOM_LOADER_SCRIPT="wait,enter,down,..."` drives the menus.
+    `RDOOM_LOADER_SCRIPT="wait,enter,down,left,right,back,..."` drives the
+    menus.
 * **Settings** live on the FAT boot partition (`rdoom.env`, read by
   `rdoom-launch`; DOOM's own `rdoom/.doomrc`), editable from any PC.
   `rdoom.env` values override `.doomrc`.
@@ -361,6 +369,9 @@ Boot menu (loader):
 - [x] Backspace goes back up; no console text flashes between menu and game
 - [x] No stray pixels in the menu words; quitting never aborts (trap 17)
 - [ ] WAD list: "." "_" "-" sit on the line (HUD font patch offsets)
+- [ ] Options: Video/Audio/Bindings pages; a change (e.g. classic 35 FPS,
+      reverb amount) is in effect in the next game and survives a reboot
+- [ ] Reverb amount 50% by ear (the user's listening test)
 
 ## Roadmap
 

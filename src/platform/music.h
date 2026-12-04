@@ -14,6 +14,7 @@
  *   RDOOM_SOUNDFONT_DIR     where to look (default /boot/SoundFonts)
  *   RDOOM_MUSIC_GAIN=dB     music level relative to the default (e.g. -3)
  *   RDOOM_MUSIC_REVERB=0    no reverb/chorus (saves CPU)
+ *   RDOOM_MUSIC_REVERB_LEVEL=50  reverb amount, percent (default 50)
  * Without RDOOM_SOUNDFONT the first .sf2 in the folder (alphabetical) other
  * than the bundled TimGM6mb.sf2 is used, falling back to TimGM6mb.sf2.
  */

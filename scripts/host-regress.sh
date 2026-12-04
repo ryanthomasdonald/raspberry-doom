@@ -67,6 +67,22 @@ else
 	bad "loader session: $(tail -3 "${WORK}/loader.txt")"
 fi
 
+echo ">>> Loader Options pages: changes are saved for the launcher"
+# Options > Video: frame rate to classic; Audio: reverb amount 50 -> 60;
+# Bindings: always run off; back out (saves), the launcher's sh reads it.
+rm -f "${WORK}/settings.env"
+RDOOM_UNCAPPED=1 RDOOM_ALWAYS_RUN=1 DOOMWADDIR="${ROOT}/WADs" \
+	RDOOM_SOUNDFONT_DIR="${ROOT}/SoundFonts" RDOOM_LOADER_SETTINGS="${WORK}/settings.env" \
+	RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \
+	RDOOM_LOADER_SCRIPT="wait,down,enter,enter,right,back,down,enter,up,right,back,down,enter,left,back,back" \
+	timeout 60 "${ROOT}/src/tests/loader-ppm" > "${WORK}/options.txt" 2>&1 || true
+got=$(sh -c ". '${WORK}/settings.env' 2>/dev/null; echo \$RDOOM_UNCAPPED/\$RDOOM_MUSIC_REVERB_LEVEL/\$RDOOM_ALWAYS_RUN/\$RDOOM_FIT")
+if [ "$got" = "0/60/0/aspect" ]; then
+	ok "loader options: saved and readable by the launcher ($got)"
+else
+	bad "loader options: got '$got', want 0/60/0/aspect"
+fi
+
 echo ">>> Demo sync (-timedemo): tic counts must match the original"
 declare -A expect=([demo1]=5026 [demo2]=3836 [demo3]=2134)
 for d in demo1 demo2 demo3; do

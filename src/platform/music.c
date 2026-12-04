@@ -257,7 +257,14 @@ int rm_init(void)
     fluid_settings_setnum(R.settings, "synth.reverb.room-size", 0.6);
     fluid_settings_setnum(R.settings, "synth.reverb.damp", 0.4);
     fluid_settings_setnum(R.settings, "synth.reverb.width", 1.0);
-    fluid_settings_setnum(R.settings, "synth.reverb.level", 0.525);  /* 75% of the first tuning (0.7): heavy tracks sounded "cavey" */
+    /* RDOOM_MUSIC_REVERB_LEVEL: percent of FluidSynth's 0..1 range,
+     * default 50 (0.5; the first tuning was 0.7, which made heavy tracks
+     * sound "cavey", then 0.525 was approved by ear) */
+    const char *rl = getenv("RDOOM_MUSIC_REVERB_LEVEL");
+    double level = (rl && *rl ? atof(rl) : 50.0) / 100.0;
+    if (level < 0.0) level = 0.0;
+    if (level > 1.0) level = 1.0;
+    fluid_settings_setnum(R.settings, "synth.reverb.level", level);
     fluid_settings_setstr(R.settings, "synth.midi-bank-select", "gs");
     /* the MIDI player is clocked by rendered samples, not a timer thread */
     fluid_settings_setstr(R.settings, "player.timing-source", "sample");
