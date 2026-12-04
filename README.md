@@ -15,6 +15,33 @@ ported to talk directly to the kernel: DRM/KMS for video, evdev for
 keyboard and mouse, ALSA for sound, and FluidSynth with a General MIDI
 soundfont for the music. No X11, Wayland or SDL.
 
+## Quick start
+
+You need a Raspberry Pi 4, a microSD card (1 GB or more), an HDMI monitor,
+a USB keyboard and mouse, and headphones or speakers for the 3.5 mm jack.
+
+1. **Download** `raspberry-doom-pi4.img.xz` from the
+   [Releases page](https://github.com/ryanthomasdonald/raspberry-doom/releases).
+2. **Flash it** with [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
+   *Choose OS* → *Use custom* → the downloaded file → your card → *Write*.
+   (Skip Imager's "OS customisation": this image doesn't use it.)
+3. **Add your games** (optional): put the card back in your PC, open the
+   `RDOOMBOOT` drive and copy your WADs into its `WADs` folder: `DOOM.WAD`
+   (The Ultimate Doom or registered DOOM), `DOOM2.WAD`, `TNT.WAD`,
+   `PLUTONIA.WAD`, and add-ons such as `SIGIL.WAD`. The shareware episode
+   (`doom1.wad`) is already there. The drive has room for about 450 MB
+   of WADs and soundfonts.
+4. **Better music** (optional): copy a General MIDI soundfont (`.sf2`)
+   into the `SoundFonts` folder; a Roland SC-55 soundfont sounds like the
+   original. A small free one is included.
+5. **Play**: put the card in the Pi, connect everything, power on. The
+   menu appears in a few seconds: **WADs** lists your games, **Options**
+   has video, audio and control settings.
+
+When you're done, just pull the plug: nothing is lost (see
+"SD card layout"). Each game keeps its own six save slots. Controls are a
+modern WASD layout with the mouse; see [Controls](#controls).
+
 ## Target hardware
 
 The goal is hardware anyone can put together cheaply from standard parts:

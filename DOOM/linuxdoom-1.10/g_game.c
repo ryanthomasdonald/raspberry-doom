@@ -80,7 +80,7 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 // RDOOM: savegames hold raw 64-bit structures; bump this whenever their
 // layout changes so that older saves are refused instead of misread.
 // (Was "version 110".) Must fit VERSIONSIZE (16) bytes.
-#define RDOOM_SAVEVERSION	"rdoom save 2"
+#define RDOOM_SAVEVERSION	"rdoom save 3"	// 3: 8-byte padding
 
 
 

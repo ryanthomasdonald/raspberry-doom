@@ -224,7 +224,7 @@ print(n)' "${WORK}/limits.txt")
 		   ! grep -E "ERROR|runtime error" "${WORK}/limits.txt" | grep -qvE "${filter}"; then
 			ok "limits: 9 of 9 old limits exceeded, 200 frames, saved, clean ($(grep -o 'visplanes [0-9]*' "${WORK}/limits.txt"), $(grep -o 'saved [0-9]* bytes' "${WORK}/limits.txt"))"
 		else
-			bad "limits: $over of 9 exceeded; $(grep -m1 -E 'ERROR|runtime error' "${WORK}/limits.txt")"
+			bad "limits: $over of 9 exceeded; $(grep -E 'ERROR|runtime error' "${WORK}/limits.txt" | grep -vE "${filter}" | head -1)"
 		fi
 	else
 		echo "  SKIP  limits stress map (needs zdbsp: apt-get install zdbsp)"

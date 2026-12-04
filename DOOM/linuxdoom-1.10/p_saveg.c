@@ -38,7 +38,12 @@ byte*		save_p;
 
 // Pads save_p to a 4-byte boundary
 //  so that the load/save works on SGI&Gecko.
-#define PADSAVEP()	save_p += (4 - ((intptr_t) save_p & 3)) & 3
+// RDOOM: 8 bytes: the structures saved hold 64-bit pointers. (With 4,
+// every other structure was misaligned: harmless on the Pi's CPU, but
+// undefined behaviour, which UBSan reports.) The save and load buffers
+// are both 8-byte aligned (malloc, Z_Malloc).
+#define SAVEALIGN	8
+#define PADSAVEP()	save_p += (SAVEALIGN - ((intptr_t) save_p & (SAVEALIGN-1))) & (SAVEALIGN-1)
 
 
 
@@ -46,8 +51,8 @@ byte*		save_p;
 // P_ArchiveSize
 // RDOOM: an upper bound on what P_ArchivePlayers, P_ArchiveWorld,
 // P_ArchiveThinkers and P_ArchiveSpecials write. Each thinker is saved at
-// most once (as a thing or as a special), as a class byte, up to 3 pad
-// bytes and its structure.
+// most once (as a thing or as a special), as a class byte, up to
+// SAVEALIGN-1 pad bytes and its structure.
 //
 #define MAXOF(a,b)	((a) > (b) ? (a) : (b))
 size_t P_ArchiveSize (void)
@@ -67,10 +72,10 @@ size_t P_ArchiveSize (void)
     for (th = thinkercap.next ; th != &thinkercap ; th = th->next)
 	n++;
 
-    return MAXPLAYERS * (3 + sizeof(player_t))		// players
-	+ 3 + (size_t)numsectors * 7 * sizeof(short)		// world (+ pad)
+    return MAXPLAYERS * (SAVEALIGN - 1 + sizeof(player_t))	// players
+	+ (size_t)numsectors * 7 * sizeof(short)		// world
 	+ (size_t)numlines * 13 * sizeof(short)
-	+ n * (1 + 3 + biggest) + 2;				// thinkers, 2 end markers
+	+ n * (1 + SAVEALIGN - 1 + biggest) + 2;		// thinkers, 2 end markers
 }
 
 
