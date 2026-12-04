@@ -547,7 +547,9 @@ int art_small_text(const art_set *a, uint32_t *fb, int x, int y,
             x += 4;
             continue;
         }
-        blit_pic(a, fb, g, x, y, bright);
+        /* the patch offsets place short characters (. , - _ + =) on the
+         * line, as DOOM's V_DrawPatch does */
+        blit_pic(a, fb, g, x - g->left, y - g->top, bright);
         x += g->w;
     }
     return x;

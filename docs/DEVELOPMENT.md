@@ -22,11 +22,10 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 State at the end of the last session (the user flashed the latest image,
 `74d0448`, and will report back):
 
-- **Re-check on hardware** (latest image): quit DOOM and DOOM II several
-  times: the quit prompt always shows and returns to the menu (the
-  "buffer overflow detected" abort, trap 17, is fixed); the menu words
-  ("WADs", "Options", "Video", "Audio", "Bindings") have no stray pixels
-  (the A of "Audio" had a detached line).
+- Verified on hardware: quitting is clean (trap 17), menu words have no
+  stray pixels. Fixed since: the WAD list drew "." (and "_", "-", ",")
+  at the top of the line; HUD font glyphs need their patch offsets
+  (`STCFN046` "." has top offset -4), as V_DrawPatch applies them.
 - **Then build, in this order** (agreed with the user):
   1. **Options pages** in the loader: Video (novert on/off, classic vs
      interpolated frame rate, scaling...), Audio (soundfont choice,
@@ -360,8 +359,8 @@ Boot menu (loader):
 - [x] Quitting DOOM returns to the menu
 - [x] Options shows Video / Audio / Bindings; Enter there gives the "no" grunt
 - [x] Backspace goes back up; no console text flashes between menu and game
-- [ ] Latest image: no stray pixels in the menu words; quitting never
-      aborts (trap 17)
+- [x] No stray pixels in the menu words; quitting never aborts (trap 17)
+- [ ] WAD list: "." "_" "-" sit on the line (HUD font patch offsets)
 
 ## Roadmap
 

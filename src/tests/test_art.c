@@ -68,6 +68,28 @@ int main(int argc, char **argv)
         CHECK(x - 10 == art_big_width(&a, words[i]) - 1, "width of \"%s\"", words[i]);
     }
     CHECK(a.big['B'].h > a.small['B'].h, "tall B");
+
+    /* HUD font: short characters sit on the line via their patch offsets
+     * (a "." drawn at the top of the line looked like half a colon) */
+    {
+        static uint32_t f2[ART_W * ART_H];
+        const int y0 = 50;
+        memset(f2, 0, sizeof(f2));
+        art_small_text(&a, f2, 10, y0, "A.", 1.0f);
+        int ytopA = -1, ytopDot = -1, ybotA = -1, ybotDot = -1;
+        int xdot = 10 + a.hu['A'].w;
+        for (int y = 0; y < ART_H; y++)
+            for (int x = 0; x < ART_W; x++) {
+                if (!f2[y * ART_W + x])
+                    continue;
+                int *top = x < xdot ? &ytopA : &ytopDot, *bot = x < xdot ? &ybotA : &ybotDot;
+                if (*top < 0) *top = y;
+                *bot = y;
+            }
+        CHECK(ytopA == y0, "HUD 'A' top at %d, want %d", ytopA, y0);
+        CHECK(ybotDot == ybotA, "HUD '.' bottom row %d, 'A' bottom row %d", ybotDot, ybotA);
+        CHECK(ytopDot > y0 + 2, "HUD '.' drawn at the top of the line (row %d)", ytopDot);
+    }
     art_free(&a);
     wad_close(&w);
     if (failures) {
