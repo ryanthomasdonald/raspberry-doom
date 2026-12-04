@@ -269,7 +269,7 @@ EP5 after E5M8: gamestate 2 (2 = finale), text "STAND-IN SIGIL ENDING"'
 	   ! grep -E "ERROR|runtime error" "${WORK}/ep5.txt" | grep -qvE "${filter}"; then
 		ok "episode 5: menu, names, music, secret exit, return, ending; ASan clean"
 	else
-		bad "episode 5: $(diff <(grep '^EP5' "${WORK}/ep5.txt") <(echo "${ep5_want}") | head -3 | tr '\n' ' ') $(grep -m1 -E 'ERROR|runtime error' "${WORK}/ep5.txt")"
+		bad "episode 5: $(diff <(grep '^EP5' "${WORK}/ep5.txt") <(echo "${ep5_want}") | head -3 | tr '\n' ' ') $(grep -E 'ERROR|runtime error' "${WORK}/ep5.txt" | grep -vE "${filter}" | head -1)"
 	fi
 
 	echo ">>> Quit prompt: every quit message draws cleanly (DOOM and DOOM II modes)"
