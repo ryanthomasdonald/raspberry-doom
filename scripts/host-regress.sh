@@ -32,7 +32,7 @@ run_doom() {	# run_doom <binary> <args...>; env vars pass through
 
 echo ">>> Building (host, fake PPM panel)"
 make -s -C "${ROOT}/src" clean >/dev/null
-make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer, MUS sequencer, menu lettering)" || bad "unit tests (scaler, mixer, MUS sequencer, menu lettering)"
+make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer, MUS sequencer, menu lettering, add-on base game)" || bad "unit tests (scaler, mixer, MUS sequencer, menu lettering, add-on base game)"
 # Music alone at full volume: audible, below clipping, through the bundled
 # soundfont. (D_E1M2 is the loudest shareware song.) Dry, because reverb
 # levels differ between FluidSynth versions (host vs device).
@@ -73,6 +73,28 @@ if [ "$seen" = "0/1/-iwad ${ROOT}/WADs/doom1.wad" ]; then
 	ok "launcher: the first game after the menu gets its settings (classic, FPS counter)"
 else
 	bad "launcher: the first game got '$seen' (UNCAPPED/SHOW_FPS/args), want 0/1/-iwad .../doom1.wad"
+fi
+
+echo ">>> Launcher: an add-on starts on the IWAD it needs"
+# stand-ins: an Ultimate DOOM (episode 4) and a Sigil-style add-on that
+# replaces episode 3; the shareware doom1.wad must not be used for it
+AW="${WORK}/addon-wads"
+mkdir -p "$AW"
+cp "${ROOT}/WADs/doom1.wad" "$AW/"
+python3 -I - "$AW" <<'PY'
+import struct, sys
+def wad(path, kind, names):
+    d = b''.join(struct.pack('<II8s', 12, 0, n.encode()) for n in names)
+    open(path, 'wb').write(kind + struct.pack('<II', len(names), 12) + d)
+wad(sys.argv[1] + '/DOOM.WAD', b'IWAD', ['PLAYPAL', 'E1M1', 'E2M1', 'E3M1', 'E4M1'])
+wad(sys.argv[1] + '/SIGIL_COMPAT.wad', b'PWAD', ['E3M1', 'THINGS', 'E3M9'])
+PY
+seen=$(LC_WADS="$AW" LC_SCRIPT=wait,enter,end,enter "${ROOT}/scripts/launcher-check.sh" \
+	"${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch-addon")
+if [ "${seen#*/*/}" = "-iwad $AW/DOOM.WAD -file $AW/SIGIL_COMPAT.wad" ]; then
+	ok "launcher: SIGIL_COMPAT.wad started as -iwad DOOM.WAD -file SIGIL_COMPAT.wad"
+else
+	bad "launcher: add-on started with '${seen#*/*/}'"
 fi
 
 echo ">>> Loader Options pages: changes are saved for the launcher"

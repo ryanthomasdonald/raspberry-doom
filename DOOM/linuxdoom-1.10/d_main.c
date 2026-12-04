@@ -1170,10 +1170,11 @@ void D_DoomMain (void)
 	    "ATTENTION:  This version of DOOM has been modified.  If you would like to\n"
 	    "get a copy of the original game, call 1-800-IDGAMES or see the readme file.\n"
 	    "        You will not receive technical support for modified games.\n"
-	    "                      press enter to continue\n"
 	    "===========================================================================\n"
 	    );
-	getchar ();
+	// RDOOM: no "press enter to continue" / getchar(): nobody sees this
+	// text (it goes to the log), so DOOM would sit on a black screen
+	// until Enter happened to be pressed.
     }
 	
 

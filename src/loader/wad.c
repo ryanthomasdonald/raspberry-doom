@@ -26,6 +26,41 @@ int wad_kind(const char *path)
     return memcmp(h, "IWAD", 4) == 0 ? 1 : memcmp(h, "PWAD", 4) == 0 ? 2 : 0;
 }
 
+int wad_read_dir(const char *path, wad_lump **lumps, int *n)
+{
+    *lumps = NULL;
+    *n = 0;
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return 0;
+    uint8_t h[12] = { 0 };
+    int kind = 0;
+    if (fread(h, 1, 12, f) == 12)
+        kind = memcmp(h, "IWAD", 4) == 0 ? 1 : memcmp(h, "PWAD", 4) == 0 ? 2 : 0;
+    uint32_t count = rd32(h + 4), dir = rd32(h + 8);
+    if (!kind || count > 65536 || dir > 0x7fffffffu ||
+        fseek(f, (long)dir, SEEK_SET) != 0) {
+        fclose(f);
+        return 0;
+    }
+    uint8_t *raw = malloc(16 * (size_t)count + 1);
+    if (!raw || fread(raw, 16, count, f) != count) {
+        free(raw);
+        fclose(f);
+        return 0;
+    }
+    fclose(f);
+    *lumps = calloc(count ? count : 1, sizeof(wad_lump));
+    for (uint32_t i = 0; i < count; i++) {
+        (*lumps)[i].pos = rd32(raw + 16 * i);
+        (*lumps)[i].size = rd32(raw + 16 * i + 4);
+        memcpy((*lumps)[i].name, raw + 16 * i + 8, 8);
+    }
+    free(raw);
+    *n = (int)count;
+    return kind;
+}
+
 int wad_open(wad_file *w, const char *path)
 {
     memset(w, 0, sizeof(*w));

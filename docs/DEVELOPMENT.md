@@ -30,14 +30,8 @@ every key handled) were tested on the PC but not yet on the Pi.
   quitting DOOM.
 - **Reverb amount**: the user's listening test (50% default; try 30/70).
 - **Next, in this order** (agreed with the user):
-  1. **Base game for add-on WADs**: for a PWAD, look inside it (`MAPxx`
-     lumps need DOOM II, `ExMy` need DOOM 1) and pass a matching
-     `-iwad` (never the shareware IWAD, which refuses `-file`) plus
-     `-file`. Without it DOOM picks its own IWAD order (doom2 first), so
-     a DOOM 1 add-on loads on top of DOOM II. Sigil: only
-     `SIGIL_COMPAT.WAD` (replaces E3) can run in this engine; `SIGIL.WAD`
-     is episode 5, which vanilla can't play. Needs registered/Ultimate
-     `DOOM.WAD`. The user has a Sigil setup to revisit.
+  1. ~~Base game for add-on WADs~~ (done on the branch: `addon.c`; the
+     user tests Sigil with `DOOM.WAD` + `SIGIL_COMPAT.WAD` on the Pi)
   2. **Save folders per game**: all games save to `/boot/rdoom/saves`
      (shared slots: a DOOM II save overwrites a DOOM 1 slot). Give each
      IWAD/PWAD combination its own folder (the launcher `cd`s into it).
@@ -215,6 +209,20 @@ mixer unit tests.
     written, so values the menu can't show (a reverb amount of 52.5, a
     music level beyond +-12 dB) are never rounded off. A failed save
     (read-only card) gives the "no" grunt and an on-screen message.
+  - **Add-ons** (`addon.c`): for a PWAD the loader reads the WAD
+    directories only (`wad_read_dir`, cheap for big WADs), takes what the
+    add-on needs from its map names (MAPxx = DOOM II; ExMy, highest
+    episode 4 = Ultimate, else registered or Ultimate; E5+ = can't run;
+    no maps = Ultimate/registered, else DOOM II) and picks an IWAD in
+    `WADs/` by content (E4M1 Ultimate, E2/E3 registered, E1 only
+    shareware, MAP01 DOOM II/Final DOOM; doom2.wad preferred over
+    tnt/plutonia), never the shareware one (DOOM refuses `-file` with it).
+    The choice file gets a third line, the base IWAD; the launcher runs
+    `-iwad base -file addon`. When nothing fits, a notice on a darkened
+    band says why (also used for "could not save the settings").
+  - DOOM's "this version of DOOM has been modified... press enter to
+    continue" waited on stdin (`getchar`) when loading an add-on; its text
+    goes to the log, so the game would sit on a black screen. Removed.
   - The audio output is opened on a thread: `ra_init` waits up to 3 s for
     the card (still loading just after boot, or absent, e.g. a Pi 5's
     missing jack), and the menu must not sit on a black screen meanwhile.
@@ -398,7 +406,10 @@ Boot menu (loader):
 - [x] Options: Video/Audio/Bindings pages work
 - [ ] A change is in effect in the very next game (trap 18), and survives
       a reboot
-- [ ] Reverb amount 50% by ear (the user's listening test)
+- [x] Reverb amount 50% by ear (the user's listening test); Enter no longer
+      changes stepped values (music level, reverb amount), only Left/Right
+- [ ] Sigil: `SIGIL_COMPAT.WAD` starts on `DOOM.WAD` and plays episode 3
+- [ ] Without `DOOM.WAD`, choosing it shows the "needs the full DOOM" notice
 
 ## Roadmap
 

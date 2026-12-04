@@ -6,6 +6,8 @@
 # and FPS counter on, backs out and starts doom1.wad; "DOOM" records the
 # settings and arguments it was started with, then stops the launcher.
 # Prints what DOOM saw: "<RDOOM_UNCAPPED>/<RDOOM_SHOW_FPS>/<args>".
+# LC_SCRIPT and LC_WADS replace the menu script and the WADs folder (e.g.
+# to start an add-on).
 # Used by host-regress.sh: changes made in the menu must reach the very
 # next game (they once only applied from the second launch on).
 set -u
@@ -24,7 +26,7 @@ DOOM
 cat > "$L/loader" <<LOADER
 #!/bin/sh
 RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \\
-RDOOM_LOADER_SCRIPT="wait,down,enter,enter,right,down,down,right,back,back,up,enter,enter" \\
+RDOOM_LOADER_SCRIPT="${LC_SCRIPT:-wait,down,enter,enter,right,down,down,right,back,back,up,enter,enter}" \\
 exec "$ROOT/src/tests/loader-ppm"
 LOADER
 chmod +x "$L/doom" "$L/loader"
@@ -35,7 +37,7 @@ sed -e "s#/boot/rdoom.env#$ROOT/buildroot/board/common/bootfs/rdoom.env#g" \
     -e "s#/usr/games/rdoom#$L/doom#" \
     -e "s#/dev/tty1#/dev/null#g" \
     -e "s#^export HOME=/boot/rdoom#export HOME=$L/boot/rdoom#" \
-    -e "s#^export DOOMWADDIR=/boot/WADs#export DOOMWADDIR=$ROOT/WADs#" \
+    -e "s#^export DOOMWADDIR=/boot/WADs#export DOOMWADDIR=${LC_WADS:-$ROOT/WADs}#" \
     -e "s#^export RDOOM_SOUNDFONT_DIR=/boot/SoundFonts#export RDOOM_SOUNDFONT_DIR=$ROOT/SoundFonts#" \
     -e "s#while ! ls /dev/dri/card\*#while false#" \
     "$LAUNCH" > "$L/launch.sh"

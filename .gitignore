@@ -10,6 +10,7 @@
 /src/tests/test_mixer
 /src/tests/test_mus
 /src/tests/test_art
+/src/tests/test_addon
 /src/musrender
 /src/tests/display-test-ppm
 /src/tests/out/

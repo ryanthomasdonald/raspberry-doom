@@ -126,9 +126,17 @@ picture (dimmed, in true colour), menu lettering, fonts, skull cursor and
 sounds, all read from the IWAD on the card at run time:
 
 * **WADs** lists every `.wad` in `WADs/` on the boot partition; Enter starts
-  DOOM with it (`-iwad` for an IWAD, `-file` for a PWAD) and every current
-  setting. Quitting DOOM returns to the menu, with the cursor on the last
-  game played.
+  DOOM with it and every current setting. Quitting DOOM returns to the menu,
+  with the cursor on the last game played.
+* **Add-ons** (PWADs, e.g. Sigil) start on the game they were made for,
+  picked automatically from the add-on's maps: `E1M1`-style maps need the
+  full DOOM (`DOOM.WAD`, registered or The Ultimate Doom; episode 4 maps
+  need The Ultimate Doom), `MAP01`-style maps need DOOM II (`DOOM2.WAD`).
+  The base game must be in `WADs/` too; the shareware `doom1.wad` can't run
+  add-ons (id's own rule). If it's missing, the menu says what to add.
+  Add-ons with episode 5 or later can't run in this (original) engine: for
+  **Sigil**, use `SIGIL_COMPAT.WAD`, which replaces episode 3, not
+  `SIGIL.WAD`.
 * **Options**: three pages of settings, changed with Left/Right (or Enter)
   and saved when you leave the page:
   * **Video**: frame rate (smooth 60 / classic 35), mouse novert, FPS

@@ -102,9 +102,10 @@ if [ "$MODE" = loader ]; then
 		RDOOM_LOADER_LAST=$(cat "$LAST" 2>/dev/null) \
 			/usr/bin/rdoom-loader > /tmp/rdoom-loader.log 2>&1
 		lst=$?
-		wad=; kind=
+		wad=; kind=; base=
 		if [ $lst -eq 0 ] && [ -r "$CHOICE" ]; then
-			{ read -r wad; read -r kind; } < "$CHOICE"
+			# the WAD, IWAD or PWAD, and for a PWAD the IWAD it needs
+			{ read -r wad; read -r kind; read -r base; } < "$CHOICE"
 		fi
 		# the menu's Options pages may have just changed settings:
 		# read them again so this game gets them
@@ -112,7 +113,9 @@ if [ "$MODE" = loader ]; then
 		if [ -n "$wad" ]; then
 			[ "$(cat "$LAST" 2>/dev/null)" = "$wad" ] \
 				|| echo "$wad" > "$LAST" 2>/dev/null
-			if [ "$kind" = PWAD ]; then
+			if [ "$kind" = PWAD ] && [ -n "$base" ]; then
+				run_doom -iwad "$base" -file "$wad"
+			elif [ "$kind" = PWAD ]; then
 				run_doom -file "$wad"
 			else
 				run_doom -iwad "$wad"
