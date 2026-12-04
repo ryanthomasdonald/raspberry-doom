@@ -59,6 +59,9 @@ BR2_PACKAGE_XZ=y
 BR2_PACKAGE_KMOD=y
 BR2_PACKAGE_KMOD_TOOLS=y
 BR2_PACKAGE_LIBDRM=y
+# fsck.fat: the boot partition is checked at every start (see inittab)
+BR2_PACKAGE_DOSFSTOOLS=y
+BR2_PACKAGE_DOSFSTOOLS_FSCK_FAT=y
 BR2_PACKAGE_ALSA_LIB=y
 # Music synthesiser (rendered by the game's own mixer: no ALSA backend);
 # single precision floats are faster on the Cortex-A72/A76.

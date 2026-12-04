@@ -1,1 +1,1 @@
-root=/dev/mmcblk0p2 rootwait console=ttyAMA10,115200 console=tty1 fbcon=rotate:1 vt.global_cursor_default=0 consoleblank=0 loglevel=4
+root=/dev/mmcblk0p2 rootwait console=ttyAMA10,115200 logo.nologo fbcon=rotate:1 vt.global_cursor_default=0 consoleblank=0 loglevel=3

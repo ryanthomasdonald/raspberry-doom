@@ -5,9 +5,14 @@
 # development; SSH is also available while we are in bring-up.
 
 # Startup the system
+# The root filesystem stays read-only (the kernel mounts it so), so
+# pulling the power can't damage it; /tmp, /run and logs are in RAM. Only
+# the FAT boot partition (/boot: WADs, settings, saves) is written, and it
+# is checked and repaired before it is mounted: a power cut can leave it
+# marked dirty, or leave a half-written temporary file's clusters behind.
 ::sysinit:/bin/mount -t proc proc /proc
-::sysinit:/bin/mount -o remount,rw /
 ::sysinit:/bin/mkdir -p /dev/pts /dev/shm
+::sysinit:/sbin/fsck.fat -a -w /dev/mmcblk0p1
 ::sysinit:/bin/mount -a
 ::sysinit:/bin/mkdir -p /run/lock/subsys
 null::sysinit:/bin/ln -sf /proc/self/fd /dev/fd

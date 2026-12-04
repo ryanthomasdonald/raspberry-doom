@@ -28,17 +28,23 @@ list, below, are "Epic 2"):
 
 1. ~~Merge the add-on / limits / episode 5 branch~~ (#7).
 2. **"MVP" branch, first pass of everything below**, then review and merge:
-   - **Save folders per game**: all games save to `/boot/rdoom/saves`
-     (shared slots: a DOOM II save overwrites a DOOM 1 slot). Give each
-     IWAD/PWAD combination its own folder. Hardened before hand-off.
+   - ~~**Save folders per game**~~ (first pass done: `D_SetSaveDir`;
+     safe writes in `M_WriteFile`; the savegame buffer sized per level by
+     `P_ArchiveSize`; "GAME NOT SAVED" when the write fails).
+   - First pass done, to check on the Pi: **safe power-off** (read-only
+     root, `fsck.fat -a` on the boot partition before it's mounted,
+     `flush` mount option, the launcher's `last-wad` written atomically;
+     seedrng and crond removed), **release image**
+     (`RDOOM_RELEASE=1 scripts/build.sh`: `configs/release.fragment`, no
+     login/getty/SSH/network/debug tools, `/etc/rdoom-release` marker),
+     **quiet boot** (no `console=tty1`, `logo.nologo`, `loglevel=3`), and
+     **boot timing** (`/tmp/rdoom-boot.log`: seconds from kernel start
+     to the launcher).
    - **Hardware re-checks**: the #6 review fixes (menu right after
      quitting, settings survive a reboot, `settings.env` holds only
      changed options), the reverb listening test, music CPU use on the Pi 4.
-   - **Safe power-off**: read-only root; settings and saves written so
-     that pulling the power mid-write can't corrupt them.
-   - **Release image**: no debug login, SSH or debug tools.
-   - **Quiet boot**: no scrolling kernel text before the menu.
-   - **Fast boot**: time it first; work on it only if it's slow.
+   - **Fast boot**: time it first (`/tmp/rdoom-boot.log`); work on it
+     only if it's slow.
    - **First-timer docs and a published download** (GitHub release).
 3. **Deep-dive branch**: a full hunt for remaining bugs on `main`, then
    merge.
@@ -274,6 +280,21 @@ mixer unit tests.
     entries before their data).
   - Within the old limits nothing changes: frames are pixel-identical to
     the previous engine, demos stay in sync.
+* **Savegames**: with `RDOOM_SAVEDIR` set (the launcher: `/boot/rdoom/saves`),
+  `D_SetSaveDir` changes into `RDOOM_SAVEDIR/<game>`, named from the loaded
+  WADs in lower case without `.wad`, joined with " + " (`doom2`,
+  `doom + sigil_v1_23`), after the WADs are opened (their paths may be
+  relative). Vanilla saved in the current directory: every game shared six
+  slots. Unset (host tests), DOOM saves where it was started, as before.
+  - `M_WriteFile` (savegames, screenshots, recorded demos) writes
+    `name.tmp`, `fsync`s it, renames it over `name` and `fsync`s the
+    folder; `.doomrc` goes through it too, and only when it changed.
+  - The savegame buffer was a fixed 4 MB (vanilla: 180 KB) with the
+    overrun check *after* writing; it is now `P_ArchiveSize()`, an upper
+    bound for the level (each thinker at most once, as its largest
+    structure). The limits stress map saves under ASan.
+  - A failed write says "GAME NOT SAVED: CAN'T WRITE TO THE SD CARD"
+    (vanilla said "game saved." regardless).
 * **Episode 5 (Sigil)**: `gameepisodes` (doomstat) is 1, 3 or 4 by game
   mode, and 5 when The Ultimate Doom has `E5M1` and `M_EPI5` (from an
   add-on). Sigil's UMAPINFO is hard-coded rather than parsed (this engine
@@ -400,6 +421,12 @@ mixer unit tests.
     cause (6400 scrolling walls overran a 64-entry list at level load and
     the game segfaulted later in R_PrecacheLevel), and ASan doesn't see
     it because `-fcommon` globals aren't instrumented.
+
+20. **The root filesystem is read-only** (since the v1.0.0 work). To
+    change something on a running development image:
+    `mount -o remount,rw /` first. Anything that must survive a reboot
+    belongs on `/boot` (FAT), written to a temporary file, flushed and
+    renamed (see `M_WriteFile`, `settings.c`, `rdoom-launch`).
 
 ## Solved: silent headphone jack (Pi 4)
 
