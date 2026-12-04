@@ -121,8 +121,37 @@ static void test_case(const char *name, int pw, int ph, rs_rotation rot,
     rs_free(&s);
 }
 
+/* rs_blit32 of palette-expanded pixels must equal rs_blit, at every
+ * rotation (the loader draws true colour through the same scaler). */
+static void test_blit32(rs_rotation rot)
+{
+    enum { SW = 320, SH = 200, PW = 1200, PH = 1920 };
+    rs_scaler s;
+    CHECK(rs_setup(&s, SW, SH, PW, PH, rot, RS_FIT_ASPECT_4_3) == 0,
+          "blit32 setup rot %d", rot);
+    static uint8_t src8[SW * SH];
+    static uint32_t src32[SW * SH], pal[256];
+    for (int i = 0; i < 256; i++)
+        pal[i] = 0xff000000u | (uint32_t)(i * 2654435761u >> 8);
+    for (int i = 0; i < SW * SH; i++) {
+        src8[i] = (uint8_t)(i * 7 + i / SW * 13);
+        src32[i] = pal[src8[i]];
+    }
+    uint32_t *a = calloc((size_t)PW * PH, 4), *b = calloc((size_t)PW * PH, 4);
+    rs_blit(&s, a, PW * 4, src8, pal);
+    rs_blit32(&s, b, PW * 4, src32);
+    CHECK(memcmp(a, b, (size_t)PW * PH * 4) == 0, "blit32 != blit, rot %d", rot);
+    free(a);
+    free(b);
+    rs_free(&s);
+    printf("blit32 rot %3d: identical to the palette blit\n", rot);
+}
+
 int main(void)
 {
+    test_blit32(RS_ROTATE_0);
+    test_blit32(RS_ROTATE_90);
+    test_blit32(RS_ROTATE_270);
     /* The target: Touch Display 2 10.1", native portrait 1200x1920. */
     test_case("td2_rot90",  1200, 1920, RS_ROTATE_90,  RS_FIT_ASPECT_4_3,
               5, 6, 160, 0);

@@ -16,7 +16,23 @@ DRM_LIBS   := $(shell $(PKG_CONFIG) --libs libdrm)
 
 PLATFORM_SRCS := platform/scale.c platform/video_drm.c platform/input_evdev.c
 
-all: rdoom-display-test
+LOADER_SRCS := loader/loader.c loader/art.c loader/wad.c loader/settings.c platform/scale.c \
+               platform/input_evdev.c platform/mixer.c
+ALSA_CFLAGS := $(shell $(PKG_CONFIG) --cflags alsa)
+ALSA_LIBS   := $(shell $(PKG_CONFIG) --libs alsa)
+
+all: rdoom-display-test rdoom-loader
+
+# The boot menu (DRM/KMS + ALSA, like the game)
+rdoom-loader: $(LOADER_SRCS) platform/video_drm.c platform/audio_alsa.c loader/*.h platform/*.h
+	$(CC) $(CFLAGS) -Iplatform $(DRM_CFLAGS) $(ALSA_CFLAGS) $(LDFLAGS) -o $@ \
+		$(LOADER_SRCS) platform/video_drm.c platform/audio_alsa.c \
+		$(DRM_LIBS) $(ALSA_LIBS) -lm -lpthread
+
+# Host build: fake PPM panel, audio recorded to WAV, scripted keys
+tests/loader-ppm: $(LOADER_SRCS) platform/video_ppm.c platform/audio_wav.c loader/*.h platform/*.h
+	$(CC) $(CFLAGS) -Iplatform -o $@ $(LOADER_SRCS) platform/video_ppm.c \
+		platform/audio_wav.c -lm -lpthread
 
 rdoom-display-test: display-test/main.c $(PLATFORM_SRCS) platform/*.h
 	$(CC) $(CFLAGS) $(DRM_CFLAGS) $(LDFLAGS) -o $@ display-test/main.c \
@@ -27,6 +43,9 @@ tests/test_scale: tests/test_scale.c platform/scale.c platform/scale.h
 
 tests/test_mixer: tests/test_mixer.c platform/mixer.c platform/audio.h
 	$(CC) $(CFLAGS) -o $@ tests/test_mixer.c platform/mixer.c -lpthread
+
+tests/test_art: tests/test_art.c loader/art.c loader/wad.c loader/*.h
+	$(CC) $(CFLAGS) -o $@ tests/test_art.c loader/art.c loader/wad.c
 
 tests/test_mus: tests/test_mus.c platform/mus.c platform/mus.h
 	$(CC) $(CFLAGS) -Iplatform -o $@ tests/test_mus.c platform/mus.c
@@ -43,17 +62,19 @@ tests/display-test-ppm: display-test/main.c platform/scale.c platform/video_ppm.
 	$(CC) $(CFLAGS) -o $@ display-test/main.c platform/scale.c \
 		platform/video_ppm.c platform/input_evdev.c
 
-test: tests/test_scale tests/test_mixer tests/test_mus tests/display-test-ppm
+test: tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/display-test-ppm
 	mkdir -p tests/out
 	./tests/test_scale
 	./tests/test_mixer
 	./tests/test_mus ../WADs/doom1.wad
+	./tests/test_art ../WADs/doom1.wad
 	RDOOM_FAKE_OUT=tests/out/display-test-portrait.ppm ./tests/display-test-ppm
 
-install: rdoom-display-test
+install: rdoom-display-test rdoom-loader
 	install -D -m 0755 rdoom-display-test $(DESTDIR)/usr/bin/rdoom-display-test
+	install -D -m 0755 rdoom-loader $(DESTDIR)/usr/bin/rdoom-loader
 
 clean:
-	rm -rf rdoom-display-test musrender tests/test_scale tests/test_mixer tests/test_mus tests/display-test-ppm tests/out
+	rm -rf rdoom-display-test rdoom-loader tests/loader-ppm musrender tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/display-test-ppm tests/out
 
 .PHONY: all test install clean

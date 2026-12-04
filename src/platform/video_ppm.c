@@ -123,6 +123,8 @@ void rv_wait_ready(void)
     }
 }
 
+static void output_frame(void);
+
 void rv_present(const uint8_t *src)
 {
     size_t n = (size_t)P.sc.src_w * P.sc.src_h;
@@ -147,6 +149,21 @@ void rv_present(const uint8_t *src)
         wait_vblank();
     P.waited = 0;
     rs_blit(&P.sc, P.fb, (size_t)P.sc.phys_w * 4, src, P.pal);
+    output_frame();
+}
+
+void rv_present32(const uint32_t *src)
+{
+    if (!P.waited)
+        wait_vblank();
+    P.waited = 0;
+    rs_blit32(&P.sc, P.fb, (size_t)P.sc.phys_w * 4, src);
+    output_frame();
+}
+
+/* Write the frame out if it is one of those asked for. */
+static void output_frame(void)
+{
     if (++P.frame != P.target || P.remaining <= 0)
         return;
     char path[512];

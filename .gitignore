@@ -4,9 +4,12 @@
 
 # Host builds of the platform code
 /src/rdoom-display-test
+/src/rdoom-loader
+/src/tests/loader-ppm
 /src/tests/test_scale
 /src/tests/test_mixer
 /src/tests/test_mus
+/src/tests/test_art
 /src/musrender
 /src/tests/display-test-ppm
 /src/tests/out/
@@ -30,3 +33,6 @@
 # Compressed images for flashing
 /dist/
 /preview/
+
+# Python bytecode caches
+__pycache__/

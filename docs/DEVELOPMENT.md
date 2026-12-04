@@ -14,7 +14,43 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 | Branch | Contents | State |
 |--------|----------|-------|
-| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns) |
+| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5), the boot menu `rdoom-loader` with WAD list and Video/Audio/Bindings settings pages (#6) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns), the boot menu and its settings, DOOM and DOOM II launched from it |
+
+### Next session: start here
+
+State: the boot menu is merged to `main` (#6). Verified on a Pi 4: menu,
+WAD list, DOOM and DOOM II launches, the Options pages, settings applying
+to the very next game (trap 18). The review fixes merged with it (only
+changed options saved, background audio open, save-failure message,
+every key handled) were tested on the PC but not yet on the Pi.
+
+- **Re-check on hardware**: a change in the Options pages applies to the
+  next game and survives a reboot; `rdoom/settings.env` holds only the
+  options changed in the menu; the menu appears without delay after
+  quitting DOOM.
+- **Reverb amount**: the user's listening test (50% default; try 30/70).
+- **Next, in this order** (agreed with the user):
+  1. **Base game for add-on WADs**: for a PWAD, look inside it (`MAPxx`
+     lumps need DOOM II, `ExMy` need DOOM 1) and pass a matching
+     `-iwad` (never the shareware IWAD, which refuses `-file`) plus
+     `-file`. Without it DOOM picks its own IWAD order (doom2 first), so
+     a DOOM 1 add-on loads on top of DOOM II. Sigil: only
+     `SIGIL_COMPAT.WAD` (replaces E3) can run in this engine; `SIGIL.WAD`
+     is episode 5, which vanilla can't play. Needs registered/Ultimate
+     `DOOM.WAD`. The user has a Sigil setup to revisit.
+  2. **Save folders per game**: all games save to `/boot/rdoom/saves`
+     (shared slots: a DOOM II save overwrites a DOOM 1 slot). Give each
+     IWAD/PWAD combination its own folder (the launcher `cd`s into it).
+- The menu lettering has no B/J/digits in the shareware art (B is built
+  from P + D); option pages use the small HUD font for everything except
+  page titles (the user's decision), so this rarely matters.
+- The user prefers: commands listed in order, one per block; long
+  options over easily mistyped short ones; milestones merged to `main` via
+  squash PRs when they ask (they delete merged branches themselves);
+  polished, first-timer-friendly UX; a fine-toothed review before merging.
+- Settled on hardware as "first-pass final": effects -3 dB, both volume
+  sliders default to max, mouse sensitivity 6, music level 0 dB (bit-for-bit
+  the tuned build; reverb default 50% = 0.5 vs the tuned 0.525).
 
 ## Building and testing
 
@@ -139,6 +175,63 @@ mixer unit tests.
     by rendered samples (`player.timing-source=sample`).
   - `src/musrender` renders any WAD music lump to WAV with the same code,
     for comparing soundfonts and checking levels on a PC.
+* **Boot menu = a separate program** (`src/loader`, `rdoom-loader`), not
+  part of DOOM: it runs first, writes the chosen WAD to `/tmp/rdoom-choice`
+  (path, then `IWAD`/`PWAD`) and exits; `rdoom-launch` starts DOOM with it
+  and loops back to the loader when DOOM quits. DOOM is untouched (demo
+  sync can't be affected); settings DOOM only reads at start-up (the WAD,
+  interpolation) are naturally in the loader's hands; if the loader fails,
+  the launcher starts DOOM directly. The last game is kept in
+  `/boot/rdoom/last-wad` for the cursor.
+  - **True colour**: the loader draws 320x200 XRGB8888 frames
+    (`rv_present32`, `rs_blit32`: same scaler, rotation and vsync as the
+    game). The title picture is dimmed by scaling RGB (`RDOOM_LOADER_DIM`,
+    default 30%), not with DOOM's COLORMAP, which shifts hues and bands
+    (tried: level 20 turned the logo's orange garish).
+  - **All art comes from an IWAD at run time** (doom1.wad preferred), never
+    stored in the repository: TITLEPIC, PLAYPAL, the HUD font (STCFN*),
+    M_SKULL1/2 and the menu sounds (DSPSTOP move, DSPISTOL select/start,
+    DSSWTCHX back, DSNOWAY not available).
+  - **Big lettering**: DOOM has no big font; menu items are pictures. They
+    are cut into letters at columns holding only the shared outline
+    (palette 191); touching letters split at their thinnest column. Some
+    cuts go wrong where a split and a merge cancel out, so each letter is
+    the medoid of its candidates (the shape closest to all the others).
+    Upper-case characters use the tall capitals, lower-case the small
+    letters, so "WADs" and "Options" render as written. The shareware menus
+    have no B (assembled from the top of P and the bottom of D) or J, and no
+    digits. `tools/loader-art/` holds the Python prototypes.
+  - **Options pages** (`settings.c`): Video, Audio, Bindings. Titles in
+    the big lettering, every option in the small HUD font (legible as the
+    lists grow, and it has every character). Left/Right/Enter change a
+    value (DSSTNMOV, the sound slider's sound); options that don't apply
+    are dimmed (e.g. reverb amount with reverb off). Saved when leaving a
+    page, atomically (write + fsync + rename) to
+    `/boot/rdoom/settings.env` as sh assignments; `rdoom-launch` reads
+    `rdoom.env`, then that file, before the menu and again before DOOM
+    (trap 18). The values the pages show come from the environment the
+    launcher exported. **Only options changed in the menu are saved**
+    (and kept on later saves): everything else stays with `rdoom.env` as
+    written, so values the menu can't show (a reverb amount of 52.5, a
+    music level beyond +-12 dB) are never rounded off. A failed save
+    (read-only card) gives the "no" grunt and an on-screen message.
+  - The audio output is opened on a thread: `ra_init` waits up to 3 s for
+    the card (still loading just after boot, or absent, e.g. a Pi 5's
+    missing jack), and the menu must not sit on a black screen meanwhile.
+  - Every key pressed since the last frame is handled, in order.
+  - Reverb amount: `RDOOM_MUSIC_REVERB_LEVEL` percent of FluidSynth's
+    `synth.reverb.level` (0..1), default 50 = 0.5 (the 0.525 approved by
+    ear was 75% of the first 0.7). On the device's FluidSynth 2.5.7 the
+    reverb signal is -11.6 dB under the music at 50%, -5.5 dB at 100%.
+    Checked against `main` (the build tuned by ear with the SC-55
+    soundfont) on the device's FluidSynth under qemu: with the amount at
+    52.5% the music is bit-identical to `main`; the 50% default changes the
+    overall level by -0.007 dB (E1M1) / -0.015 dB (E1M2). Music level
+    0 dB (`RDOOM_MUSIC_GAIN=0`), `MUSIC_SCALE`, the slider curve and the
+    effects trim are all unchanged.
+  - Testing: `src/tests/loader-ppm` (fake panel, WAV audio) with
+    `RDOOM_LOADER_SCRIPT="wait,enter,down,left,right,back,..."` drives the
+    menus.
 * **Settings** live on the FAT boot partition (`rdoom.env`, read by
   `rdoom-launch`; DOOM's own `rdoom/.doomrc`), editable from any PC.
   `rdoom.env` values override `.doomrc`.
@@ -216,6 +309,23 @@ mixer unit tests.
     harness): signed wraparound, and visplane `top[]/bottom[]` accessed at
     `[-1]` and `[320]` (these land on deliberate pad bytes).
 
+17. **Quitting could abort with "buffer overflow detected"** (seen with
+    DOOM II; ~1 quit in 10, either game). id's `dstrings.c` lost two
+    commas, gluing quit messages into 47- and 51-character lines;
+    `M_Drawer` copied each line into a 40-byte buffer unchecked, and the
+    toolchain's FORTIFY_SOURCE turned the overflow into an abort (on DOS it
+    silently corrupted the stack). Fixed: commas restored, each game picks
+    from its own 7 messages as the released v1.9 executables did (never
+    id's unreleased "FinalDOOM?" jokes), `M_Drawer` bounded. `--full`
+    draws all 28 prompts under ASan.
+
+18. **Menu settings applied only from the second game on.** The launcher
+    read `rdoom.env` + `settings.env` at the top of its loop (for the
+    menu to show), then started DOOM with those same values, read *before*
+    the menu saved its changes. It now reads them again after the menu
+    exits. `scripts/launcher-check.sh` runs the real launcher with a
+    scripted menu and a stand-in DOOM (in host-regress).
+
 ## Solved: silent headphone jack (Pi 4)
 
 Symptom: the `Headphones` card opened (pop, then hiss), but nothing played,
@@ -275,12 +385,28 @@ Music:
 - [ ] A soundfont added to `SoundFonts/` is picked up (boot log line
       `music: soundfont ...`, on screen after quitting DOOM)
 
+Boot menu (loader):
+
+- [x] Boots to the menu (fade-in), skull blinks, cursor sounds
+- [x] WADs lists the card's WADs; Enter starts the game with the usual
+      settings (60 FPS, music, controls); DOOM II verified too
+- [x] Quitting DOOM returns to the menu
+- [x] Options shows Video / Audio / Bindings; Enter there gives the "no" grunt
+- [x] Backspace goes back up; no console text flashes between menu and game
+- [x] No stray pixels in the menu words; quitting never aborts (trap 17)
+- [ ] WAD list: "." "_" "-" sit on the line (HUD font patch offsets)
+- [x] Options: Video/Audio/Bindings pages work
+- [ ] A change is in effect in the very next game (trap 18), and survives
+      a reboot
+- [ ] Reverb amount 50% by ear (the user's listening test)
+
 ## Roadmap
 
-1. **Music follow-ups**: measure CPU use on the Pi 4 (FluidSynth renders
-   ~120x real time on a PC); confirm the 75% reverb on heavy tracks.
-2. **WAD boot menu**: list `/boot/WADs` and start the choice with `-iwad`
-   (game mode is detected from the lumps, `d_main.c: IdentifyIWADContents`).
+1. **Boot menu, next** (see "Next session: start here" above): Options
+   pages, base game for add-on WADs (Sigil), save folders per game.
+2. **Music follow-up**: measure CPU use on the Pi 4 (FluidSynth renders
+   ~120x real time on a PC). The levels (effects -3 dB, reverb 0.525,
+   sliders at max) are verified on hardware as first-pass final.
 3. **Polish**:
    - read-only root and safe power-off (FAT writes can be corrupted by
      pulling the power mid-write)

@@ -1099,10 +1099,18 @@ void M_QuitDOOM(int choice)
 {
   // We pick index 0 which is language sensitive,
   //  or one at random, between 1 and maximum number.
+  // RDOOM: as the released v1.9 games did: DOOM picks one of its 7 quit
+  // messages (endmsg[1..7]), DOOM II and Final DOOM one of DOOM II's 7
+  // (endmsg[8..14]). linuxdoom drew from 1..20 across both games and id's
+  // unreleased "FinalDOOM?" jokes, and two missing commas in dstrings.c
+  // glued messages together into lines too long for M_Drawer (the cause of
+  // a "buffer overflow detected" abort when quitting).
   if (language != english )
     sprintf(endstring,"%s\n\n"DOSY, endmsg[0] );
+  else if (gamemode == commercial)
+    sprintf(endstring,"%s\n\n"DOSY, endmsg[8 + gametic % 7]);
   else
-    sprintf(endstring,"%s\n\n"DOSY, endmsg[ (gametic%(NUM_QUITMESSAGES-2))+1 ]);
+    sprintf(endstring,"%s\n\n"DOSY, endmsg[1 + gametic % 7]);
   
   M_StartMessage(endstring,M_QuitResponse,true);
 }
@@ -1743,7 +1751,7 @@ void M_Drawer (void)
     static short	y;
     short		i;
     short		max;
-    char		string[40];
+    char		string[80];	// RDOOM: was 40, and filled unchecked
     int			start;
 
     inhelpscreens = false;
@@ -1759,15 +1767,16 @@ void M_Drawer (void)
 	    for (i = 0;i < strlen(messageString+start);i++)
 		if (*(messageString+start+i) == '\n')
 		{
-		    memset(string,0,40);
-		    strncpy(string,messageString+start,i);
+		    // RDOOM: bounded (a 40-char line left it unterminated)
+		    snprintf(string, sizeof(string), "%.*s", (int)i,
+			     messageString+start);
 		    start += i+1;
 		    break;
 		}
 				
 	    if (i == strlen(messageString+start))
 	    {
-		strcpy(string,messageString+start);
+		snprintf(string, sizeof(string), "%s", messageString+start);
 		start += i;
 	    }
 				

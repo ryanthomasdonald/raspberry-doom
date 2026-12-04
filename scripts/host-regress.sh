@@ -32,7 +32,7 @@ run_doom() {	# run_doom <binary> <args...>; env vars pass through
 
 echo ">>> Building (host, fake PPM panel)"
 make -s -C "${ROOT}/src" clean >/dev/null
-make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer, MUS sequencer)" || bad "unit tests (scaler, mixer, MUS sequencer)"
+make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer, MUS sequencer, menu lettering)" || bad "unit tests (scaler, mixer, MUS sequencer, menu lettering)"
 # Music alone at full volume: audible, below clipping, through the bundled
 # soundfont. (D_E1M2 is the loudest shareware song.) Dry, because reverb
 # levels differ between FluidSynth versions (host vs device).
@@ -49,6 +49,49 @@ else
 fi
 make -s -C "${ENGINE}" VIDEO=ppm -j"$(nproc)" >/dev/null
 DOOM="${ENGINE}/build-ppm/rdoom"
+
+echo ">>> Loader (boot menu): scripted session picks the shareware WAD"
+loader_session() {	# loader_session <binary>: WADs -> Enter on the first entry
+	rm -f "${WORK}/choice"
+	DOOMWADDIR="${ROOT}/WADs" RDOOM_LOADER_CHOICE="${WORK}/choice" \
+		RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \
+		RDOOM_LOADER_SCRIPT="wait,enter,enter" timeout 60 "$1" > "${WORK}/loader.txt" 2>&1
+	local st=$?
+	[ $st -eq 0 ] && [ "$(sed -n 1p "${WORK}/choice" 2>/dev/null)" = "${ROOT}/WADs/doom1.wad" ] \
+		&& [ "$(sed -n 2p "${WORK}/choice")" = IWAD ]
+}
+make -s -C "${ROOT}/src" tests/loader-ppm >/dev/null 2>&1
+if loader_session "${ROOT}/src/tests/loader-ppm"; then
+	ok "loader: menus, WAD list, choice written (doom1.wad, IWAD)"
+else
+	bad "loader session: $(tail -3 "${WORK}/loader.txt")"
+fi
+
+echo ">>> Launcher: Options changes apply to the very next game"
+seen=$("${ROOT}/scripts/launcher-check.sh" "${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch")
+if [ "$seen" = "0/1/-iwad ${ROOT}/WADs/doom1.wad" ]; then
+	ok "launcher: the first game after the menu gets its settings (classic, FPS counter)"
+else
+	bad "launcher: the first game got '$seen' (UNCAPPED/SHOW_FPS/args), want 0/1/-iwad .../doom1.wad"
+fi
+
+echo ">>> Loader Options pages: changes are saved for the launcher"
+# Options > Video: frame rate to classic; Audio: reverb amount 50 -> 60;
+# Bindings: always run off; back out (saves), the launcher's sh reads it.
+rm -f "${WORK}/settings.env"
+RDOOM_UNCAPPED=1 RDOOM_ALWAYS_RUN=1 DOOMWADDIR="${ROOT}/WADs" \
+	RDOOM_SOUNDFONT_DIR="${ROOT}/SoundFonts" RDOOM_LOADER_SETTINGS="${WORK}/settings.env" \
+	RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \
+	RDOOM_LOADER_SCRIPT="wait,down,enter,enter,right,back,down,enter,up,right,back,down,enter,left,back,back" \
+	timeout 60 "${ROOT}/src/tests/loader-ppm" > "${WORK}/options.txt" 2>&1 || true
+# Only the options changed in the menu are saved (scaling was not touched,
+# so it stays with rdoom.env: unset here).
+got=$(sh -c ". '${WORK}/settings.env' 2>/dev/null; echo \$RDOOM_UNCAPPED/\$RDOOM_MUSIC_REVERB_LEVEL/\$RDOOM_ALWAYS_RUN/\${RDOOM_FIT-unset}")
+if [ "$got" = "0/60/0/unset" ]; then
+	ok "loader options: changed options saved, untouched ones left to rdoom.env ($got)"
+else
+	bad "loader options: got '$got', want 0/60/0/unset"
+fi
 
 echo ">>> Demo sync (-timedemo): tic counts must match the original"
 declare -A expect=([demo1]=5026 [demo2]=3836 [demo3]=2134)
@@ -97,6 +140,16 @@ if [ "${FULL}" = 1 ]; then
 	grep -E "ERROR|runtime error" "${WORK}/asan_rt.txt" | grep -vE "${filter}" | grep -q . \
 		&& bad "sanitizers: uncapped real time" || ok "sanitizers: uncapped real time"
 
+	echo ">>> Loader under AddressSanitizer + UBSan"
+	gcc -O1 -g -std=gnu11 -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+		-I"${ROOT}/src/platform" -o "${WORK}/loader-asan" "${ROOT}"/src/loader/*.c \
+		"${ROOT}"/src/platform/{scale,input_evdev,mixer,video_ppm,audio_wav}.c -lm -lpthread
+	if loader_session "${WORK}/loader-asan" && ! grep -qE "ERROR|runtime error" "${WORK}/loader.txt"; then
+		ok "loader: clean under ASan/UBSan"
+	else
+		bad "loader under sanitizers: $(grep -m1 -E "ERROR|runtime error" "${WORK}/loader.txt")"
+	fi
+
 	echo ">>> Sound: 20 s of attract mode (effects + music) under ThreadSanitizer"
 	make -s -C "${ENGINE}" VIDEO=ppm O="${WORK}/tsan" -j"$(nproc)" \
 		CFLAGS="-O1 -g -fsanitize=thread" LDFLAGS="-fsanitize=thread" >/dev/null 2>&1
@@ -122,6 +175,42 @@ print(f"  (recorded {w.getnframes()/w.getframerate():.1f} s, peak {peak}, {clip}
 sys.exit(0 if peak > 2000 and clip == 0 else 1)
 PY
 	then ok "sound recorded, audible and unclipped"; else bad "sound recording"; fi
+
+	echo ">>> Quit prompt: every quit message draws cleanly (DOOM and DOOM II modes)"
+	# id's dstrings.c lost two commas, gluing messages into lines that
+	# overflowed M_Drawer's line buffer ("buffer overflow detected" on quit).
+	cat > "${WORK}/quit.gdb" <<'GDB'
+set pagination off
+set confirm off
+break M_Ticker
+run
+delete
+set $mode = 0
+while $mode < 2
+  if $mode == 1
+    set var gamemode = commercial
+  end
+  set $t = 0
+  while $t < 14
+    set var gametic = $t
+    call M_QuitDOOM(0)
+    call M_Drawer()
+    call M_StopMessage()
+    set $t = $t + 1
+  end
+  set $mode = $mode + 1
+end
+printf "QUIT-OK\n"
+kill
+quit
+GDB
+	if HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" RDOOM_AUDIO=0 RDOOM_FAKE_FRAME=999999 \
+		ASAN_OPTIONS=detect_leaks=0 timeout 200 gdb -q -batch -x "${WORK}/quit.gdb" \
+		--args "${WORK}/asan/rdoom" 2>&1 | grep -q "QUIT-OK"; then
+		ok "quit prompt: 28 messages drawn under ASan"
+	else
+		bad "quit prompt: a quit message overflowed"
+	fi
 
 	echo ">>> Interpolation leaves the simulation untouched (demo1, tic 1500)"
 	cat > "${WORK}/rt.gdb" <<GDB

@@ -69,5 +69,8 @@ void rs_clear(const rs_scaler *s, uint32_t *dst, size_t dst_pitch_bytes,
  * so the cost is one palette lookup per *distinct* output row. */
 void rs_blit(const rs_scaler *s, uint32_t *dst, size_t dst_pitch_bytes,
              const uint8_t *src, const uint32_t pal[256]);
+/* Same for a true-colour source (XRGB8888 pixels, src_w * src_h). */
+void rs_blit32(const rs_scaler *s, uint32_t *dst, size_t dst_pitch_bytes,
+               const uint32_t *src);
 
 #endif

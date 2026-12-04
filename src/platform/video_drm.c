@@ -339,6 +339,8 @@ void rv_wait_ready(void)
         wait_flip();
 }
 
+static void flip(dumb_buf *b);
+
 void rv_present(const uint8_t *src)
 {
     if (V.fd < 0)
@@ -348,7 +350,21 @@ void rv_present(const uint8_t *src)
     wait_flip();
     dumb_buf *b = &V.buf[V.back];
     rs_blit(&V.sc, b->map, b->pitch, src, V.pal);
+    flip(b);
+}
 
+void rv_present32(const uint32_t *src)
+{
+    if (V.fd < 0)
+        return;
+    wait_flip();
+    dumb_buf *b = &V.buf[V.back];
+    rs_blit32(&V.sc, b->map, b->pitch, src);
+    flip(b);
+}
+
+static void flip(dumb_buf *b)
+{
     if (V.vsync &&
         drmModePageFlip(V.fd, V.crtc_id, b->fb_id, DRM_MODE_PAGE_FLIP_EVENT,
                         NULL) == 0) {
