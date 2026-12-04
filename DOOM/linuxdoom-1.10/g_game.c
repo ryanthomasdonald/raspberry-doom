@@ -456,6 +456,50 @@ void G_BuildTiccmd (ticcmd_t* cmd)
  
 
 //
+// RDOOM: the sky for gamemode/gameepisode/gamemap. DOOM II: by map; DOOM 1:
+// by episode, episode 5 being SIGIL. SIGIL's SKY5 is 240 tall (for ports
+// with tall skies) and this renderer wraps at 128, so its 128-tall SKY5_ZD
+// is used when there; missing skies fall back rather than stop the game.
+//
+void G_SetSky (void)
+{
+    if (gamemode == commercial)
+    {
+	if (gamemap < 12)
+	    skytexture = R_TextureNumForName ("SKY1");
+	else if (gamemap < 21)
+	    skytexture = R_TextureNumForName ("SKY2");
+	else
+	    skytexture = R_TextureNumForName ("SKY3");
+	return;
+    }
+    switch (gameepisode)
+    {
+      case 2:
+	skytexture = R_TextureNumForName ("SKY2");
+	break;
+      case 3:
+	skytexture = R_TextureNumForName ("SKY3");
+	break;
+      case 4:	// Special Edition sky
+	skytexture = R_TextureNumForName ("SKY4");
+	break;
+      case 5:	// SIGIL: the first of these that exists
+	{
+	    static char* sky5[] = { "SKY5_ZD", "SKY5", "SKY4", "SKY1" };
+	    int		i;
+	    for (i = 0; i < 3 && R_CheckTextureNumForName (sky5[i]) < 0; i++)
+		;
+	    skytexture = R_TextureNumForName (sky5[i]);
+	}
+	break;
+      default:
+	skytexture = R_TextureNumForName ("SKY1");
+	break;
+    }
+}
+
+//
 // G_DoLoadLevel 
 //
 extern  gamestate_t     wipegamestate; 
@@ -473,17 +517,11 @@ void G_DoLoadLevel (void)
 
     // DOOM determines the sky texture to be used
     // depending on the current episode, and the game version.
-    if ( (gamemode == commercial)
-	 || ( gamemode == pack_tnt )
-	 || ( gamemode == pack_plut ) )
-    {
-	skytexture = R_TextureNumForName ("SKY3");
-	if (gamemap < 12)
-	    skytexture = R_TextureNumForName ("SKY1");
-	else
-	    if (gamemap < 21)
-		skytexture = R_TextureNumForName ("SKY2");
-    }
+    // RDOOM: this compared gamemode with pack_tnt/pack_plut, which belong to
+    // GameMission_t: retail (3) == pack_plut (3), so The Ultimate Doom took
+    // DOOM II's rule (sky by map number) here and its episode 4 levels
+    // showed the wrong sky after the first one. One rule for both places:
+    G_SetSky ();
 
     levelstarttic = gametic;        // for time calculation
     
@@ -993,12 +1031,17 @@ void G_ScreenShot (void)
 
 
 // DOOM Par Times
-int pars[4][10] = 
+// RDOOM: [6]: episode 4 read past the end of the old [4] (unseen: the
+// intermission shows no par for it); episode 5 is SIGIL's, from its
+// DEHACKED lump.
+int pars[6][10] = 
 { 
     {0}, 
     {0,30,75,120,90,165,180,180,30,165}, 
     {0,90,90,90,120,90,360,240,30,170}, 
-    {0,90,45,90,150,90,90,165,30,135} 
+    {0,90,45,90,150,90,90,165,30,135},
+    {0},
+    {0,90,150,360,420,780,420,780,300,660}
 }; 
 
 // DOOM II Par Times
@@ -1120,6 +1163,9 @@ void G_DoCompleted (void)
 		break; 
 	      case 4:
 		wminfo.next = 2;
+		break;
+	      case 5:		// RDOOM: SIGIL, E5M9 returns to E5M7
+		wminfo.next = 6;
 		break;
 	    }                
 	} 
@@ -1410,8 +1456,8 @@ G_InitNew
 
     if ( gamemode == retail )
     {
-      if (episode > 4)
-	episode = 4;
+      if (episode > gameepisodes)	// RDOOM: 4, or 5 with SIGIL
+	episode = gameepisodes;
     }
     else if ( gamemode == shareware )
     {
@@ -1474,32 +1520,8 @@ G_InitNew
     viewactive = true;
     
     // set the sky map for the episode
-    if ( gamemode == commercial)
-    {
-	skytexture = R_TextureNumForName ("SKY3");
-	if (gamemap < 12)
-	    skytexture = R_TextureNumForName ("SKY1");
-	else
-	    if (gamemap < 21)
-		skytexture = R_TextureNumForName ("SKY2");
-    }
-    else
-	switch (episode) 
-	{ 
-	  case 1: 
-	    skytexture = R_TextureNumForName ("SKY1"); 
-	    break; 
-	  case 2: 
-	    skytexture = R_TextureNumForName ("SKY2"); 
-	    break; 
-	  case 3: 
-	    skytexture = R_TextureNumForName ("SKY3"); 
-	    break; 
-	  case 4:	// Special Edition sky
-	    skytexture = R_TextureNumForName ("SKY4");
-	    break;
-	} 
- 
+    G_SetSky ();	// RDOOM: shared with G_DoLoadLevel
+
     G_DoLoadLevel (); 
 } 
  

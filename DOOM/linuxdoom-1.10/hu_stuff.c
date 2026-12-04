@@ -155,15 +155,16 @@ char*	mapnames[] =	// DOOM shareware/registered/retail (Ultimate) names.
     HUSTR_E4M8,
     HUSTR_E4M9,
 
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL",
-    "NEWLEVEL"
+    // RDOOM: SIGIL (John Romero), from its LANGUAGE lump
+    "E5M1: Baphomet's Demesne",
+    "E5M2: Sheol",
+    "E5M3: Cages of the Damned",
+    "E5M4: Paths of Wretchedness",
+    "E5M5: Abaddon's Void",
+    "E5M6: Unspeakable Persecution",
+    "E5M7: Nightmare Underworld",
+    "E5M8: Halls of Perdition",
+    "E5M9: Realm of Iblis"
 };
 
 char*	mapnames2[] =	// DOOM 2 map names.

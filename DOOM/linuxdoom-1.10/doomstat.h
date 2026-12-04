@@ -83,6 +83,9 @@ extern  boolean		autostart;
 // Selected by user. 
 extern  skill_t         gameskill;
 extern  int		gameepisode;
+// RDOOM: episodes this game has (1 shareware, 3 registered, 4 Ultimate,
+// 5 with SIGIL.WAD loaded on The Ultimate Doom)
+extern  int		gameepisodes;
 extern  int		gamemap;
 
 // Nightmare mode flag, single player.

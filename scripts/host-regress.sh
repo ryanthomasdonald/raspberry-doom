@@ -246,6 +246,32 @@ print(n)' "${WORK}/limits.txt")
 	[ $sm_ok = 1 ] && ok "limits: growing lists keep all three demos in sync, ASan clean" \
 		|| bad "limits: small-limits build desynced or tripped ASan"
 
+	echo ">>> SIGIL as episode 5 of The Ultimate Doom (stand-ins, under ASan)"
+	# tools/episode5: shareware maps renamed E5M1..E5M9 in a PWAD, on the
+	# shareware IWAD dressed up as Ultimate; walks the menu, music, secret
+	# exit to E5M9, its return to E5M7, and the ending after E5M8.
+	python3 -I "${ROOT}/tools/episode5/standin.py" "${ROOT}/WADs/doom1.wad" \
+		"${WORK}/ult.wad" "${WORK}/sig.wad" >/dev/null
+	HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
+		RDOOM_FAKE_FRAME=300 RDOOM_FAKE_OUT="${WORK}/ep5.ppm" \
+		ASAN_OPTIONS=detect_leaks=0 timeout 900 gdb -q -batch \
+		-x "${ROOT}/tools/episode5/episode5.gdb" --args "${WORK}/asan/rdoom" \
+		-iwad "${WORK}/ult.wad" -file "${WORK}/sig.wad" -warp 5 1 > "${WORK}/ep5.txt" 2>&1 || true
+	ep5_want='EP5 episodes 5 menu-items 5
+EP5 level E5M1 name "E5M1: Baphomet'"'"'s Demesne"
+EP5 sky SKY1 music d_e5m1
+EP5 level E5M6 music d_e5m6
+EP5 secret exit from E5M6 -> E5M9 (want 9), par 420 s
+EP5 exit from E5M9 -> E5M7 (want 7)
+EP5 after E5M8: gamestate 2 (2 = finale), text "STAND-IN SIGIL ENDING"'
+	if [ "$(grep '^EP5' "${WORK}/ep5.txt")" = "${ep5_want}" ] &&
+	   grep -q "wrote frame 300" "${WORK}/ep5.txt" &&
+	   ! grep -E "ERROR|runtime error" "${WORK}/ep5.txt" | grep -qvE "${filter}"; then
+		ok "episode 5: menu, names, music, secret exit, return, ending; ASan clean"
+	else
+		bad "episode 5: $(diff <(grep '^EP5' "${WORK}/ep5.txt") <(echo "${ep5_want}") | head -3 | tr '\n' ' ') $(grep -m1 -E 'ERROR|runtime error' "${WORK}/ep5.txt")"
+	fi
+
 	echo ">>> Quit prompt: every quit message draws cleanly (DOOM and DOOM II modes)"
 	# id's dstrings.c lost two commas, gluing messages into lines that
 	# overflowed M_Drawer's line buffer ("buffer overflow detected" on quit).

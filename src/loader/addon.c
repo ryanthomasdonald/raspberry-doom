@@ -15,11 +15,12 @@
 typedef struct {
     int max_episode;            /* highest ExMy episode, 0 if none */
     int doom2_maps;             /* any MAPxx */
+    int epi5_art;               /* M_EPI5: the episode-menu picture */
 } maps;
 
 static maps scan_maps(const wad_lump *l, int n)
 {
-    maps m = { 0, 0 };
+    maps m = { 0, 0, 0 };
     for (int i = 0; i < n; i++) {
         const char *s = l[i].name;
         /* ExMy: E, digit, M, digit, end (names are NUL-padded to 8) */
@@ -33,6 +34,8 @@ static maps scan_maps(const wad_lump *l, int n)
         if (strncasecmp(s, "MAP", 3) == 0 && isdigit((unsigned char)s[3]) &&
             isdigit((unsigned char)s[4]) && s[5] == 0)
             m.doom2_maps = 1;
+        if (strncasecmp(s, "M_EPI5", 8) == 0)
+            m.epi5_art = 1;
     }
     return m;
 }
@@ -98,9 +101,17 @@ int addon_base(const char *dir, char *const *names, int n, const char *pwad,
     maps m = scan_maps(l, nl);
     free(l);
 
-    if (m.max_episode >= 5) {
-        say(why1, why2, why_n, "IT HAS EPISODE 5 OR LATER, WHICH",
-            "THIS DOOM CAN'T PLAY (TRY A COMPAT WAD)");
+    /* Episode 5 is added to The Ultimate Doom's menu (SIGIL.WAD), which
+     * needs the add-on's own picture for the menu; there is no room for
+     * more episodes */
+    if (m.max_episode >= 6) {
+        say(why1, why2, why_n, "IT HAS EPISODE 6 OR LATER, WHICH",
+            "THIS DOOM CAN'T PLAY");
+        return -1;
+    }
+    if (m.max_episode == 5 && !m.epi5_art) {
+        say(why1, why2, why_n, "IT HAS AN EPISODE 5 WITHOUT A MENU",
+            "PICTURE (M_EPI5), WHICH THIS DOOM NEEDS");
         return -1;
     }
 
@@ -108,7 +119,7 @@ int addon_base(const char *dir, char *const *names, int n, const char *pwad,
     int want[3] = { IW_NONE, IW_NONE, IW_NONE };
     if (m.doom2_maps) {
         want[0] = IW_COMMERCIAL;
-    } else if (m.max_episode == 4) {
+    } else if (m.max_episode >= 4) {
         want[0] = IW_ULTIMATE;
     } else if (m.max_episode >= 1) {
         want[0] = IW_ULTIMATE;
@@ -141,7 +152,7 @@ int addon_base(const char *dir, char *const *names, int n, const char *pwad,
     }
     if (m.doom2_maps)
         say(why1, why2, why_n, "IT NEEDS DOOM II:", "PUT DOOM2.WAD IN THE WADS FOLDER");
-    else if (m.max_episode == 4)
+    else if (m.max_episode >= 4)
         say(why1, why2, why_n, "IT NEEDS THE ULTIMATE DOOM:",
             "PUT ITS DOOM.WAD IN THE WADS FOLDER");
     else

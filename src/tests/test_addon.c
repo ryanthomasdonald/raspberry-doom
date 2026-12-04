@@ -72,7 +72,9 @@ int main(void)
     for (int i = 0; i < 3; i++) {
         make_wad(dirs[i], "SIGIL_COMPAT_v1_23.wad", "PWAD",
                  "E3M1 THINGS LINEDEFS E3M2 E3M9 D_E3M1 TITLEPIC");
-        make_wad(dirs[i], "SIGIL_v1_23.wad", "PWAD", "E5M1 THINGS E5M9 D_E5M1");
+        make_wad(dirs[i], "SIGIL_v1_23.wad", "PWAD", "E5M1 THINGS E5M9 D_E5M1 M_EPI5");
+        make_wad(dirs[i], "noart5.wad", "PWAD", "E5M1 THINGS");
+        make_wad(dirs[i], "sigil2.wad", "PWAD", "E6M1 THINGS M_EPI6");
         make_wad(dirs[i], "mymaps.wad", "PWAD", "MAP01 THINGS MAP02");
         make_wad(dirs[i], "music.wad", "PWAD", "D_E1M1 D_RUNNIN");
         make_wad(dirs[i], "e4mod.wad", "PWAD", "E4M1 THINGS");
@@ -88,20 +90,22 @@ int main(void)
     make_wad(B, "tnt.wad", "IWAD", "PLAYPAL MAP01 MAP32");
     /* C: shareware only */
 
-    char *na[] = { "SIGIL_COMPAT_v1_23.wad", "SIGIL_v1_23.wad", "mymaps.wad",
+    char *na[] = { "SIGIL_COMPAT_v1_23.wad", "SIGIL_v1_23.wad", "noart5.wad", "sigil2.wad", "mymaps.wad",
                    "music.wad", "e4mod.wad", "broken.wad", "doom1.wad",
                    "DOOM.WAD", "doom2.wad", "tnt.wad" };
-    char *nb[] = { "SIGIL_COMPAT_v1_23.wad", "SIGIL_v1_23.wad", "mymaps.wad",
+    char *nb[] = { "SIGIL_COMPAT_v1_23.wad", "SIGIL_v1_23.wad", "noart5.wad", "sigil2.wad", "mymaps.wad",
                    "music.wad", "e4mod.wad", "broken.wad", "doom1.wad",
                    "my registered doom.wad", "tnt.wad" };
-    char *nc[] = { "SIGIL_COMPAT_v1_23.wad", "SIGIL_v1_23.wad", "mymaps.wad",
+    char *nc[] = { "SIGIL_COMPAT_v1_23.wad", "SIGIL_v1_23.wad", "noart5.wad", "sigil2.wad", "mymaps.wad",
                    "music.wad", "e4mod.wad", "broken.wad", "doom1.wad" };
     int ka = sizeof(na) / sizeof(na[0]), kb = sizeof(nb) / sizeof(nb[0]),
         kc = sizeof(nc) / sizeof(nc[0]);
 
     printf("A: shareware, Ultimate DOOM, DOOM II, TNT\n");
     expect(A, na, ka, "SIGIL_COMPAT_v1_23.wad", "DOOM.WAD", NULL);
-    expect(A, na, ka, "SIGIL_v1_23.wad", NULL, "EPISODE 5");
+    expect(A, na, ka, "SIGIL_v1_23.wad", "DOOM.WAD", NULL);
+    expect(A, na, ka, "noart5.wad", NULL, "M_EPI5");
+    expect(A, na, ka, "sigil2.wad", NULL, "EPISODE 6");
     expect(A, na, ka, "mymaps.wad", "doom2.wad", NULL);
     expect(A, na, ka, "music.wad", "DOOM.WAD", NULL);
     expect(A, na, ka, "e4mod.wad", "DOOM.WAD", NULL);
@@ -111,10 +115,12 @@ int main(void)
     expect(B, nb, kb, "mymaps.wad", "tnt.wad", NULL);
     expect(B, nb, kb, "music.wad", "my registered doom.wad", NULL);
     expect(B, nb, kb, "e4mod.wad", NULL, "ULTIMATE DOOM");
+    expect(B, nb, kb, "SIGIL_v1_23.wad", NULL, "ULTIMATE DOOM");
     printf("C: shareware only\n");
     expect(C, nc, kc, "SIGIL_COMPAT_v1_23.wad", NULL, "NOT SHAREWARE");
     expect(C, nc, kc, "mymaps.wad", NULL, "DOOM II");
     expect(C, nc, kc, "music.wad", NULL, "NOT SHAREWARE");
+    expect(C, nc, kc, "SIGIL_v1_23.wad", NULL, "ULTIMATE DOOM");
 
     char cmd[700];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", d);

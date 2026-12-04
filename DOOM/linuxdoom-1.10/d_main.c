@@ -1163,6 +1163,23 @@ void D_DoomMain (void)
     }
     
     // Iff additonal PWAD files are used, print modified banner
+    // RDOOM: how many episodes. John Romero's SIGIL.WAD adds a fifth to The
+    // Ultimate Doom (maps E5M1..E5M9 and its menu graphic M_EPI5), as
+    // modern ports show it.
+    switch (gamemode)
+    {
+      case shareware:	gameepisodes = 1; break;
+      case registered:	gameepisodes = 3; break;
+      case retail:	gameepisodes = 4; break;
+      default:		gameepisodes = 1; break;
+    }
+    if (gamemode == retail && W_CheckNumForName ("E5M1") >= 0
+	&& W_CheckNumForName ("M_EPI5") >= 0)
+    {
+	gameepisodes = 5;
+	printf ("SIGIL: episode 5 added\n");
+    }
+
     if (modifiedgame)
     {
 	/*m*/printf (

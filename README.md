@@ -134,9 +134,10 @@ sounds, all read from the IWAD on the card at run time:
   need The Ultimate Doom), `MAP01`-style maps need DOOM II (`DOOM2.WAD`).
   The base game must be in `WADs/` too; the shareware `doom1.wad` can't run
   add-ons (id's own rule). If it's missing, the menu says what to add.
-  Add-ons with episode 5 or later can't run in this (original) engine: for
-  **Sigil**, use `SIGIL_COMPAT.WAD`, which replaces episode 3, not
-  `SIGIL.WAD`.
+  **Sigil** (`SIGIL.WAD`) needs The Ultimate Doom and becomes its fifth
+  episode, with its own menu picture, level names, music, intermission
+  screen, sky and ending; `SIGIL_COMPAT.WAD` (which replaces episode 3)
+  works too. Add-ons with episode 6 or later are refused.
 * **Options**: three pages of settings, changed with Left/Right (or Enter)
   and saved when you leave the page:
   * **Video**: frame rate (smooth 60 / classic 35), mouse novert, FPS
@@ -282,6 +283,11 @@ frames bit-identical to the x86-64 build.
   "no more plats", 64 scrolling walls...) crash or corrupt memory on many
   add-on maps; here those lists grow as needed. Maps within the old limits
   look and play exactly as before (demos stay in sync).
+* **Episode 5** (Sigil): The Ultimate Doom with an add-on that has `E5M1`
+  and its own episode-menu picture `M_EPI5` gets a fifth episode. Its
+  level names, par times, secret exit (E5M6 to E5M9, back to E5M7),
+  sky (`SKY5_ZD`), music (`D_E5M1`...), intermission screen (`SIGILINT`)
+  and ending (`E5TEXT`, `CREDIT`) follow Sigil's own UMAPINFO, built in.
 * **Savegames are not compatible with DOS DOOM.** Like linuxdoom, saves are
   raw memory structures, and those are laid out differently on 64-bit. Within
   Raspberry DOOM they work: a save reloaded in a fresh process reproduces the

@@ -1459,7 +1459,8 @@ void WI_drawStats(void)
     V_DrawPatch(SP_TIMEX, SP_TIMEY, FB, time);
     WI_drawTime(SCREENWIDTH/2 - SP_TIMEX, SP_TIMEY, cnt_time);
 
-    if (wbs->epsd < 3)
+    // RDOOM: and SIGIL's (episode 5), which comes with par times
+    if (wbs->epsd < 3 || wbs->epsd == 4)
     {
 	V_DrawPatch(SCREENWIDTH/2 + SP_TIMEX, SP_TIMEY, FB, par);
 	WI_drawTime(SCREENWIDTH - SP_TIMEX, SP_TIMEY, cnt_par);
@@ -1551,6 +1552,9 @@ void WI_loadData(void)
     {
       if (wbs->epsd == 3)
 	strcpy(name,"INTERPIC");
+      // RDOOM: SIGIL's own intermission picture
+      if (wbs->epsd == 4)
+	strcpy(name, W_CheckNumForName ("SIGILINT") >= 0 ? "SIGILINT" : "INTERPIC");
     }
 
     // background
@@ -1802,7 +1806,7 @@ void WI_initVariables(wbstartstruct_t* wbstartstruct)
     if (gamemode != commercial)
     {
       if ( gamemode == retail )
-	RNGCHECK(wbs->epsd, 0, 3);
+	RNGCHECK(wbs->epsd, 0, gameepisodes - 1);	// RDOOM
       else
 	RNGCHECK(wbs->epsd, 0, 2);
     }

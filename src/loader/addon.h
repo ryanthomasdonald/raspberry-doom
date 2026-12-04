@@ -11,8 +11,10 @@
  *   E2/E3   registered or Ultimate DOOM
  *   E1My    registered or Ultimate DOOM (the shareware doom1.wad refuses
  *           add-ons: "You cannot -file with the shareware version")
- *   E5+     no IWAD: episodes past 4 need a modern port (e.g. SIGIL.WAD;
- *           SIGIL_COMPAT.WAD replaces episode 3 instead and works)
+ *   E5My    The Ultimate Doom, which then gets a fifth episode (SIGIL.WAD;
+ *           the add-on must have the menu picture M_EPI5). SIGIL_COMPAT.WAD
+ *           replaces episode 3 instead and also works on registered DOOM
+ *   E6+     refused: one extra episode only
  *   none    (music, graphics, sounds only) registered/Ultimate DOOM, else
  *           DOOM II
  *

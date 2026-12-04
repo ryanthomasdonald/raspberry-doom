@@ -260,6 +260,26 @@ mixer unit tests.
     entries before their data).
   - Within the old limits nothing changes: frames are pixel-identical to
     the previous engine, demos stay in sync.
+* **Episode 5 (Sigil)**: `gameepisodes` (doomstat) is 1, 3 or 4 by game
+  mode, and 5 when The Ultimate Doom has `E5M1` and `M_EPI5` (from an
+  add-on). Sigil's UMAPINFO is hard-coded rather than parsed (this engine
+  reads no UMAPINFO): names in `hu_stuff.c` (the nine unused "NEWLEVEL"
+  slots after E4M9), par times and the E5M6 -> E5M9 -> E5M7 secret
+  route in `g_game.c`, music `mus_e5m1..9` appended to the music table,
+  `SIGILINT` as the intermission picture, `E5TEXT` on `FLOOR7_2` and
+  `CREDIT` as the ending in `f_finale.c`. The sky is `SKY5_ZD`, the
+  128-pixel-tall version (vanilla's renderer wraps skies at 128), falling
+  back to `SKY5`, `SKY4`, `SKY1`.
+  - `G_SetSky` also fixes a vanilla bug: `G_DoLoadLevel` compared
+    `gamemode` with the *mission* values `pack_tnt`/`pack_plut`, and
+    `retail` == `pack_plut` == 3, so every Ultimate Doom level picked a
+    DOOM II sky name ("SKY3 not found" outside episode 4 with no SKY3).
+    The real IWAD has SKY1..4, which hid it.
+  - Testing: `tools/episode5/standin.py` makes a stand-in Ultimate
+    (shareware + an `E4M1` marker) and a stand-in Sigil (the shareware
+    maps renamed E5M1..9); `episode5.gdb` walks the menu, music, secret
+    route and ending (host-regress `--full`). Given a real `SIGIL.WAD`,
+    standin.py takes its art instead, to look at the result locally.
   - Testing: `tools/limits/stressmap.py` builds a map past every limit
     (zdbsp for nodes) into a scratch copy of doom1.wad; `limits.gdb`
     triggers the gameplay limits and reports the counts (3352 visplanes,
