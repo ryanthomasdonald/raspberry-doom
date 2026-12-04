@@ -240,6 +240,32 @@ mixer unit tests.
   - Testing: `src/tests/loader-ppm` (fake panel, WAV audio) with
     `RDOOM_LOADER_SCRIPT="wait,enter,down,left,right,back,..."` drives the
     menus.
+* **No static limits** (`m_grow.h`): DOOM's fixed-size lists, which
+  add-on maps (made for "limit-removing" ports) overflow, now start at the
+  old size and double when full: visplanes, openings, drawsegs, sprites in
+  view, intercepts, special lines touched by a move, moving floors,
+  ceilings, active switch buttons and scrolling walls. Vanilla either
+  stopped with an error ("no more visplanes", "no more plats", "no button
+  slots left") or silently wrote past the array (scrolling walls,
+  intercepts, spechit, R_CheckPlane's visplanes, solidsegs). `solidsegs`
+  has a hard bound instead (SCREENWIDTH/2 + 4).
+  - Visplanes are allocated one by one and never move (walls keep
+    pointers to their planes during a frame); they are zero-filled like
+    the original static array, because R_DrawPlanes reads the pad bytes
+    around `bottom[]` and relies on them being 0. A 128-bucket hash keeps
+    R_FindPlane fast with thousands of planes, returning the same (oldest)
+    match as the old linear scan.
+  - Openings and drawsegs move when they grow: `R_OpeningRoom` rebases the
+    drawsegs' pointers into the openings (which point up to SCREENWIDTH
+    entries before their data).
+  - Within the old limits nothing changes: frames are pixel-identical to
+    the previous engine, demos stay in sync.
+  - Testing: `tools/limits/stressmap.py` builds a map past every limit
+    (zdbsp for nodes) into a scratch copy of doom1.wad; `limits.gdb`
+    triggers the gameplay limits and reports the counts (3352 visplanes,
+    6310 drawsegs, 1600 sprites, 6400 scrollers, 788 plats and ceilings,
+    24 buttons, 184 intercepts, 48 special lines). `-DRDOOM_SMALL_LIMITS`
+    starts every list at one element: the demos still sync under ASan.
 * **Settings** live on the FAT boot partition (`rdoom.env`, read by
   `rdoom-launch`; DOOM's own `rdoom/.doomrc`), editable from any PC.
   `rdoom.env` values override `.doomrc`.
@@ -333,6 +359,13 @@ mixer unit tests.
     the menu saved its changes. It now reads them again after the menu
     exits. `scripts/launcher-check.sh` runs the real launcher with a
     scripted menu and a stand-in DOOM (in host-regress).
+
+19. **"No more visplanes" (Sigil) and its silent siblings.** DOOM's fixed
+    lists are now unlimited (see "No static limits"). Lesson from the
+    stress map: an overflow of a global array can crash far away from the
+    cause (6400 scrolling walls overran a 64-entry list at level load and
+    the game segfaulted later in R_PrecacheLevel), and ASan doesn't see
+    it because `-fcommon` globals aren't instrumented.
 
 ## Solved: silent headphone jack (Pi 4)
 

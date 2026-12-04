@@ -34,6 +34,7 @@ rcsid[] = "$Id: p_maputl.c,v 1.5 1997/02/03 22:45:11 b1 Exp $";
 #include "m_bbox.h"
 
 #include "doomdef.h"
+#include "m_grow.h"
 #include "p_local.h"
 
 
@@ -541,8 +542,20 @@ P_BlockThingsIterator
 //
 // INTERCEPT ROUTINES
 //
-intercept_t	intercepts[MAXINTERCEPTS];
-intercept_t*	intercept_p;
+intercept_t*	intercepts;	// RDOOM: grows as needed (was
+intercept_t*	intercept_p;	//  [MAXINTERCEPTS], unchecked past 128)
+static int	maxintercepts;
+
+// Room for one more intercept (rebases intercept_p if the array moves).
+static void InterceptRoom (void)
+{
+    int	used = intercepts ? intercept_p - intercepts : 0;
+    if (intercepts && used < maxintercepts)
+	return;
+    intercepts = M_Grow (intercepts, &maxintercepts, sizeof(*intercepts),
+			 used + 1);
+    intercept_p = intercepts + used;
+}
 
 divline_t 	trace;
 boolean 	earlyout;
@@ -600,6 +613,7 @@ PIT_AddLineIntercepts (line_t* ld)
     }
     
 	
+    InterceptRoom ();
     intercept_p->frac = frac;
     intercept_p->isaline = true;
     intercept_p->d.line = ld;
@@ -665,6 +679,7 @@ boolean PIT_AddThingIntercepts (mobj_t* thing)
     if (frac < 0)
 	return true;		// behind source
 
+    InterceptRoom ();
     intercept_p->frac = frac;
     intercept_p->isaline = false;
     intercept_p->d.thing = thing;
@@ -772,6 +787,8 @@ P_PathTraverse
     earlyout = flags & PT_EARLYOUT;
 		
     validcount++;
+    if (!intercepts)
+	InterceptRoom ();	// RDOOM: first use
     intercept_p = intercepts;
 	
     if ( ((x1-bmaporgx)&(MAPBLOCKSIZE-1)) == 0)

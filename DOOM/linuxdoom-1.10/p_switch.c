@@ -27,6 +27,7 @@ rcsid[] = "$Id: p_switch.c,v 1.3 1997/01/28 22:08:29 b1 Exp $";
 
 
 #include "i_system.h"
+#include "m_grow.h"
 #include "doomdef.h"
 #include "p_local.h"
 
@@ -98,7 +99,8 @@ switchlist_t alphSwitchList[] =
 
 int		switchlist[MAXSWITCHES * 2];
 int		numswitches;
-button_t        buttonlist[MAXBUTTONS];
+button_t*       buttonlist;	// RDOOM: grows as needed (was [MAXBUTTONS])
+int             maxbuttons;
 
 //
 // P_InitSwitchList
@@ -161,7 +163,7 @@ P_StartButton
     int		i;
     
     // See if button is already pressed
-    for (i = 0;i < MAXBUTTONS;i++)
+    for (i = 0;i < maxbuttons;i++)
     {
 	if (buttonlist[i].btimer
 	    && buttonlist[i].line == line)
@@ -173,7 +175,7 @@ P_StartButton
     
 
     
-    for (i = 0;i < MAXBUTTONS;i++)
+    for (i = 0;i < maxbuttons;i++)
     {
 	if (!buttonlist[i].btimer)
 	{
@@ -186,7 +188,14 @@ P_StartButton
 	}
     }
     
-    I_Error("P_StartButton: no button slots left!");
+    // RDOOM: was I_Error("P_StartButton: no button slots left!") at 16
+    i = maxbuttons;
+    buttonlist = M_Grow (buttonlist, &maxbuttons, sizeof(*buttonlist), maxbuttons + 1);
+    buttonlist[i].line = line;
+    buttonlist[i].where = w;
+    buttonlist[i].btexture = texture;
+    buttonlist[i].btimer = time;
+    buttonlist[i].soundorg = (mobj_t *)&line->frontsector->soundorg;
 }
 
 

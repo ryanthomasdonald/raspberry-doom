@@ -198,6 +198,54 @@ sys.exit(0 if peak > 2000 and clip == 0 else 1)
 PY
 	then ok "sound recorded, audible and unclipped"; else bad "sound recording"; fi
 
+	echo ">>> Static limits removed: a stress map past every old limit (under ASan)"
+	# tools/limits: a map with thousands of visplanes, drawsegs, sprites,
+	# scrolling walls, moving floors and crushers, 24 switches, a long
+	# hitscan and a crowded spot; vanilla segfaults loading it.
+	if command -v zdbsp >/dev/null 2>&1; then
+		python3 -I "${ROOT}/tools/limits/stressmap.py" "${ROOT}/WADs/doom1.wad" \
+			"${WORK}/stress.wad" "${WORK}/stress.json" >/dev/null
+		HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
+			RDOOM_FAKE_FRAME=200 RDOOM_FAKE_OUT="${WORK}/stress.ppm" \
+			ASAN_OPTIONS=detect_leaks=0 timeout 900 gdb -q -batch \
+			-x "${ROOT}/tools/limits/limits.gdb" --args "${WORK}/asan/rdoom" \
+			-iwad "${WORK}/stress.wad" -warp 1 1 > "${WORK}/limits.txt" 2>&1 || true
+		# every reported count must be past its vanilla limit
+		over=$(python3 -I -c '
+import re, sys
+n = 0
+for l in open(sys.argv[1]):
+    m = re.match(r"LIMIT (\w+) (\d+) \(vanilla (\d+)\)", l)
+    if m and m.group(1) != "openings" and int(m.group(2)) > int(m.group(3)):
+        n += 1
+print(n)' "${WORK}/limits.txt")
+		if [ "$over" = 9 ] && grep -q "wrote frame 200" "${WORK}/limits.txt" &&
+		   ! grep -E "ERROR|runtime error" "${WORK}/limits.txt" | grep -qvE "${filter}"; then
+			ok "limits: 9 of 9 old limits exceeded, 200 frames, clean ($(grep -o 'visplanes [0-9]*' "${WORK}/limits.txt"))"
+		else
+			bad "limits: $over of 9 exceeded; $(grep -m1 -E 'ERROR|runtime error' "${WORK}/limits.txt")"
+		fi
+	else
+		echo "  SKIP  limits stress map (needs zdbsp: apt-get install zdbsp)"
+	fi
+
+	echo ">>> Static limits removed: lists starting at one element still play the demos"
+	# -DRDOOM_SMALL_LIMITS: every list starts tiny and grows (and moves)
+	# all the time; demo sync and ASan prove the rebasing is right
+	make -s -C "${ENGINE}" VIDEO=ppm O="${WORK}/small" -j"$(nproc)" \
+		CFLAGS="-O1 -g -DRDOOM_SMALL_LIMITS -fsanitize=address,undefined" \
+		LDFLAGS="-fsanitize=address,undefined" >/dev/null 2>&1
+	sm_ok=1
+	for d in demo1:5026 demo2:3836 demo3:2134; do
+		out=$( { run_doom "${WORK}/small/rdoom" -timedemo "${d%%:*}" || true; } )
+		got=$(echo "$out" | sed -n 's/.*timed \([0-9]*\) gametics.*/\1/p')
+		if [ "$got" != "${d#*:}" ] || echo "$out" | grep -E "ERROR|runtime error" | grep -qvE "${filter}"; then
+			sm_ok=0
+		fi
+	done
+	[ $sm_ok = 1 ] && ok "limits: growing lists keep all three demos in sync, ASan clean" \
+		|| bad "limits: small-limits build desynced or tripped ASan"
+
 	echo ">>> Quit prompt: every quit message draws cleanly (DOOM and DOOM II modes)"
 	# id's dstrings.c lost two commas, gluing messages into lines that
 	# overflowed M_Drawer's line buffer ("buffer overflow detected" on quit).

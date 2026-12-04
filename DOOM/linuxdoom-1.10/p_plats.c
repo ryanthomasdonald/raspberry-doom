@@ -26,6 +26,7 @@ rcsid[] = "$Id: p_plats.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 
 
 #include "i_system.h"
+#include "m_grow.h"
 #include "z_zone.h"
 #include "m_random.h"
 
@@ -42,7 +43,8 @@ rcsid[] = "$Id: p_plats.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 #include "sounds.h"
 
 
-plat_t*		activeplats[MAXPLATS];
+plat_t**	activeplats;	// RDOOM: grows as needed (was [MAXPLATS])
+int		maxplats;
 
 
 
@@ -259,7 +261,7 @@ void P_ActivateInStasis(int tag)
 {
     int		i;
 	
-    for (i = 0;i < MAXPLATS;i++)
+    for (i = 0;i < maxplats;i++)
 	if (activeplats[i]
 	    && (activeplats[i])->tag == tag
 	    && (activeplats[i])->status == in_stasis)
@@ -274,7 +276,7 @@ void EV_StopPlat(line_t* line)
 {
     int		j;
 	
-    for (j = 0;j < MAXPLATS;j++)
+    for (j = 0;j < maxplats;j++)
 	if (activeplats[j]
 	    && ((activeplats[j])->status != in_stasis)
 	    && ((activeplats[j])->tag == line->tag))
@@ -289,19 +291,22 @@ void P_AddActivePlat(plat_t* plat)
 {
     int		i;
     
-    for (i = 0;i < MAXPLATS;i++)
+    for (i = 0;i < maxplats;i++)
 	if (activeplats[i] == NULL)
 	{
 	    activeplats[i] = plat;
 	    return;
 	}
-    I_Error ("P_AddActivePlat: no more plats!");
+    // RDOOM: was I_Error ("P_AddActivePlat: no more plats!") at 30
+    i = maxplats;
+    activeplats = M_Grow (activeplats, &maxplats, sizeof(*activeplats), maxplats + 1);
+    activeplats[i] = plat;
 }
 
 void P_RemoveActivePlat(plat_t* plat)
 {
     int		i;
-    for (i = 0;i < MAXPLATS;i++)
+    for (i = 0;i < maxplats;i++)
 	if (plat == activeplats[i])
 	{
 	    (activeplats[i])->sector->specialdata = NULL;

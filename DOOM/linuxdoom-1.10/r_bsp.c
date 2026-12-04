@@ -27,6 +27,7 @@ rcsid[] = "$Id: r_bsp.c,v 1.4 1997/02/03 22:45:12 b1 Exp $";
 
 
 #include "doomdef.h"
+#include "m_grow.h"
 
 #include "m_bbox.h"
 
@@ -50,8 +51,9 @@ line_t*		linedef;
 sector_t*	frontsector;
 sector_t*	backsector;
 
-drawseg_t	drawsegs[MAXDRAWSEGS];
-drawseg_t*	ds_p;
+drawseg_t*	drawsegs;	// RDOOM: grows as needed (was [MAXDRAWSEGS]:
+drawseg_t*	ds_p;		//  walls past 256 were not drawn)
+int		maxdrawsegs;
 
 
 void
@@ -67,6 +69,8 @@ R_StoreWallRange
 //
 void R_ClearDrawSegs (void)
 {
+    if (!drawsegs)
+	drawsegs = M_Grow (drawsegs, &maxdrawsegs, sizeof(*drawsegs), LIMIT_START(MAXDRAWSEGS));
     ds_p = drawsegs;
 }
 
@@ -85,7 +89,10 @@ typedef	struct
 } cliprange_t;
 
 
-#define MAXSEGS		32
+// RDOOM: was 32, unchecked. The list holds disjoint column ranges with gaps
+// between them, plus two sentinels and one being inserted: it can never
+// need more than this.
+#define MAXSEGS		(SCREENWIDTH/2 + 4)
 
 // newend is one past the last valid seg
 cliprange_t*	newend;

@@ -461,7 +461,7 @@ typedef struct
 //
 // Now what is a visplane, anyway?
 // 
-typedef struct
+typedef struct visplane_s
 {
   fixed_t		height;
   int			picnum;
@@ -480,6 +480,10 @@ typedef struct
   // See above.
   byte		bottom[SCREENWIDTH];
   byte		pad4;
+
+  // RDOOM: next plane with the same hash key (R_FindPlane), in the
+  // order they were made
+  struct visplane_s*	hashnext;
 
 } visplane_t;
 

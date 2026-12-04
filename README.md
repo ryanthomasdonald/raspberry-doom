@@ -278,6 +278,10 @@ frames bit-identical to the x86-64 build.
   volume sliders default to the top, which is clean. The original DOS volume scaling
   is restored: linuxdoom had dropped it, which made effects quiet and stopped
   them getting quieter with distance.
+* **No static limits.** The original engine's fixed limits (128 visplanes,
+  "no more plats", 64 scrolling walls...) crash or corrupt memory on many
+  add-on maps; here those lists grow as needed. Maps within the old limits
+  look and play exactly as before (demos stay in sync).
 * **Savegames are not compatible with DOS DOOM.** Like linuxdoom, saves are
   raw memory structures, and those are laid out differently on 64-bit. Within
   Raspberry DOOM they work: a save reloaded in a fresh process reproduces the
