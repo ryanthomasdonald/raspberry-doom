@@ -278,6 +278,7 @@ enum
     ep2,
     ep3,
     ep4,
+    ep5,	// RDOOM: SIGIL
     ep_end
 } episodes_e;
 
@@ -286,7 +287,8 @@ menuitem_t EpisodeMenu[]=
     {1,"M_EPI1", M_Episode,'k'},
     {1,"M_EPI2", M_Episode,'t'},
     {1,"M_EPI3", M_Episode,'i'},
-    {1,"M_EPI4", M_Episode,'t'}
+    {1,"M_EPI4", M_Episode,'t'},
+    {1,"M_EPI5", M_Episode,'s'}	// RDOOM: SIGIL (its own graphic)
 };
 
 menu_t  EpiDef =
@@ -1890,10 +1892,13 @@ void M_Init (void)
 	//  branching to an ad screen.
       case registered:
 	// We need to remove the fourth episode.
-	EpiDef.numitems--;
+	// RDOOM: (and the fifth)
+	EpiDef.numitems = 3;
 	break;
       case retail:
-	// We are fine.
+	// RDOOM: four episodes, five with SIGIL.WAD
+	EpiDef.numitems = gameepisodes;
+	break;
       default:
 	break;
     }

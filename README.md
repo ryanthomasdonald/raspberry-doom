@@ -1,4 +1,9 @@
-# raspberry-doom
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/title-dark.png">
+    <img src="docs/images/title-light.png" alt="Raspberry DOOM" width="100%">
+  </picture>
+</h1>
 
 A single-purpose firmware image that turns a **Raspberry Pi 4** into a DOOM
 machine. There is no desktop, no package manager and no general-purpose OS:
@@ -126,9 +131,18 @@ picture (dimmed, in true colour), menu lettering, fonts, skull cursor and
 sounds, all read from the IWAD on the card at run time:
 
 * **WADs** lists every `.wad` in `WADs/` on the boot partition; Enter starts
-  DOOM with it (`-iwad` for an IWAD, `-file` for a PWAD) and every current
-  setting. Quitting DOOM returns to the menu, with the cursor on the last
-  game played.
+  DOOM with it and every current setting. Quitting DOOM returns to the menu,
+  with the cursor on the last game played.
+* **Add-ons** (PWADs, e.g. Sigil) start on the game they were made for,
+  picked automatically from the add-on's maps: `E1M1`-style maps need the
+  full DOOM (`DOOM.WAD`, registered or The Ultimate Doom; episode 4 maps
+  need The Ultimate Doom), `MAP01`-style maps need DOOM II (`DOOM2.WAD`).
+  The base game must be in `WADs/` too; the shareware `doom1.wad` can't run
+  add-ons (id's own rule). If it's missing, the menu says what to add.
+  **Sigil** (`SIGIL.WAD`) needs The Ultimate Doom and becomes its fifth
+  episode, with its own menu picture, level names, music, intermission
+  screen, sky and ending; `SIGIL_COMPAT.WAD` (which replaces episode 3)
+  works too. Add-ons with episode 6 or later are refused.
 * **Options**: three pages of settings, changed with Left/Right (or Enter)
   and saved when you leave the page:
   * **Video**: frame rate (smooth 60 / classic 35), mouse novert, FPS
@@ -270,6 +284,15 @@ frames bit-identical to the x86-64 build.
   volume sliders default to the top, which is clean. The original DOS volume scaling
   is restored: linuxdoom had dropped it, which made effects quiet and stopped
   them getting quieter with distance.
+* **No static limits.** The original engine's fixed limits (128 visplanes,
+  "no more plats", 64 scrolling walls...) crash or corrupt memory on many
+  add-on maps; here those lists grow as needed. Maps within the old limits
+  look and play exactly as before (demos stay in sync).
+* **Episode 5** (Sigil): The Ultimate Doom with an add-on that has `E5M1`
+  and its own episode-menu picture `M_EPI5` gets a fifth episode. Its
+  level names, par times, secret exit (E5M6 to E5M9, back to E5M7),
+  sky (`SKY5_ZD`), music (`D_E5M1`...), intermission screen (`SIGILINT`)
+  and ending (`E5TEXT`, `CREDIT`) follow Sigil's own UMAPINFO, built in.
 * **Savegames are not compatible with DOS DOOM.** Like linuxdoom, saves are
   raw memory structures, and those are laid out differently on 64-bit. Within
   Raspberry DOOM they work: a save reloaded in a fresh process reproduces the
@@ -278,7 +301,7 @@ frames bit-identical to the x86-64 build.
 * **Unclean power-off**: there is no shutdown step yet, and settings and saves
   live on the FAT boot partition. Pulling the power *while* DOOM is writing
   (quitting, or saving) could corrupt that file. A read-only root and safe
-  power-off are planned (phase 5).
+  power-off are planned for v1.0.0.
 * **Smooth framerate**: DOOM's game logic always runs at 35 tics per
   second. By default (`RDOOM_UNCAPPED=1`) a frame is drawn on every display
   refresh, showing things, floors, the view and the weapon part of the way
@@ -302,12 +325,14 @@ frames bit-identical to the x86-64 build.
 3. **Smooth 60 FPS** (done; verified on a Pi 4).
 4. **Sound** (done; verified on a Pi 4): sound effects and music on the
    headphone jack, with any General MIDI soundfont.
-5. **WAD menu** (in progress): the boot menu (`src/loader`) lists `WADs/`,
-   starts the chosen game, and has Video/Audio/Bindings settings pages.
-   Next: the right base game for add-on WADs, save folders per game.
-6. **Polish**: fast boot, read-only root, clean power-off, release image
-   without the debug login.
-7. **Pi 5 + Touch Display 2** bring-up (deluxe option).
+5. **WAD menu** (done; verified on a Pi 4): the boot menu (`src/loader`)
+   lists `WADs/`, starts the chosen game (add-ons on the base game they
+   need, SIGIL as episode 5), and has Video/Audio/Bindings settings pages.
+6. **v1.0.0**: save folders per game, safe power-off (read-only root), a
+   release image without the debug login, quiet and fast boot, first-timer
+   docs and a published download.
+7. **Epic 2**: Pi 5 + Touch Display 2, key rebinding in the menu,
+   renderer extras, more add-on formats (Sigil II / UMAPINFO).
 
 ## Licence
 

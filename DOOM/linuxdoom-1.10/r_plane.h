@@ -33,6 +33,9 @@
 
 // Visplane related.
 extern  short*		lastopening;
+// RDOOM: make room for `need` more openings (may move them; call before
+// writing at lastopening)
+void R_OpeningRoom (int need);
 
 
 typedef void (*planefunction_t) (int top, int bottom);

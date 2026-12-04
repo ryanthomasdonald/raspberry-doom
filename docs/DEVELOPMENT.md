@@ -14,33 +14,41 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 | Branch | Contents | State |
 |--------|----------|-------|
-| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5), the boot menu `rdoom-loader` with WAD list and Video/Audio/Bindings settings pages (#6) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns), the boot menu and its settings, DOOM and DOOM II launched from it |
+| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5), the boot menu `rdoom-loader` with WAD list and Video/Audio/Bindings settings pages (#6), add-ons on the right base game, no static limits, SIGIL as episode 5 (#7) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns), the boot menu and its settings, DOOM and DOOM II launched from it |
 
 ### Next session: start here
 
-State: the boot menu is merged to `main` (#6). Verified on a Pi 4: menu,
-WAD list, DOOM and DOOM II launches, the Options pages, settings applying
-to the very next game (trap 18). The review fixes merged with it (only
-changed options saved, background audio open, save-failure message,
-every key handled) were tested on the PC but not yet on the Pi.
+State: add-on WADs on the right base game, the Enter fix, DOOM's static
+limits removed and SIGIL as a native episode 5 are merged to `main` (#7).
+All verified on a Pi 4 by the user (Sigil through `SIGIL.WAD` on The
+Ultimate Doom, as the fifth episode).
 
-- **Re-check on hardware**: a change in the Options pages applies to the
-  next game and survives a reboot; `rdoom/settings.env` holds only the
-  options changed in the menu; the menu appears without delay after
-  quitting DOOM.
-- **Reverb amount**: the user's listening test (50% default; try 30/70).
-- **Next, in this order** (agreed with the user):
-  1. **Base game for add-on WADs**: for a PWAD, look inside it (`MAPxx`
-     lumps need DOOM II, `ExMy` need DOOM 1) and pass a matching
-     `-iwad` (never the shareware IWAD, which refuses `-file`) plus
-     `-file`. Without it DOOM picks its own IWAD order (doom2 first), so
-     a DOOM 1 add-on loads on top of DOOM II. Sigil: only
-     `SIGIL_COMPAT.WAD` (replaces E3) can run in this engine; `SIGIL.WAD`
-     is episode 5, which vanilla can't play. Needs registered/Ultimate
-     `DOOM.WAD`. The user has a Sigil setup to revisit.
-  2. **Save folders per game**: all games save to `/boot/rdoom/saves`
+**Plan to v1.0.0** (agreed with the user; items 9-13 of the old to-do
+list, below, are "Epic 2"):
+
+1. ~~Merge the add-on / limits / episode 5 branch~~ (#7).
+2. **"MVP" branch, first pass of everything below**, then review and merge:
+   - **Save folders per game**: all games save to `/boot/rdoom/saves`
      (shared slots: a DOOM II save overwrites a DOOM 1 slot). Give each
-     IWAD/PWAD combination its own folder (the launcher `cd`s into it).
+     IWAD/PWAD combination its own folder. Hardened before hand-off.
+   - **Hardware re-checks**: the #6 review fixes (menu right after
+     quitting, settings survive a reboot, `settings.env` holds only
+     changed options), the reverb listening test, music CPU use on the Pi 4.
+   - **Safe power-off**: read-only root; settings and saves written so
+     that pulling the power mid-write can't corrupt them.
+   - **Release image**: no debug login, SSH or debug tools.
+   - **Quiet boot**: no scrolling kernel text before the menu.
+   - **Fast boot**: time it first; work on it only if it's slow.
+   - **First-timer docs and a published download** (GitHub release).
+3. **Deep-dive branch**: a full hunt for remaining bugs on `main`, then
+   merge.
+4. Tag **v1.0.0** and put the image on GitHub.
+
+**Epic 2** (after v1.0.0): Pi 5 + Touch Display 2; key rebinding in the
+menu; renderer extras (mouse turning every frame, the melt at 60 Hz,
+interpolated wall scrolling); Sigil II / UMAPINFO add-ons (episode 6+);
+gamepad support (an idea, not discussed).
+
 - The menu lettering has no B/J/digits in the shareware art (B is built
   from P + D); option pages use the small HUD font for everything except
   page titles (the user's decision), so this rarely matters.
@@ -215,6 +223,20 @@ mixer unit tests.
     written, so values the menu can't show (a reverb amount of 52.5, a
     music level beyond +-12 dB) are never rounded off. A failed save
     (read-only card) gives the "no" grunt and an on-screen message.
+  - **Add-ons** (`addon.c`): for a PWAD the loader reads the WAD
+    directories only (`wad_read_dir`, cheap for big WADs), takes what the
+    add-on needs from its map names (MAPxx = DOOM II; ExMy, highest
+    episode 4 = Ultimate, else registered or Ultimate; E5+ = can't run;
+    no maps = Ultimate/registered, else DOOM II) and picks an IWAD in
+    `WADs/` by content (E4M1 Ultimate, E2/E3 registered, E1 only
+    shareware, MAP01 DOOM II/Final DOOM; doom2.wad preferred over
+    tnt/plutonia), never the shareware one (DOOM refuses `-file` with it).
+    The choice file gets a third line, the base IWAD; the launcher runs
+    `-iwad base -file addon`. When nothing fits, a notice on a darkened
+    band says why (also used for "could not save the settings").
+  - DOOM's "this version of DOOM has been modified... press enter to
+    continue" waited on stdin (`getchar`) when loading an add-on; its text
+    goes to the log, so the game would sit on a black screen. Removed.
   - The audio output is opened on a thread: `ra_init` waits up to 3 s for
     the card (still loading just after boot, or absent, e.g. a Pi 5's
     missing jack), and the menu must not sit on a black screen meanwhile.
@@ -232,6 +254,52 @@ mixer unit tests.
   - Testing: `src/tests/loader-ppm` (fake panel, WAV audio) with
     `RDOOM_LOADER_SCRIPT="wait,enter,down,left,right,back,..."` drives the
     menus.
+* **No static limits** (`m_grow.h`): DOOM's fixed-size lists, which
+  add-on maps (made for "limit-removing" ports) overflow, now start at the
+  old size and double when full: visplanes, openings, drawsegs, sprites in
+  view, intercepts, special lines touched by a move, moving floors,
+  ceilings, active switch buttons and scrolling walls. Vanilla either
+  stopped with an error ("no more visplanes", "no more plats", "no button
+  slots left") or silently wrote past the array (scrolling walls,
+  intercepts, spechit, R_CheckPlane's visplanes, solidsegs). `solidsegs`
+  has a hard bound instead (SCREENWIDTH/2 + 4).
+  - Visplanes are allocated one by one and never move (walls keep
+    pointers to their planes during a frame); they are zero-filled like
+    the original static array, because R_DrawPlanes reads the pad bytes
+    around `bottom[]` and relies on them being 0. A 128-bucket hash keeps
+    R_FindPlane fast with thousands of planes, returning the same (oldest)
+    match as the old linear scan.
+  - Openings and drawsegs move when they grow: `R_OpeningRoom` rebases the
+    drawsegs' pointers into the openings (which point up to SCREENWIDTH
+    entries before their data).
+  - Within the old limits nothing changes: frames are pixel-identical to
+    the previous engine, demos stay in sync.
+* **Episode 5 (Sigil)**: `gameepisodes` (doomstat) is 1, 3 or 4 by game
+  mode, and 5 when The Ultimate Doom has `E5M1` and `M_EPI5` (from an
+  add-on). Sigil's UMAPINFO is hard-coded rather than parsed (this engine
+  reads no UMAPINFO): names in `hu_stuff.c` (the nine unused "NEWLEVEL"
+  slots after E4M9), par times and the E5M6 -> E5M9 -> E5M7 secret
+  route in `g_game.c`, music `mus_e5m1..9` appended to the music table,
+  `SIGILINT` as the intermission picture, `E5TEXT` on `FLOOR7_2` and
+  `CREDIT` as the ending in `f_finale.c`. The sky is `SKY5_ZD`, the
+  128-pixel-tall version (vanilla's renderer wraps skies at 128), falling
+  back to `SKY5`, `SKY4`, `SKY1`.
+  - `G_SetSky` also fixes a vanilla bug: `G_DoLoadLevel` compared
+    `gamemode` with the *mission* values `pack_tnt`/`pack_plut`, and
+    `retail` == `pack_plut` == 3, so every Ultimate Doom level picked a
+    DOOM II sky name ("SKY3 not found" outside episode 4 with no SKY3).
+    The real IWAD has SKY1..4, which hid it.
+  - Testing: `tools/episode5/standin.py` makes a stand-in Ultimate
+    (shareware + an `E4M1` marker) and a stand-in Sigil (the shareware
+    maps renamed E5M1..9); `episode5.gdb` walks the menu, music, secret
+    route and ending (host-regress `--full`). Given a real `SIGIL.WAD`,
+    standin.py takes its art instead, to look at the result locally.
+  - Testing: `tools/limits/stressmap.py` builds a map past every limit
+    (zdbsp for nodes) into a scratch copy of doom1.wad; `limits.gdb`
+    triggers the gameplay limits and reports the counts (3352 visplanes,
+    6310 drawsegs, 1600 sprites, 6400 scrollers, 788 plats and ceilings,
+    24 buttons, 184 intercepts, 48 special lines). `-DRDOOM_SMALL_LIMITS`
+    starts every list at one element: the demos still sync under ASan.
 * **Settings** live on the FAT boot partition (`rdoom.env`, read by
   `rdoom-launch`; DOOM's own `rdoom/.doomrc`), editable from any PC.
   `rdoom.env` values override `.doomrc`.
@@ -326,6 +394,13 @@ mixer unit tests.
     exits. `scripts/launcher-check.sh` runs the real launcher with a
     scripted menu and a stand-in DOOM (in host-regress).
 
+19. **"No more visplanes" (Sigil) and its silent siblings.** DOOM's fixed
+    lists are now unlimited (see "No static limits"). Lesson from the
+    stress map: an overflow of a global array can crash far away from the
+    cause (6400 scrolling walls overran a 64-entry list at level load and
+    the game segfaulted later in R_PrecacheLevel), and ASan doesn't see
+    it because `-fcommon` globals aren't instrumented.
+
 ## Solved: silent headphone jack (Pi 4)
 
 Symptom: the `Headphones` card opened (pop, then hiss), but nothing played,
@@ -398,24 +473,11 @@ Boot menu (loader):
 - [x] Options: Video/Audio/Bindings pages work
 - [ ] A change is in effect in the very next game (trap 18), and survives
       a reboot
-- [ ] Reverb amount 50% by ear (the user's listening test)
+- [x] Reverb amount 50% by ear (the user's listening test); Enter no longer
+      changes stepped values (music level, reverb amount), only Left/Right
+- [ ] Sigil: `SIGIL_COMPAT.WAD` starts on `DOOM.WAD` and plays episode 3
+- [ ] Without `DOOM.WAD`, choosing it shows the "needs the full DOOM" notice
 
 ## Roadmap
 
-1. **Boot menu, next** (see "Next session: start here" above): Options
-   pages, base game for add-on WADs (Sigil), save folders per game.
-2. **Music follow-up**: measure CPU use on the Pi 4 (FluidSynth renders
-   ~120x real time on a PC). The levels (effects -3 dB, reverb 0.525,
-   sliders at max) are verified on hardware as first-pass final.
-3. **Polish**:
-   - read-only root and safe power-off (FAT writes can be corrupted by
-     pulling the power mid-write)
-   - fast boot
-   - a release image without the debug root login and SSH
-   - quieter boot
-4. **Pi 5 + Touch Display 2** (deluxe option): rebuild the image, check
-   rotation with `RDOOM_APP=test`, set `RDOOM_AUDIO_CARD` to the HDMI card.
-5. **Possible renderer extras**:
-   - mouse turning applied every frame
-   - the screen melt at 60 Hz
-   - interpolated wall-texture scrolling
+See "Next session: start here" for the plan to v1.0.0 and Epic 2.

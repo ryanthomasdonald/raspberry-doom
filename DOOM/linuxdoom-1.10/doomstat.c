@@ -40,6 +40,7 @@ Language_t   language = english;
 
 // Set if homebrew PWAD stuff has been added.
 boolean	modifiedgame;
+int	gameepisodes = 4;	// RDOOM: set in D_DoomMain
 
 
 

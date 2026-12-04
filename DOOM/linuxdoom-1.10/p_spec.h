@@ -246,7 +246,8 @@ typedef struct
  // 1 second, in ticks. 
 #define BUTTONTIME      35             
 
-extern button_t	buttonlist[MAXBUTTONS]; 
+extern button_t*	buttonlist;	// RDOOM: grows (was [MAXBUTTONS])
+extern int	maxbuttons;
 
 void
 P_ChangeSwitchTexture
@@ -306,7 +307,8 @@ typedef struct
 #define MAXPLATS		30
 
 
-extern plat_t*	activeplats[MAXPLATS];
+extern plat_t**	activeplats;	// RDOOM: grows (was [MAXPLATS])
+extern int	maxplats;
 
 void    T_PlatRaise(plat_t*	plat);
 
@@ -517,7 +519,8 @@ typedef struct
 #define CEILWAIT		150
 #define MAXCEILINGS		30
 
-extern ceiling_t*	activeceilings[MAXCEILINGS];
+extern ceiling_t**	activeceilings;	// RDOOM: grows (was [MAXCEILINGS])
+extern int	maxceilings;
 
 int
 EV_DoCeiling

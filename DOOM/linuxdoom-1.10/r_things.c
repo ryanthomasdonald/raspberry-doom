@@ -31,6 +31,7 @@ rcsid[] = "$Id: r_things.c,v 1.5 1997/02/03 16:47:56 b1 Exp $";
 
 
 #include "doomdef.h"
+#include "m_grow.h"
 #include "m_swap.h"
 
 #include "i_system.h"
@@ -286,8 +287,9 @@ void R_InitSpriteDefs (char** namelist)
 //
 // GAME FUNCTIONS
 //
-vissprite_t	vissprites[MAXVISSPRITES];
-vissprite_t*	vissprite_p;
+vissprite_t*	vissprites;	// RDOOM: grows as needed (was
+vissprite_t*	vissprite_p;	//  [MAXVISSPRITES]: sprites past 128 vanished)
+static int	maxvissprites;
 int		newvissprite;
 
 
@@ -316,6 +318,8 @@ void R_InitSprites (char** namelist)
 //
 void R_ClearSprites (void)
 {
+    if (!vissprites)
+	vissprites = M_Grow (vissprites, &maxvissprites, sizeof(*vissprites), LIMIT_START(MAXVISSPRITES));
     vissprite_p = vissprites;
 }
 
@@ -327,8 +331,15 @@ vissprite_t	overflowsprite;
 
 vissprite_t* R_NewVisSprite (void)
 {
-    if (vissprite_p == &vissprites[MAXVISSPRITES])
-	return &overflowsprite;
+    if (vissprite_p == vissprites + maxvissprites)
+    {
+	// RDOOM: grow (was: return &overflowsprite, i.e. not drawn). The
+	// list is only filled while walking the BSP and sorted afterwards,
+	// so nothing points into it yet.
+	int used = vissprite_p - vissprites;
+	vissprites = M_Grow (vissprites, &maxvissprites, sizeof(*vissprites), used + 1);
+	vissprite_p = vissprites + used;
+    }
     
     vissprite_p++;
     return vissprite_p-1;

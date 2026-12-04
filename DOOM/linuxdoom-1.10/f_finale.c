@@ -61,6 +61,37 @@ char*	e2text = E2TEXT;
 char*	e3text = E3TEXT;
 char*	e4text = E4TEXT;
 
+// RDOOM: SIGIL's ending, as in its E5TEXT/LANGUAGE lumps (used if the
+// lump can't be read)
+char*	e5text =
+"Baphomet was only doing Satan's bidding\n"
+"by bringing you back to Hell. Somehow they\n"
+"didn't understand that you're the reason\n"
+"they failed in the first place.\n\n"
+"After mopping up the place with your\n"
+"arsenal, you're ready to face the more\n"
+"advanced demons that were sent to Earth.\n\n"
+"Lock and load. Rip and tear.";
+
+// RDOOM: a text lump as a C string (lumps aren't NUL-terminated), or the
+// fallback
+static char* F_LumpText (char* name, char* fallback)
+{
+    static char*	cached;		// read once (only E5TEXT uses this)
+    int		lump = W_CheckNumForName (name);
+    int		len;
+
+    if (cached)
+	return cached;
+    if (lump < 0)
+	return fallback;
+    len = W_LumpLength (lump);
+    cached = Z_Malloc (len + 1, PU_STATIC, 0);
+    memcpy (cached, W_CacheLumpNum (lump, PU_CACHE), len);
+    cached[len] = 0;
+    return cached;
+}
+
 char*	c1text = C1TEXT;
 char*	c2text = C2TEXT;
 char*	c3text = C3TEXT;
@@ -130,6 +161,10 @@ void F_StartFinale (void)
 	  case 4:
 	    finaleflat = "MFLR8_3";
 	    finaletext = e4text;
+	    break;
+	  case 5:	// RDOOM: SIGIL: its own text (E5TEXT lump)
+	    finaleflat = "FLOOR7_2";
+	    finaletext = F_LumpText ("E5TEXT", e5text);
 	    break;
 	  default:
 	    // Ouch.
@@ -729,6 +764,10 @@ void F_Drawer (void)
 	  case 4:
 	    V_DrawPatch (0,0,0,
 			 W_CacheLumpName("ENDPIC",PU_CACHE));
+	    break;
+	  case 5:	// RDOOM: SIGIL's EndPic (its own CREDIT picture)
+	    V_DrawPatch (0,0,0,
+			 W_CacheLumpName("CREDIT",PU_CACHE));
 	    break;
 	}
     }

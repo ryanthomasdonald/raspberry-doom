@@ -34,6 +34,7 @@ rcsid[] = "$Id: r_segs.c,v 1.3 1997/01/29 20:10:19 b1 Exp $";
 #include "i_system.h"
 
 #include "doomdef.h"
+#include "m_grow.h"
 #include "doomstat.h"
 
 #include "r_local.h"
@@ -382,14 +383,21 @@ R_StoreWallRange
     fixed_t		vtop;
     int			lightnum;
 
-    // don't overflow and crash
-    if (ds_p == &drawsegs[MAXDRAWSEGS])
-	return;		
-		
 #ifdef RANGECHECK
     if (start >=viewwidth || start > stop)
 	I_Error ("Bad R_RenderWallRange: %i to %i", start , stop);
 #endif
+
+    // RDOOM: vanilla stopped drawing walls past MAXDRAWSEGS (256); grow
+    // instead, and make room for this wall's openings (at most three runs
+    // of its width: masked texture columns, top and bottom sprite clips)
+    if (ds_p == drawsegs + maxdrawsegs)
+    {
+	int used = ds_p - drawsegs;
+	drawsegs = M_Grow (drawsegs, &maxdrawsegs, sizeof(*drawsegs), used + 1);
+	ds_p = drawsegs + used;
+    }
+    R_OpeningRoom (3 * (stop - start + 1));
     
     sidedef = curline->sidedef;
     linedef = curline->linedef;

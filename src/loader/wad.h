@@ -27,5 +27,9 @@ void wad_close(wad_file *w);
 const uint8_t *wad_find(const wad_file *w, const char *name, size_t *size);
 /* Just the 4-byte header kind of a file: 1 = IWAD, 2 = PWAD, 0 = neither. */
 int  wad_kind(const char *path);
+/* Only the header and directory (lump names and sizes), without loading
+ * the data: cheap even for big WADs. Returns the kind (1 IWAD, 2 PWAD) and
+ * fills *lumps (malloc'd) and *n, or returns 0 (unreadable). */
+int  wad_read_dir(const char *path, wad_lump **lumps, int *n);
 
 #endif

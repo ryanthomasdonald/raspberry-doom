@@ -33,7 +33,9 @@ rcsid[] = "$Id: r_plane.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 #include "z_zone.h"
 #include "w_wad.h"
 
+#include <stdint.h>
 #include "doomdef.h"
+#include "m_grow.h"
 #include "doomstat.h"
 
 #include "r_local.h"
@@ -49,16 +51,50 @@ planefunction_t		ceilingfunc;
 //
 
 // Here comes the obnoxious "visplane".
-#define MAXVISPLANES	128
-visplane_t		visplanes[MAXVISPLANES];
-visplane_t*		lastvisplane;
+// RDOOM: no limit (was 128: "R_FindPlane: no more visplanes", and
+// R_CheckPlane overflowed silently). Each visplane is allocated once and
+// kept: walls hold pointers to their floor/ceiling planes, so they must
+// never move; the list of pointers grows.
+static visplane_t**	visplanes;
+static int		numvisplanes;	// in use this frame
+static int		allocvisplanes;	// allocated so far
+static int		maxvisplanes;	// capacity of the pointer list
+
+// RDOOM: R_FindPlane looked through every plane; with thousands of them
+// (add-on maps) that adds up, so the planes in use are also chained in
+// buckets by their key. Each chain is in creation order, so the search
+// returns the same (oldest) match the linear scan did.
+#define PLANEHASH	128
+static visplane_t*	hashhead[PLANEHASH];
+static visplane_t*	hashtail[PLANEHASH];
+
+static int PlaneHash (fixed_t height, int picnum, int lightlevel)
+{
+    unsigned	h = (unsigned)height * 7u + (unsigned)picnum * 131u
+		  + (unsigned)lightlevel * 31u;
+    return (int)((h ^ (h >> 16)) & (PLANEHASH - 1));
+}
+
+// a new plane (from NewVisplane) with its key set: chain it
+static void HashPlane (visplane_t* pl)
+{
+    int		h = PlaneHash (pl->height, pl->picnum, pl->lightlevel);
+
+    pl->hashnext = NULL;
+    if (hashtail[h])
+	hashtail[h]->hashnext = pl;
+    else
+	hashhead[h] = pl;
+    hashtail[h] = pl;
+}
 visplane_t*		floorplane;
 visplane_t*		ceilingplane;
 
-// ?
-#define MAXOPENINGS	SCREENWIDTH*64
-short			openings[MAXOPENINGS];
+// RDOOM: grows (was SCREENWIDTH*64, unchecked). Drawsegs keep pointers
+// into it, rebased when it moves (R_OpeningRoom).
+short*			openings;
 short*			lastopening;
+static int		maxopenings;
 
 
 //
@@ -194,7 +230,12 @@ void R_ClearPlanes (void)
 	ceilingclip[i] = -1;
     }
 
-    lastvisplane = visplanes;
+    numvisplanes = 0;
+    memset (hashhead, 0, sizeof(hashhead));
+    memset (hashtail, 0, sizeof(hashtail));
+    if (!openings)
+	openings = M_Grow (openings, &maxopenings, sizeof(*openings),
+			   LIMIT_START(SCREENWIDTH*64));
     lastopening = openings;
     
     // texture calculation
@@ -210,6 +251,62 @@ void R_ClearPlanes (void)
 
 
 
+
+//
+// RDOOM: the next free visplane, allocating one if this frame needs more
+// than any frame before it.
+//
+static visplane_t* NewVisplane (void)
+{
+    if (numvisplanes == allocvisplanes)
+    {
+	visplanes = M_Grow (visplanes, &maxvisplanes, sizeof(*visplanes),
+			    allocvisplanes + 1);
+	// zeroed, as the original static array was: R_DrawPlanes reads the
+	// pad bytes around bottom[] (bottom[minx-1], bottom[maxx+1]) and
+	// relies on them being 0 (it only resets the ones around top[])
+	visplanes[allocvisplanes] = calloc (1, sizeof(visplane_t));
+	if (!visplanes[allocvisplanes])
+	    I_Error ("NewVisplane: out of memory");
+	allocvisplanes++;
+    }
+    return visplanes[numvisplanes++];
+}
+
+//
+// RDOOM: room for `need` more openings. The array may move: rebase
+// lastopening and the drawsegs' pointers into it (sprtopclip,
+// sprbottomclip and maskedtexturecol, which are stored offset by up to
+// SCREENWIDTH entries before the data, as in R_StoreWallRange).
+//
+void R_OpeningRoom (int need)
+{
+    int		used = lastopening - openings;
+    int		oldmax = maxopenings;
+    uintptr_t	lo, hi, delta;
+    short*	old = openings;
+    drawseg_t*	ds;
+
+    if (used + need <= maxopenings)
+	return;
+    openings = M_Grow (openings, &maxopenings, sizeof(*openings), used + need);
+    lastopening = openings + used;
+    if (openings == old)
+	return;
+    lo = (uintptr_t)old - SCREENWIDTH * sizeof(short);
+    hi = (uintptr_t)old + (size_t)oldmax * sizeof(short);
+    delta = (uintptr_t)openings - (uintptr_t)old;
+#define REBASE(p) \
+    if ((uintptr_t)(p) >= lo && (uintptr_t)(p) <= hi) \
+	(p) = (short*)((uintptr_t)(p) + delta)
+    for (ds = drawsegs; ds < ds_p; ds++)
+    {
+	REBASE (ds->sprtopclip);
+	REBASE (ds->sprbottomclip);
+	REBASE (ds->maskedtexturecol);
+    }
+#undef REBASE
+}
 
 //
 // R_FindPlane
@@ -228,28 +325,22 @@ R_FindPlane
 	lightlevel = 0;
     }
 	
-    for (check=visplanes; check<lastvisplane; check++)
+    for (check = hashhead[PlaneHash (height, picnum, lightlevel)];
+	 check; check = check->hashnext)
     {
 	if (height == check->height
 	    && picnum == check->picnum
 	    && lightlevel == check->lightlevel)
 	{
-	    break;
+	    return check;
 	}
     }
-    
-			
-    if (check < lastvisplane)
-	return check;
-		
-    if (lastvisplane - visplanes == MAXVISPLANES)
-	I_Error ("R_FindPlane: no more visplanes");
-		
-    lastvisplane++;
 
+    check = NewVisplane ();
     check->height = height;
     check->picnum = picnum;
     check->lightlevel = lightlevel;
+    HashPlane (check);
     check->minx = SCREENWIDTH;
     check->maxx = -1;
     
@@ -310,11 +401,14 @@ R_CheckPlane
     }
 	
     // make a new visplane
-    lastvisplane->height = pl->height;
-    lastvisplane->picnum = pl->picnum;
-    lastvisplane->lightlevel = pl->lightlevel;
-    
-    pl = lastvisplane++;
+    {
+	visplane_t*	np = NewVisplane ();
+	np->height = pl->height;
+	np->picnum = pl->picnum;
+	np->lightlevel = pl->lightlevel;
+	HashPlane (np);
+	pl = np;
+    }
     pl->minx = start;
     pl->maxx = stop;
 
@@ -372,22 +466,10 @@ void R_DrawPlanes (void)
     int			stop;
     int			angle;
 				
-#ifdef RANGECHECK
-    if (ds_p - drawsegs > MAXDRAWSEGS)
-	I_Error ("R_DrawPlanes: drawsegs overflow (%i)",
-		 ds_p - drawsegs);
-    
-    if (lastvisplane - visplanes > MAXVISPLANES)
-	I_Error ("R_DrawPlanes: visplane overflow (%i)",
-		 lastvisplane - visplanes);
-    
-    if (lastopening - openings > MAXOPENINGS)
-	I_Error ("R_DrawPlanes: opening overflow (%i)",
-		 lastopening - openings);
-#endif
-
-    for (pl = visplanes ; pl < lastvisplane ; pl++)
+    // RDOOM: the overflow checks that were here are gone with the limits
+    for (int i = 0 ; i < numvisplanes ; i++)
     {
+	pl = visplanes[i];
 	if (pl->minx > pl->maxx)
 	    continue;
 

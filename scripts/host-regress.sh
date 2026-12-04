@@ -32,7 +32,7 @@ run_doom() {	# run_doom <binary> <args...>; env vars pass through
 
 echo ">>> Building (host, fake PPM panel)"
 make -s -C "${ROOT}/src" clean >/dev/null
-make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer, MUS sequencer, menu lettering)" || bad "unit tests (scaler, mixer, MUS sequencer, menu lettering)"
+make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer, MUS sequencer, menu lettering, add-on base game)" || bad "unit tests (scaler, mixer, MUS sequencer, menu lettering, add-on base game)"
 # Music alone at full volume: audible, below clipping, through the bundled
 # soundfont. (D_E1M2 is the loudest shareware song.) Dry, because reverb
 # levels differ between FluidSynth versions (host vs device).
@@ -73,6 +73,28 @@ if [ "$seen" = "0/1/-iwad ${ROOT}/WADs/doom1.wad" ]; then
 	ok "launcher: the first game after the menu gets its settings (classic, FPS counter)"
 else
 	bad "launcher: the first game got '$seen' (UNCAPPED/SHOW_FPS/args), want 0/1/-iwad .../doom1.wad"
+fi
+
+echo ">>> Launcher: an add-on starts on the IWAD it needs"
+# stand-ins: an Ultimate DOOM (episode 4) and a Sigil-style add-on that
+# replaces episode 3; the shareware doom1.wad must not be used for it
+AW="${WORK}/addon-wads"
+mkdir -p "$AW"
+cp "${ROOT}/WADs/doom1.wad" "$AW/"
+python3 -I - "$AW" <<'PY'
+import struct, sys
+def wad(path, kind, names):
+    d = b''.join(struct.pack('<II8s', 12, 0, n.encode()) for n in names)
+    open(path, 'wb').write(kind + struct.pack('<II', len(names), 12) + d)
+wad(sys.argv[1] + '/DOOM.WAD', b'IWAD', ['PLAYPAL', 'E1M1', 'E2M1', 'E3M1', 'E4M1'])
+wad(sys.argv[1] + '/SIGIL_COMPAT.wad', b'PWAD', ['E3M1', 'THINGS', 'E3M9'])
+PY
+seen=$(LC_WADS="$AW" LC_SCRIPT=wait,enter,end,enter "${ROOT}/scripts/launcher-check.sh" \
+	"${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch-addon")
+if [ "${seen#*/*/}" = "-iwad $AW/DOOM.WAD -file $AW/SIGIL_COMPAT.wad" ]; then
+	ok "launcher: SIGIL_COMPAT.wad started as -iwad DOOM.WAD -file SIGIL_COMPAT.wad"
+else
+	bad "launcher: add-on started with '${seen#*/*/}'"
 fi
 
 echo ">>> Loader Options pages: changes are saved for the launcher"
@@ -175,6 +197,80 @@ print(f"  (recorded {w.getnframes()/w.getframerate():.1f} s, peak {peak}, {clip}
 sys.exit(0 if peak > 2000 and clip == 0 else 1)
 PY
 	then ok "sound recorded, audible and unclipped"; else bad "sound recording"; fi
+
+	echo ">>> Static limits removed: a stress map past every old limit (under ASan)"
+	# tools/limits: a map with thousands of visplanes, drawsegs, sprites,
+	# scrolling walls, moving floors and crushers, 24 switches, a long
+	# hitscan and a crowded spot; vanilla segfaults loading it.
+	if command -v zdbsp >/dev/null 2>&1; then
+		python3 -I "${ROOT}/tools/limits/stressmap.py" "${ROOT}/WADs/doom1.wad" \
+			"${WORK}/stress.wad" "${WORK}/stress.json" >/dev/null
+		HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
+			RDOOM_FAKE_FRAME=200 RDOOM_FAKE_OUT="${WORK}/stress.ppm" \
+			ASAN_OPTIONS=detect_leaks=0 timeout 900 gdb -q -batch \
+			-x "${ROOT}/tools/limits/limits.gdb" --args "${WORK}/asan/rdoom" \
+			-iwad "${WORK}/stress.wad" -warp 1 1 > "${WORK}/limits.txt" 2>&1 || true
+		# every reported count must be past its vanilla limit
+		over=$(python3 -I -c '
+import re, sys
+n = 0
+for l in open(sys.argv[1]):
+    m = re.match(r"LIMIT (\w+) (\d+) \(vanilla (\d+)\)", l)
+    if m and m.group(1) != "openings" and int(m.group(2)) > int(m.group(3)):
+        n += 1
+print(n)' "${WORK}/limits.txt")
+		if [ "$over" = 9 ] && grep -q "wrote frame 200" "${WORK}/limits.txt" &&
+		   ! grep -E "ERROR|runtime error" "${WORK}/limits.txt" | grep -qvE "${filter}"; then
+			ok "limits: 9 of 9 old limits exceeded, 200 frames, clean ($(grep -o 'visplanes [0-9]*' "${WORK}/limits.txt"))"
+		else
+			bad "limits: $over of 9 exceeded; $(grep -m1 -E 'ERROR|runtime error' "${WORK}/limits.txt")"
+		fi
+	else
+		echo "  SKIP  limits stress map (needs zdbsp: apt-get install zdbsp)"
+	fi
+
+	echo ">>> Static limits removed: lists starting at one element still play the demos"
+	# -DRDOOM_SMALL_LIMITS: every list starts tiny and grows (and moves)
+	# all the time; demo sync and ASan prove the rebasing is right
+	make -s -C "${ENGINE}" VIDEO=ppm O="${WORK}/small" -j"$(nproc)" \
+		CFLAGS="-O1 -g -DRDOOM_SMALL_LIMITS -fsanitize=address,undefined" \
+		LDFLAGS="-fsanitize=address,undefined" >/dev/null 2>&1
+	sm_ok=1
+	for d in demo1:5026 demo2:3836 demo3:2134; do
+		out=$( { run_doom "${WORK}/small/rdoom" -timedemo "${d%%:*}" || true; } )
+		got=$(echo "$out" | sed -n 's/.*timed \([0-9]*\) gametics.*/\1/p')
+		if [ "$got" != "${d#*:}" ] || echo "$out" | grep -E "ERROR|runtime error" | grep -qvE "${filter}"; then
+			sm_ok=0
+		fi
+	done
+	[ $sm_ok = 1 ] && ok "limits: growing lists keep all three demos in sync, ASan clean" \
+		|| bad "limits: small-limits build desynced or tripped ASan"
+
+	echo ">>> SIGIL as episode 5 of The Ultimate Doom (stand-ins, under ASan)"
+	# tools/episode5: shareware maps renamed E5M1..E5M9 in a PWAD, on the
+	# shareware IWAD dressed up as Ultimate; walks the menu, music, secret
+	# exit to E5M9, its return to E5M7, and the ending after E5M8.
+	python3 -I "${ROOT}/tools/episode5/standin.py" "${ROOT}/WADs/doom1.wad" \
+		"${WORK}/ult.wad" "${WORK}/sig.wad" >/dev/null
+	HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
+		RDOOM_FAKE_FRAME=600 RDOOM_FAKE_OUT="${WORK}/ep5.ppm" \
+		ASAN_OPTIONS=detect_leaks=0 timeout 900 gdb -q -batch \
+		-x "${ROOT}/tools/episode5/episode5.gdb" --args "${WORK}/asan/rdoom" \
+		-iwad "${WORK}/ult.wad" -file "${WORK}/sig.wad" -warp 5 1 > "${WORK}/ep5.txt" 2>&1 || true
+	ep5_want='EP5 episodes 5 menu-items 5
+EP5 level E5M1 name "E5M1: Baphomet'"'"'s Demesne"
+EP5 sky SKY1 music d_e5m1
+EP5 level E5M6 music d_e5m6
+EP5 secret exit from E5M6 -> E5M9 (want 9), par 420 s
+EP5 exit from E5M9 -> E5M7 (want 7)
+EP5 after E5M8: gamestate 2 (2 = finale), text "STAND-IN SIGIL ENDING"'
+	if [ "$(grep '^EP5' "${WORK}/ep5.txt")" = "${ep5_want}" ] &&
+	   grep -q "wrote frame 600" "${WORK}/ep5.txt" &&
+	   ! grep -E "ERROR|runtime error" "${WORK}/ep5.txt" | grep -qvE "${filter}"; then
+		ok "episode 5: menu, names, music, secret exit, return, ending; ASan clean"
+	else
+		bad "episode 5: $(diff <(grep '^EP5' "${WORK}/ep5.txt") <(echo "${ep5_want}") | head -3 | tr '\n' ' ') $(grep -E 'ERROR|runtime error' "${WORK}/ep5.txt" | grep -vE "${filter}" | head -1)"
+	fi
 
 	echo ">>> Quit prompt: every quit message draws cleanly (DOOM and DOOM II modes)"
 	# id's dstrings.c lost two commas, gluing messages into lines that

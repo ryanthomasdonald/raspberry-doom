@@ -34,6 +34,7 @@ rcsid[] = "$Id: p_spec.c,v 1.6 1997/02/03 22:45:12 b1 Exp $";
 #include "doomstat.h"
 
 #include "i_system.h"
+#include "m_grow.h"
 #include "z_zone.h"
 #include "m_argv.h"
 #include "m_random.h"
@@ -140,8 +141,8 @@ anim_t*		lastanim;
 //
 #define MAXLINEANIMS            64
 
-extern  short	numlinespecials;
-extern  line_t*	linespeciallist[MAXLINEANIMS];
+extern  int	numlinespecials;
+extern  line_t**	linespeciallist;
 
 
 
@@ -1125,7 +1126,7 @@ void P_UpdateSpecials (void)
 
     
     //	DO BUTTONS
-    for (i = 0; i < MAXBUTTONS; i++)
+    for (i = 0; i < maxbuttons; i++)
 	if (buttonlist[i].btimer)
 	{
 	    buttonlist[i].btimer--;
@@ -1231,8 +1232,9 @@ int EV_DoDonut(line_t*	line)
 // After the map has been loaded, scan for specials
 //  that spawn thinkers
 //
-short		numlinespecials;
-line_t*		linespeciallist[MAXLINEANIMS];
+int		numlinespecials;	// RDOOM: int, and the list grows
+line_t**	linespeciallist;	// (was [MAXLINEANIMS], unchecked:
+static int	maxlinespecials;	//  memory corruption past 64)
 
 
 // Parses command line parameters.
@@ -1340,6 +1342,8 @@ void P_SpawnSpecials (void)
 	{
 	  case 48:
 	    // EFFECT FIRSTCOL SCROLL+
+	    linespeciallist = M_Grow (linespeciallist, &maxlinespecials,
+				      sizeof(*linespeciallist), numlinespecials + 1);
 	    linespeciallist[numlinespecials] = &lines[i];
 	    numlinespecials++;
 	    break;
@@ -1348,13 +1352,18 @@ void P_SpawnSpecials (void)
 
     
     //	Init other misc stuff
-    for (i = 0;i < MAXCEILINGS;i++)
+    for (i = 0;i < maxceilings;i++)
 	activeceilings[i] = NULL;
 
-    for (i = 0;i < MAXPLATS;i++)
+    for (i = 0;i < maxplats;i++)
 	activeplats[i] = NULL;
     
-    for (i = 0;i < MAXBUTTONS;i++)
+    // RDOOM: the lists start at the old sizes and grow; buttonlist must
+    // exist (P_ChangeSwitchTexture plays from buttonlist->soundorg)
+    activeceilings = M_Grow (activeceilings, &maxceilings, sizeof(*activeceilings), LIMIT_START(MAXCEILINGS));
+    activeplats = M_Grow (activeplats, &maxplats, sizeof(*activeplats), LIMIT_START(MAXPLATS));
+    buttonlist = M_Grow (buttonlist, &maxbuttons, sizeof(*buttonlist), LIMIT_START(MAXBUTTONS));
+    for (i = 0;i < maxbuttons;i++)
 	memset(&buttonlist[i],0,sizeof(button_t));
 
     // UNUSED: no horizonal sliders.

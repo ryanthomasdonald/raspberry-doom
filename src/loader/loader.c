@@ -6,7 +6,8 @@
  * Menu tree (DOOM's own lettering, sounds and skull cursor):
  *   WADs     -> the WADs folder, listed in the small HUD font; Enter plays
  *   Options  -> Video, Audio, Bindings: settings in the small font,
- *               changed with Left/Right (or Enter), saved when leaving the
+ *               changed with Left/Right (Enter also flips on/off choices,
+ *               but not stepped values), saved when leaving the
  *               page (settings.c) and passed to DOOM by the launcher
  * Keys: Up/Down (Page Up/Down, Home/End in the list), Enter, Left/Right,
  * Backspace = back.
@@ -28,6 +29,7 @@
  */
 #define _GNU_SOURCE
 #include "art.h"
+#include "addon.h"
 #include "audio.h"
 #include "input.h"
 #include "settings.h"
@@ -73,7 +75,8 @@ static struct {
     atomic_int audio;           /* output ready (opened in the background) */
     pthread_t audio_thread;
     int audio_started;
-    double msg_until;           /* "could not save" shown until then */
+    double msg_until;           /* notice (msg) shown until then */
+    char msg[3][64];            /* up to 3 lines, HUD font */
     struct { const uint8_t *data; uint32_t len; int rate; } snd[6];
 } L;
 
@@ -256,6 +259,34 @@ static key next_scripted(int frame)
 
 /* ---------------------------------------------------------------- drawing */
 
+/* A short notice over whatever screen is up: up to 3 lines on a darkened
+ * band, so it reads over the WAD list too. */
+static void notice(const char *l1, const char *l2, const char *l3)
+{
+    snprintf(L.msg[0], sizeof(L.msg[0]), "%s", l1 ? l1 : "");
+    snprintf(L.msg[1], sizeof(L.msg[1]), "%s", l2 ? l2 : "");
+    snprintf(L.msg[2], sizeof(L.msg[2]), "%s", l3 ? l3 : "");
+    L.msg_until = now() + 4.0;
+}
+
+static void draw_small_centred(const char *s, int y, float b);
+
+static void draw_notice(void)
+{
+    int lines = 0;
+    for (int i = 0; i < 3; i++)
+        if (L.msg[i][0])
+            lines = i + 1;
+    const int y0 = 96 - lines * 6, y1 = y0 + lines * 12 + 6;
+    for (int y = y0; y < y1; y++)
+        for (int x = 12; x < ART_W - 12; x++) {
+            uint32_t c = L.fb[y * ART_W + x];
+            L.fb[y * ART_W + x] = 0xff000000u | ((c >> 2) & 0x3f3f3f);
+        }
+    for (int i = 0; i < lines; i++)
+        draw_small_centred(L.msg[i], y0 + 5 + i * 12, i == 0 ? 1.0f : 0.85f);
+}
+
 static int big_items(const char *const *items, int n, int first_base,
                      int cursor, double t)
 {
@@ -292,6 +323,11 @@ static void small_centred(const char *s, int y, float b)
 {
     int w = art_small_width(&L.art, s);
     art_small_text(&L.art, L.fb, (ART_W - w) / 2, y, s, b);
+}
+
+static void draw_small_centred(const char *s, int y, float b)
+{
+    small_centred(s, y, b);
 }
 
 /* Cut text to fit max_w pixels, ending it with "..." */
@@ -430,9 +466,8 @@ static void draw(double t)
     default:
         break;
     }
-    /* shown on whichever screen the failed save led to */
     if (now() < L.msg_until)
-        small_centred("COULD NOT SAVE THE SETTINGS", 166, 1.0f);
+        draw_notice();
 }
 
 /* ---------------------------------------------------------------- actions */
@@ -479,9 +514,28 @@ static int write_choice(int i)
         perror(out);
         return -1;
     }
-    fprintf(f, "%s\n%s\n", path, wad_kind(path) == 2 ? "PWAD" : "IWAD");
+    if (wad_kind(path) == 2) {
+        /* an add-on: start it on the IWAD it needs (addon.c) */
+        char base[512], why1[64], why2[64], bpath[1024];
+        if (addon_base(L.dir, L.wads, L.nwads, L.wads[i], base, sizeof(base),
+                       why1, why2, sizeof(why1)) != 0) {
+            fclose(f);
+            remove(out);
+            char title[64];
+            snprintf(title, sizeof(title), "CAN'T START %s", L.wads[i]);
+            fit_text(title, ART_W - 30);
+            notice(title, why1, why2);
+            fprintf(stderr, "loader: %s: %s %s\n", L.wads[i], why1, why2);
+            return -1;
+        }
+        wad_path(bpath, sizeof(bpath), base);
+        fprintf(f, "%s\nPWAD\n%s\n", path, bpath);
+        fprintf(stderr, "loader: chose %s on %s\n", path, bpath);
+    } else {
+        fprintf(f, "%s\nIWAD\n", path);
+        fprintf(stderr, "loader: chose %s\n", path);
+    }
     fclose(f);
-    fprintf(stderr, "loader: chose %s\n", path);
     return 0;
 }
 
@@ -491,7 +545,7 @@ static void save_or_complain(void)
 {
     if (settings_save() != 0) {
         play(SND_NOPE);
-        L.msg_until = now() + 3.0;
+        notice("COULD NOT SAVE THE SETTINGS", "IS THE SD CARD WRITE-PROTECTED?", NULL);
     }
 }
 
@@ -548,8 +602,15 @@ static int handle(key k)
                 play(SND_SELECT);
                 return 1;
             }
+            play(SND_NOPE);         /* e.g. an add-on with no base game */
         } else if (is_page(L.menu)) {
-            change(1);
+            /* Enter flips on/off choices; stepped values (music level,
+             * reverb amount) change only with Left/Right, so Enter can't
+             * creep them up by accident */
+            int n;
+            setting *st = settings_page(L.menu - MENU_VIDEO, &n);
+            if (*c < n && st[*c].kind == OPT_CHOICE)
+                change(1);
         }
         break;
     default:

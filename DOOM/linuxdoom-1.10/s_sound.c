@@ -244,6 +244,8 @@ void S_Start(void)
     
     if (gameepisode < 4)
       mnum = mus_e1m1 + (gameepisode-1)*9 + gamemap-1;
+    else if (gameepisode == 5)	// RDOOM: SIGIL's own music
+      mnum = mus_e5m1 + gamemap-1;
     else
       mnum = spmus[gamemap-1];
     }	

@@ -30,6 +30,7 @@ rcsid[] = "$Id: p_map.c,v 1.5 1997/02/03 22:45:11 b1 Exp $";
 #include "m_bbox.h"
 #include "m_random.h"
 #include "i_system.h"
+#include "m_grow.h"
 
 #include "doomdef.h"
 #include "p_local.h"
@@ -66,8 +67,9 @@ line_t*		ceilingline;
 // but don't process them until the move is proven valid
 #define MAXSPECIALCROSS		8
 
-line_t*		spechit[MAXSPECIALCROSS];
-int		numspechit;
+line_t**	spechit;	// RDOOM: grows as needed (was
+int		numspechit;	//  [MAXSPECIALCROSS], unchecked past 8)
+static int	maxspechit;
 
 
 
@@ -239,6 +241,7 @@ boolean PIT_CheckLine (line_t* ld)
     // if contacted a special line, add it to the list
     if (ld->special)
     {
+	spechit = M_Grow (spechit, &maxspechit, sizeof(*spechit), numspechit + 1);
 	spechit[numspechit] = ld;
 	numspechit++;
     }
