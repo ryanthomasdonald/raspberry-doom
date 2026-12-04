@@ -43,6 +43,38 @@ byte*		save_p;
 
 
 //
+// P_ArchiveSize
+// RDOOM: an upper bound on what P_ArchivePlayers, P_ArchiveWorld,
+// P_ArchiveThinkers and P_ArchiveSpecials write. Each thinker is saved at
+// most once (as a thing or as a special), as a class byte, up to 3 pad
+// bytes and its structure.
+//
+#define MAXOF(a,b)	((a) > (b) ? (a) : (b))
+size_t P_ArchiveSize (void)
+{
+    size_t	biggest, n;
+    thinker_t*	th;
+
+    biggest = MAXOF (sizeof(mobj_t), sizeof(ceiling_t));
+    biggest = MAXOF (biggest, sizeof(vldoor_t));
+    biggest = MAXOF (biggest, sizeof(floormove_t));
+    biggest = MAXOF (biggest, sizeof(plat_t));
+    biggest = MAXOF (biggest, sizeof(lightflash_t));
+    biggest = MAXOF (biggest, sizeof(strobe_t));
+    biggest = MAXOF (biggest, sizeof(glow_t));
+
+    n = 0;
+    for (th = thinkercap.next ; th != &thinkercap ; th = th->next)
+	n++;
+
+    return MAXPLAYERS * (3 + sizeof(player_t))		// players
+	+ 3 + (size_t)numsectors * 7 * sizeof(short)		// world (+ pad)
+	+ (size_t)numlines * 13 * sizeof(short)
+	+ n * (1 + 3 + biggest) + 2;				// thinkers, 2 end markers
+}
+
+
+//
 // P_ArchivePlayers
 //
 void P_ArchivePlayers (void)

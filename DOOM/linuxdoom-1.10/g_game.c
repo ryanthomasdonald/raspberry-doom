@@ -71,9 +71,11 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include "g_game.h"
 
 
-// RDOOM: thinkers are saved as raw structs, which are larger with 64-bit
-// pointers; the original 180KB buffer (carved out of screens[1]!) is too small.
-#define SAVEGAMESIZE	0x400000
+// RDOOM: the savegame buffer is sized for the level (P_ArchiveSize): the
+// original fixed 180KB (carved out of screens[1]!) was too small for 64-bit
+// structures, and any fixed size can be overrun by a big map. This covers
+// the header and the consistency marker.
+#define SAVEHEADERSIZE	(SAVESTRINGSIZE + VERSIONSIZE + 3 + MAXPLAYERS + 3 + 1)
 #define SAVESTRINGSIZE	24
 // RDOOM: savegames hold raw 64-bit structures; bump this whenever their
 // layout changes so that older saves are refused instead of misread.
@@ -1338,6 +1340,8 @@ void G_DoSaveGame (void)
     char*	description; 
     int		length; 
     int		i; 
+    size_t	savesize;
+    boolean	saved;
 	
     if (M_CheckParm("-cdrom"))
 	sprintf(name,"c:\\doomdata\\"SAVEGAMENAME"%d.dsg",savegameslot);
@@ -1345,7 +1349,8 @@ void G_DoSaveGame (void)
 	sprintf (name,SAVEGAMENAME"%d.dsg",savegameslot); 
     description = savedescription; 
 	 
-    save_p = savebuffer = malloc(SAVEGAMESIZE);
+    savesize = SAVEHEADERSIZE + P_ArchiveSize ();
+    save_p = savebuffer = malloc(savesize);
     if (!savebuffer)
 	I_Error ("Out of memory for savegame buffer");
 	 
@@ -1373,15 +1378,16 @@ void G_DoSaveGame (void)
     *save_p++ = 0x1d;		// consistancy marker 
 	 
     length = save_p - savebuffer; 
-    if (length > SAVEGAMESIZE) 
+    if (length > savesize) 
 	I_Error ("Savegame buffer overrun"); 
-    M_WriteFile (name, savebuffer, length); 
+    saved = M_WriteFile (name, savebuffer, length); 
     free (savebuffer);
     savebuffer = NULL;
     gameaction = ga_nothing; 
     savedescription[0] = 0;		 
 	 
-    players[consoleplayer].message = GGSAVED; 
+    // RDOOM: vanilla said "game saved" even when the write failed
+    players[consoleplayer].message = saved ? GGSAVED : (char*)"GAME NOT SAVED: CAN'T WRITE TO THE SD CARD";
 
     // draw the pattern into the back screen
     R_FillBackScreen ();	

@@ -34,6 +34,9 @@ static const char rcsid[] = "$Id: d_main.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #ifdef NORMALUNIX
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <ctype.h>
 #include <unistd.h>
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -907,6 +910,68 @@ void FindResponseFile (void)
 
 
 //
+// D_SetSaveDir
+// RDOOM: every game gets its own savegame folder. With RDOOM_SAVEDIR set
+// (the launcher sets it to the SD card's rdoom/saves), DOOM changes into
+// RDOOM_SAVEDIR/<game>, named after the loaded WADs: "doom2" for an IWAD,
+// "doom + sigil_v1_23" for an add-on on it. Vanilla saved to the current
+// directory, so every game shared the same six slots and a DOOM II save
+// overwrote a DOOM one. Called after the WADs are opened (their paths may
+// be relative).
+//
+static void D_SetSaveDir (void)
+{
+    char*	base = getenv ("RDOOM_SAVEDIR");
+    char	name[256];
+    char	dir[1024];
+    int		i;
+    size_t	n = 0;
+
+    if (!base || !*base)
+	return;
+
+    name[0] = 0;
+    for (i = 0; wadfiles[i]; i++)
+    {
+	char*	f = wadfiles[i];
+	char*	slash = strrchr (f, '/');
+	char*	dot;
+	size_t	len;
+
+	if (slash)
+	    f = slash + 1;
+	dot = strrchr (f, '.');
+	if (!dot || strcasecmp (dot, ".wad") != 0)
+	    continue;		// demo lumps (-playdemo) and the like
+	len = dot - f;
+	if (n + len + 4 >= sizeof(name))
+	    break;
+	if (n)
+	{
+	    strcpy (name + n, " + ");
+	    n += 3;
+	}
+	while (len--)
+	{
+	    char c = tolower ((unsigned char)*f++);
+	    name[n++] = (c == '/' || c == '\\' || (unsigned char)c < ' ') ? '_' : c;
+	}
+	name[n] = 0;
+    }
+    if (!n)
+	strcpy (name, "other");
+
+    mkdir (base, 0777);
+    snprintf (dir, sizeof(dir), "%s/%s", base, name);
+    mkdir (dir, 0777);
+    if (chdir (dir) == 0)
+	printf ("D_SetSaveDir: savegames in %s\n", dir);
+    else
+	printf ("D_SetSaveDir: can't use %s, saving in the current folder\n", dir);
+}
+
+
+//
 // D_DoomMain
 //
 void D_DoomMain (void)
@@ -1135,6 +1200,7 @@ void D_DoomMain (void)
 
     printf ("W_Init: Init WADfiles.\n");
     W_InitMultipleFiles (wadfiles);
+    D_SetSaveDir ();
     
 
     // Check for -file in shareware

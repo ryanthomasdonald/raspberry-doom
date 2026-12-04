@@ -206,7 +206,7 @@ PY
 		python3 -I "${ROOT}/tools/limits/stressmap.py" "${ROOT}/WADs/doom1.wad" \
 			"${WORK}/stress.wad" "${WORK}/stress.json" >/dev/null
 		HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
-			RDOOM_FAKE_FRAME=200 RDOOM_FAKE_OUT="${WORK}/stress.ppm" \
+			RDOOM_FAKE_FRAME=200 RDOOM_FAKE_OUT="${WORK}/stress.ppm" RDOOM_SAVEDIR="${WORK}/saves-stress" \
 			ASAN_OPTIONS=detect_leaks=0 timeout 900 gdb -q -batch \
 			-x "${ROOT}/tools/limits/limits.gdb" --args "${WORK}/asan/rdoom" \
 			-iwad "${WORK}/stress.wad" -warp 1 1 > "${WORK}/limits.txt" 2>&1 || true
@@ -220,8 +220,9 @@ for l in open(sys.argv[1]):
         n += 1
 print(n)' "${WORK}/limits.txt")
 		if [ "$over" = 9 ] && grep -q "wrote frame 200" "${WORK}/limits.txt" &&
+		   grep -q "^LIMIT saved [1-9]" "${WORK}/limits.txt" &&
 		   ! grep -E "ERROR|runtime error" "${WORK}/limits.txt" | grep -qvE "${filter}"; then
-			ok "limits: 9 of 9 old limits exceeded, 200 frames, clean ($(grep -o 'visplanes [0-9]*' "${WORK}/limits.txt"))"
+			ok "limits: 9 of 9 old limits exceeded, 200 frames, saved, clean ($(grep -o 'visplanes [0-9]*' "${WORK}/limits.txt"), $(grep -o 'saved [0-9]* bytes' "${WORK}/limits.txt"))"
 		else
 			bad "limits: $over of 9 exceeded; $(grep -m1 -E 'ERROR|runtime error' "${WORK}/limits.txt")"
 		fi
@@ -253,7 +254,7 @@ print(n)' "${WORK}/limits.txt")
 	python3 -I "${ROOT}/tools/episode5/standin.py" "${ROOT}/WADs/doom1.wad" \
 		"${WORK}/ult.wad" "${WORK}/sig.wad" >/dev/null
 	HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
-		RDOOM_FAKE_FRAME=600 RDOOM_FAKE_OUT="${WORK}/ep5.ppm" \
+		RDOOM_FAKE_FRAME=600 RDOOM_FAKE_OUT="${WORK}/ep5.ppm" RDOOM_SAVEDIR="${WORK}/saves5" \
 		ASAN_OPTIONS=detect_leaks=0 timeout 900 gdb -q -batch \
 		-x "${ROOT}/tools/episode5/episode5.gdb" --args "${WORK}/asan/rdoom" \
 		-iwad "${WORK}/ult.wad" -file "${WORK}/sig.wad" -warp 5 1 > "${WORK}/ep5.txt" 2>&1 || true
@@ -266,8 +267,9 @@ EP5 exit from E5M9 -> E5M7 (want 7)
 EP5 after E5M8: gamestate 2 (2 = finale), text "STAND-IN SIGIL ENDING"'
 	if [ "$(grep '^EP5' "${WORK}/ep5.txt")" = "${ep5_want}" ] &&
 	   grep -q "wrote frame 600" "${WORK}/ep5.txt" &&
+	   grep -q "savegames in ${WORK}/saves5/ult + sig$" "${WORK}/ep5.txt" &&
 	   ! grep -E "ERROR|runtime error" "${WORK}/ep5.txt" | grep -qvE "${filter}"; then
-		ok "episode 5: menu, names, music, secret exit, return, ending; ASan clean"
+		ok "episode 5: menu, names, music, secret exit, return, ending, save folder; ASan clean"
 	else
 		bad "episode 5: $(diff <(grep '^EP5' "${WORK}/ep5.txt") <(echo "${ep5_want}") | head -3 | tr '\n' ' ') $(grep -E 'ERROR|runtime error' "${WORK}/ep5.txt" | grep -vE "${filter}" | head -1)"
 	fi
@@ -352,14 +354,23 @@ finish
 fingerprint
 kill
 GDB
+	# in the game's own save folder (RDOOM_SAVEDIR/<wads>, as on the Pi)
 	( cd "${WORK}" && HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=999999 \
+		RDOOM_SAVEDIR="${WORK}/saves" \
 		gdb -q -batch -x save.gdb --args "${DOOM}" -warp 1 1 -skill 3 2>&1 | grep "leveltime=" > saved.txt || true
 	  HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=999999 \
+		RDOOM_SAVEDIR="${WORK}/saves" \
 		gdb -q -batch -x load.gdb --args "${DOOM}" -loadgame 1 2>&1 | grep "leveltime=" > loaded.txt || true )
 	if [ -s "${WORK}/saved.txt" ] && cmp -s "${WORK}/saved.txt" "${WORK}/loaded.txt"; then
 		ok "save/load restores the exact state: $(cat "${WORK}/loaded.txt")"
 	else
 		bad "save/load: saved='$(cat "${WORK}/saved.txt")' loaded='$(cat "${WORK}/loaded.txt")'"
+	fi
+	if [ -s "${WORK}/saves/doom1/doomsav1.dsg" ] && [ -z "$(find "${WORK}/saves" -name '*.tmp')" ] &&
+	   [ -z "$(find "${WORK}/saves" -maxdepth 1 -type f)" ]; then
+		ok "savegame written to saves/doom1/, no temporary file left"
+	else
+		bad "save folder: $(cd "${WORK}/saves" 2>/dev/null && find . | tr '\n' ' ')"
 	fi
 fi
 

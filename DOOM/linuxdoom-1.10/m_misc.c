@@ -34,6 +34,7 @@ rcsid[] = "$Id: m_misc.c,v 1.6 1997/02/03 22:45:10 b1 Exp $";
 #include <unistd.h>
 
 #include <ctype.h>
+#include <string.h>
 
 
 #include "doomdef.h"
@@ -115,20 +116,48 @@ M_WriteFile
   void*		source,
   int		length )
 {
+    // RDOOM: written safely. Savegames live on the SD card's FAT
+    // partition, and the power can be pulled at any moment: write a
+    // temporary file, flush it to the card, then rename it over the old
+    // one. A cut mid-write leaves the previous file whole (and at worst a
+    // stray .tmp file), never a half-written save.
+    char	tmp[1024];
+    char	dir[1024];
+    char*	slash;
     int		handle;
     int		count;
-	
-    handle = open ( name, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0666);
+    int		ok;
 
+    if (snprintf (tmp, sizeof(tmp), "%s.tmp", name) >= (int)sizeof(tmp))
+	return false;
+
+    handle = open (tmp, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0666);
     if (handle == -1)
 	return false;
 
     count = write (handle, source, length);
-    close (handle);
-	
-    if (count < length)
+    ok = count == length && fsync (handle) == 0;
+    if (close (handle) != 0)
+	ok = 0;
+    if (!ok || rename (tmp, name) != 0)
+    {
+	unlink (tmp);
 	return false;
-		
+    }
+
+    // and the directory entry too
+    snprintf (dir, sizeof(dir), "%s", name);
+    slash = strrchr (dir, '/');
+    if (slash)
+	*(slash == dir ? slash + 1 : slash) = 0;
+    else
+	strcpy (dir, ".");
+    handle = open (dir, O_RDONLY);
+    if (handle != -1)
+    {
+	fsync (handle);
+	close (handle);
+    }
     return true;
 }
 
@@ -325,10 +354,16 @@ void M_SaveDefaults (void)
     int		i;
     int		v;
     FILE*	f;
-	
-    f = fopen (defaultfile, "w");
+    char*	text = NULL;
+    size_t	size = 0;
+    byte*	old;
+    int		oldlen;
+
+    // RDOOM: built in memory and written with M_WriteFile (safe against
+    // a power cut), and only when it changed (fewer SD card writes)
+    f = open_memstream (&text, &size);
     if (!f)
-	return; // can't write the file, but don't complain
+	return;
 		
     for (i=0 ; i<numdefaults ; i++)
     {
@@ -343,6 +378,13 @@ void M_SaveDefaults (void)
     }
 	
     fclose (f);
+
+    oldlen = access (defaultfile, R_OK) == 0 ? M_ReadFile (defaultfile, &old) : -1;
+    if (oldlen != (int)size || memcmp (old, text, size) != 0)
+	M_WriteFile (defaultfile, text, size);	// can't write: don't complain
+    if (oldlen >= 0)
+	Z_Free (old);
+    free (text);
 }
 
 

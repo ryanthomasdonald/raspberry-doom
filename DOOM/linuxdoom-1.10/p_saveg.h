@@ -42,6 +42,11 @@ void P_UnArchiveSpecials (void);
 
 extern byte*		save_p; 
 
+// RDOOM: the most bytes the four P_Archive* calls can write for the
+// current level (players, world, every thinker), so the savegame buffer
+// is sized for the level instead of a fixed size a big map could overrun.
+size_t P_ArchiveSize (void);
+
 
 #endif
 //-----------------------------------------------------------------------------
