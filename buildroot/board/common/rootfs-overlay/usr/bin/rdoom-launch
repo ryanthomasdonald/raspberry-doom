@@ -96,7 +96,7 @@ if [ "$MODE" = loader ]; then
 	LAST=$HOME/last-wad		# remembered across boots
 	export RDOOM_LOADER_CHOICE=$CHOICE
 	while true; do
-		load_settings		# the menu may have changed them
+		load_settings		# current values, shown by the menu
 		rm -f "$CHOICE"
 		blank
 		RDOOM_LOADER_LAST=$(cat "$LAST" 2>/dev/null) \
@@ -106,6 +106,9 @@ if [ "$MODE" = loader ]; then
 		if [ $lst -eq 0 ] && [ -r "$CHOICE" ]; then
 			{ read -r wad; read -r kind; } < "$CHOICE"
 		fi
+		# the menu's Options pages may have just changed settings:
+		# read them again so this game gets them
+		load_settings
 		if [ -n "$wad" ]; then
 			[ "$(cat "$LAST" 2>/dev/null)" = "$wad" ] \
 				|| echo "$wad" > "$LAST" 2>/dev/null

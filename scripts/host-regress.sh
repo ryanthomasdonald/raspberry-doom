@@ -67,6 +67,14 @@ else
 	bad "loader session: $(tail -3 "${WORK}/loader.txt")"
 fi
 
+echo ">>> Launcher: Options changes apply to the very next game"
+seen=$("${ROOT}/scripts/launcher-check.sh" "${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch")
+if [ "$seen" = "0/1/-iwad ${ROOT}/WADs/doom1.wad" ]; then
+	ok "launcher: the first game after the menu gets its settings (classic, FPS counter)"
+else
+	bad "launcher: the first game got '$seen' (UNCAPPED/SHOW_FPS/args), want 0/1/-iwad .../doom1.wad"
+fi
+
 echo ">>> Loader Options pages: changes are saved for the launcher"
 # Options > Video: frame rate to classic; Audio: reverb amount 50 -> 60;
 # Bindings: always run off; back out (saves), the launcher's sh reads it.

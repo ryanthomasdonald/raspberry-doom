@@ -306,6 +306,13 @@ mixer unit tests.
     id's unreleased "FinalDOOM?" jokes), `M_Drawer` bounded. `--full`
     draws all 28 prompts under ASan.
 
+18. **Menu settings applied only from the second game on.** The launcher
+    read `rdoom.env` + `settings.env` at the top of its loop (for the
+    menu to show), then started DOOM with those same values, read *before*
+    the menu saved its changes. It now reads them again after the menu
+    exits. `scripts/launcher-check.sh` runs the real launcher with a
+    scripted menu and a stand-in DOOM (in host-regress).
+
 ## Solved: silent headphone jack (Pi 4)
 
 Symptom: the `Headphones` card opened (pop, then hiss), but nothing played,
@@ -375,8 +382,9 @@ Boot menu (loader):
 - [x] Backspace goes back up; no console text flashes between menu and game
 - [x] No stray pixels in the menu words; quitting never aborts (trap 17)
 - [ ] WAD list: "." "_" "-" sit on the line (HUD font patch offsets)
-- [ ] Options: Video/Audio/Bindings pages; a change (e.g. classic 35 FPS,
-      reverb amount) is in effect in the next game and survives a reboot
+- [x] Options: Video/Audio/Bindings pages work
+- [ ] A change is in effect in the very next game (trap 18), and survives
+      a reboot
 - [ ] Reverb amount 50% by ear (the user's listening test)
 
 ## Roadmap
