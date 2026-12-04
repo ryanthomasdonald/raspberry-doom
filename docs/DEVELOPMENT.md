@@ -210,6 +210,12 @@ mixer unit tests.
     `synth.reverb.level` (0..1), default 50 = 0.5 (the 0.525 approved by
     ear was 75% of the first 0.7). On the device's FluidSynth 2.5.7 the
     reverb signal is -11.6 dB under the music at 50%, -5.5 dB at 100%.
+    Checked against `main` (the build tuned by ear with the SC-55
+    soundfont) on the device's FluidSynth under qemu: with the amount at
+    52.5% the music is bit-identical to `main`; the 50% default changes the
+    overall level by -0.007 dB (E1M1) / -0.015 dB (E1M2). Music level
+    0 dB (`RDOOM_MUSIC_GAIN=0`), `MUSIC_SCALE`, the slider curve and the
+    effects trim are all unchanged.
   - Testing: `src/tests/loader-ppm` (fake panel, WAV audio) with
     `RDOOM_LOADER_SCRIPT="wait,enter,down,left,right,back,..."` drives the
     menus.
