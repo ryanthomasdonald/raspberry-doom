@@ -14,21 +14,23 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 | Branch | Contents | State |
 |--------|----------|-------|
-| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns) |
-| `claude/laughing-brahmagupta-u5jf6q` (open, not merged) | Boot menu `rdoom-loader` (WADs list, Options pages), true-colour present path, menu lettering clean-up, quit-message overflow fix, `tools/loader-art` prototypes | **Verified on a Pi 4**: menu, animations, sounds, navigation, DOOM II (`DOOM2.WAD`) launched from the list. The last image (stray-free lettering + quit fix) was flashed at the end of the session; not yet re-checked |
+| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5), the boot menu `rdoom-loader` with WAD list and Video/Audio/Bindings settings pages (#6) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns), the boot menu and its settings, DOOM and DOOM II launched from it |
 
 ### Next session: start here
 
-State at the end of the last session (the user flashed the latest image,
-`74d0448`, and will report back):
+State: the boot menu is merged to `main` (#6). Verified on a Pi 4: menu,
+WAD list, DOOM and DOOM II launches, the Options pages, settings applying
+to the very next game (trap 18). The review fixes merged with it (only
+changed options saved, background audio open, save-failure message,
+every key handled) were tested on the PC but not yet on the Pi.
 
-- Verified on hardware: quitting is clean (trap 17), menu words have no
-  stray pixels. Fixed since: the WAD list drew "." (and "_", "-", ",")
-  at the top of the line; HUD font glyphs need their patch offsets
-  (`STCFN046` "." has top offset -4), as V_DrawPatch applies them.
-- **Then build, in this order** (agreed with the user):
-  1. ~~Options pages~~ (done: Video, Audio, Bindings; key remapping later)
-  2. **Base game for add-on WADs**: for a PWAD, look inside it (`MAPxx`
+- **Re-check on hardware**: a change in the Options pages applies to the
+  next game and survives a reboot; `rdoom/settings.env` holds only the
+  options changed in the menu; the menu appears without delay after
+  quitting DOOM.
+- **Reverb amount**: the user's listening test (50% default; try 30/70).
+- **Next, in this order** (agreed with the user):
+  1. **Base game for add-on WADs**: for a PWAD, look inside it (`MAPxx`
      lumps need DOOM II, `ExMy` need DOOM 1) and pass a matching
      `-iwad` (never the shareware IWAD, which refuses `-file`) plus
      `-file`. Without it DOOM picks its own IWAD order (doom2 first), so
@@ -36,17 +38,19 @@ State at the end of the last session (the user flashed the latest image,
      `SIGIL_COMPAT.WAD` (replaces E3) can run in this engine; `SIGIL.WAD`
      is episode 5, which vanilla can't play. Needs registered/Ultimate
      `DOOM.WAD`. The user has a Sigil setup to revisit.
-  3. **Save folders per game**: all games save to `/boot/rdoom/saves`
+  2. **Save folders per game**: all games save to `/boot/rdoom/saves`
      (shared slots: a DOOM II save overwrites a DOOM 1 slot). Give each
      IWAD/PWAD combination its own folder (the launcher `cd`s into it).
 - The menu lettering has no B/J/digits in the shareware art (B is built
-  from P + D); draw J and digits the same way if a page needs them.
+  from P + D); option pages use the small HUD font for everything except
+  page titles (the user's decision), so this rarely matters.
 - The user prefers: commands listed in order, one per block; long
-  options (e.g. `--nloops`) over easily mistyped short ones; milestones
-  merged to `main` via squash PRs when they ask (they delete merged
-  branches themselves); polished, first-timer-friendly UX.
-- Polish settled on hardware as "first-pass final": effects -3 dB,
-  reverb 0.525, both volume sliders default to max, mouse sensitivity 6.
+  options over easily mistyped short ones; milestones merged to `main` via
+  squash PRs when they ask (they delete merged branches themselves);
+  polished, first-timer-friendly UX; a fine-toothed review before merging.
+- Settled on hardware as "first-pass final": effects -3 dB, both volume
+  sliders default to max, mouse sensitivity 6, music level 0 dB (bit-for-bit
+  the tuned build; reverb default 50% = 0.5 vs the tuned 0.525).
 
 ## Building and testing
 
