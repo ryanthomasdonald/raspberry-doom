@@ -1,4 +1,9 @@
-# raspberry-doom
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/title-dark.png">
+    <img src="docs/images/title-light.png" alt="Raspberry DOOM" width="100%">
+  </picture>
+</h1>
 
 A single-purpose firmware image that turns a **Raspberry Pi 4** into a DOOM
 machine. There is no desktop, no package manager and no general-purpose OS:
