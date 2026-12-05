@@ -37,11 +37,29 @@ v1.0.0 target**; the Pi 5 waits for hardware (Epic 2).
    quiet boot; boot time in `/tmp/rdoom-boot.log`; the README quick start.
    Not measured yet: the boot time (the user is happy with it), music CPU
    use, the reverb listening test.
-3. **Deep-dive branch** (next): a full hunt for remaining bugs and rough
-   edges in the release candidate, then fix and merge.
-4. Tag **v1.0.0**, build the release image and publish it as a GitHub
-   release (`raspberry-doom-pi4.img.xz` + its SHA-256; the README quick
-   start links to the Releases page).
+3. **Deep-dive branch** (#9): a review of everything since #6 plus
+   first-timer scenarios. Fixed:
+   - saves: an older-version or damaged save shows a message (vanilla
+     did nothing from the menu, crashed with `-loadgame`, and read past a
+     short file); every read and saved index is bounds-checked on load;
+   - switch reset sounds played from an address inside `buttonlist`
+     (vanilla bug; with the growable list it could be freed memory);
+   - episode 5 needs all its maps, music and level-name pictures
+     (`D_HasEpisode5`, and the loader's add-on check);
+   - no IWAD at all: a "no game found" screen instead of DOOM's
+     "Game mode indeterminate" every 10 s;
+   - a settings file with a syntax error is skipped (`sh -n`) instead of
+     stopping the launcher's shell (and init restarting it forever);
+   - quitting can't fail over re-reading `.doomrc`; the loader fsyncs the
+     folder after renaming `settings.env`; a relative `-config` stays put;
+   - 4K screens: not driven at their native 30 Hz (`modepick.h`,
+     `RDOOM_MODE`);
+   - release tooling: `scripts/release.sh`, sources archive (legal-info),
+     `/etc/rdoom-version`, `LICENSE`.
+4. Tag **v1.0.0** on `main`, run `scripts/release.sh v1.0.0` on a clean
+   checkout of the tag, and publish a GitHub release with
+   `raspberry-doom-pi4-v1.0.0.img.xz`, the sources archive and
+   `SHA256SUMS` (the README quick start links to the Releases page).
 
 **Epic 2** (after v1.0.0): Pi 5 + Touch Display 2; key rebinding in the
 menu; renderer extras (mouse turning every frame, the melt at 60 Hz,
