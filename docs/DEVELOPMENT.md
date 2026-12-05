@@ -24,24 +24,54 @@ tag on `d191a8c`, #10): 4:3 at full height on every screen, area-filtered
 where the scale isn't a whole number (see "v1.1.0" below). v1.0.0 (tag on
 `9f74a2f`) was the MVP. Both verified on a Pi 4 by the user.
 
-**Next session: planning only, no code at first** (the user's request).
-Organise every main feature leading up to **v2.0.0**, whose trigger is
-**LAN multiplayer between two Ethernet-connected Pi boards**. Plan
-everything else the user wants built before that, then the final push
-into v2.0.0. Inputs for the planning:
-- Epic 2 so far: Pi 5 + Touch Display 2 (wait for hardware); key
-  rebinding in the menu; renderer extras (mouse turning every frame, the
-  melt at 60 Hz, interpolated wall scrolling); Sigil II / UMAPINFO
-  add-ons (episode 6+); gamepad support (an idea, not discussed).
-- For v2.0.0 (multiplayer): linuxdoom-1.10 still has id's networking
-  (`i_net.c`, UDP, `-net` and `-dup`, peer-to-peer lockstep, up to 4
-  players); the release image has no network at all (release.fragment),
-  so a LAN option needs Ethernet up (static link-local addresses or
-  DHCP), a way to find the other Pi, and a menu flow (host / join,
-  deathmatch / co-op, WAD and settings agreed between the two boards:
-  lockstep needs identical WADs and game options on both).
-- The user also has a 1920x1200 HDMI monitor on the way (the original
-  main target; the exact 5x6 path).
+**Roadmap to v2.0.0** (planned with the user after v1.1.0). Versioning:
+patch (x.y.Z) = bug fixes and small changes; minor (x.Y.0) = a vetted
+feature group; major (X.0.0) = "wow" milestones.
+
+1. **v1.2.0: Stats overlay.** Options > Video "FPS counter" becomes
+   "Stats: off / simple / verbose", drawn in the HUD font. Candidates:
+   FPS and frame time (worst of the last second); time split render /
+   scale / waiting for vsync; CPU temperature
+   (`/sys/class/thermal/thermal_zone0/temp`); throttling and
+   under-voltage flags (firmware `get_throttled`); CPU clock
+   (`cpufreq/scaling_cur_freq`); CPU load per core (`/proc/stat`); RAM
+   (`/proc/meminfo`); FluidSynth's load (thread CPU time of the audio
+   thread: replaces the old "measure music CPU" to-do); audio underruns.
+   First, because hi-res (v1.5.0) needs its numbers.
+2. **v1.3.0: Smooth motion at 60 Hz.** Mouse turning every frame
+   (cosmetic only: the real turn still lands on the tic, so lockstep
+   netplay in v2.0.0 isn't affected); the screen melt at 60 FPS;
+   interpolated wall-texture scrolling.
+3. **v1.4.0: Launcher upgrades.** Key rebinding in the menu (the
+   Bindings page only shows keys today); music volume remembered per
+   soundfont (soundfonts differ wildly in loudness: set each once).
+4. **v1.5.0: Hi-res rendering.** The game view at 640x400, HUD and
+   menus at 320x200 (as Crispy Doom does), as an Options toggle. Cost
+   ~2.5-4x the drawing time; decide using v1.2.0's measurements. (The
+   scaler takes any source size: 640x400 is 2.5x3 on 1920x1200.)
+5. **v1.6.0: Sigil II + UMAPINFO.** Read UMAPINFO (episodes, names,
+   music, skies, intermissions; Sigil's built-in episode 5 becomes
+   bundled UMAPINFO); allow episode 6.
+6. **v2.0.0: LAN multiplayer** between two Ethernet-connected Pis (see
+   below).
+- **v1.x.y patches, whenever convenient**: the fallback title band
+  covering another IWAD's art when doom1.wad is gone; the two
+  -Wformat-truncation warnings (d_main.c, art.c); restructure the repo
+  README (practical and fun first, technical later).
+- **After v2.0.0**: gamepad support. **Back burner**: Pi 5 + Touch
+  Display 2.
+- **Settled**: boot time is fast enough (no further work); the reverb
+  amount was checked on hardware at several levels and stays 50% by
+  default; the user's 1920x1200 monitor only needs a re-check of the
+  exact 5x6 path when it arrives.
+
+For v2.0.0 (multiplayer): linuxdoom-1.10 still has id's networking
+(`i_net.c`, UDP, `-net` and `-dup`, peer-to-peer lockstep, up to 4
+players); the release image has no network at all (release.fragment),
+so a LAN option needs Ethernet up (static link-local addresses or DHCP),
+a way to find the other Pi, and a menu flow (host / join, deathmatch /
+co-op, WAD and settings agreed between the two boards: lockstep needs
+identical WADs and game options on both).
 
 **How releases work** (since v1.0.0): merge to `main`, check out the
 merge commit with a local tag, `scripts/release.sh vX.Y.Z` (refuses a
@@ -95,10 +125,7 @@ reflashing).
    `raspberry-doom-pi4-v1.0.0.img.xz`, the sources archive and
    `SHA256SUMS` (the README quick start links to the Releases page).
 
-**Epic 2** (after v1.0.0): Pi 5 + Touch Display 2; key rebinding in the
-menu; renderer extras (mouse turning every frame, the melt at 60 Hz,
-interpolated wall scrolling); Sigil II / UMAPINFO add-ons (episode 6+);
-gamepad support (an idea, not discussed).
+**Epic 2** became the roadmap to v2.0.0 above.
 
 - The menu lettering has no B/J/digits in the shareware art (B is built
   from P + D); option pages use the small HUD font for everything except

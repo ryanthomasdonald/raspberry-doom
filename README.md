@@ -408,8 +408,16 @@ frames bit-identical to the x86-64 build.
 7. **v1.1.0** (released): 4:3 at full height on every screen, with
    area-filtered scaling (no shimmer) where whole numbers don't fit
    (verified on a Pi 4 at 1080p: a steady 60 FPS, Sigil included).
-8. **Toward v2.0.0** (LAN multiplayer between two Pis) - being planned: Pi 5 + Touch Display 2, key rebinding in the menu,
-   renderer extras, more add-on formats (Sigil II / UMAPINFO).
+8. **v1.2.0**: a stats overlay (off / simple / verbose): frame time, CPU
+   temperature, clock, load and throttling, RAM, the music synth's load.
+9. **v1.3.0**: smooth motion at 60 Hz: mouse turning every frame, the
+   screen melt and scrolling walls.
+10. **v1.4.0**: menu upgrades: key rebinding, music volume per soundfont.
+11. **v1.5.0**: high-resolution rendering (640x400 game view).
+12. **v1.6.0**: Sigil II and UMAPINFO add-ons.
+13. **v2.0.0**: LAN multiplayer between two Pis.
+
+Later: gamepad support; the Pi 5 + Touch Display 2.
 
 ## Licence
 
