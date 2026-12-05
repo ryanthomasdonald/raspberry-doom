@@ -405,10 +405,10 @@ frames bit-identical to the x86-64 build.
    power-off (read-only root), a release image without the debug login,
    quiet boot, first-timer docs, and a published download with its
    sources.
-7. **v1.1.0**: 4:3 at full height on every screen, with area-filtered
-   scaling (no shimmer) where whole numbers don't fit (verified on a Pi 4
-   at 1080p: a steady 60 FPS, Sigil included).
-8. **Epic 2**: Pi 5 + Touch Display 2, key rebinding in the menu,
+7. **v1.1.0** (released): 4:3 at full height on every screen, with
+   area-filtered scaling (no shimmer) where whole numbers don't fit
+   (verified on a Pi 4 at 1080p: a steady 60 FPS, Sigil included).
+8. **Toward v2.0.0** (LAN multiplayer between two Pis) - being planned: Pi 5 + Touch Display 2, key rebinding in the menu,
    renderer extras, more add-on formats (Sigil II / UMAPINFO).
 
 ## Licence

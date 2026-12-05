@@ -14,32 +14,45 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 | Branch | Contents | State |
 |--------|----------|-------|
-| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5), the boot menu `rdoom-loader` with WAD list and Video/Audio/Bindings settings pages (#6), add-ons on the right base game, no static limits, SIGIL as episode 5 (#7), v1.0.0 release candidate: saves per game, safe power-off, release image, quiet boot (#8) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns), the boot menu and its settings, DOOM and DOOM II launched from it |
+| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5), the boot menu `rdoom-loader` with WAD list and Video/Audio/Bindings settings pages (#6), add-ons on the right base game, no static limits, SIGIL as episode 5 (#7), v1.0.0 release candidate (#8), final review, credit line and raspberry badge (#9) = **v1.0.0**; 4:3 at full height on every screen (#10) = **v1.1.0** | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns), the boot menu and its settings, DOOM and DOOM II launched from it |
 
 ### Next session: start here
 
-State: **v1.0.0 is released**
-(https://github.com/ryanthomasdonald/raspberry-doom/releases/tag/v1.0.0,
-tag on `9f74a2f`, published by the user): the Pi 4 image, its sources
-archive and checksums. Cloud sessions can't create GitHub releases (403):
-build with `scripts/release.sh`, hand the files to the user, and they
-publish (Releases > Draft a new release, tag `vX.Y.Z` on `main`). The Pi 4 is
-the v1.0.0 target; the Pi 5 waits for hardware (Epic 2).
+State: **v1.1.0 is released**
+(https://github.com/ryanthomasdonald/raspberry-doom/releases/tag/v1.1.0,
+tag on `d191a8c`, #10): 4:3 at full height on every screen, area-filtered
+where the scale isn't a whole number (see "v1.1.0" below). v1.0.0 (tag on
+`9f74a2f`) was the MVP. Both verified on a Pi 4 by the user.
 
-**v1.1.0** (branch `claude/v1.1-scaling-*`): the user's North Star:
-4:3 is the default and always available, filling the screen's height on
-every screen. Done in `scale.c`:
-- whole-number factors (1920x1200: 5x6) keep the exact block copy;
-- otherwise area ("sharp-bilinear") filtering: per axis, each screen
-  pixel covers at most one source boundary; interiors are exact copies,
-  the seam pixel mixes the two by coverage, in linear light (12-bit
-  tables), so a 1-pixel line keeps its brightness anywhere (test_scale:
-  0.00% / 0.13% variation at 1080p vs 20% / 17% nearest);
-- fast: seam rows are mixed at source width before the horizontal
-  expansion, which writes runs; ~0.9 ms/frame at 1080p on a PC. Verified
-  by the user on a Pi 4 at 1080p: a steady 60 FPS, Sigil E5M1 included.
-- Square-pixel mode stays integer (1080p: 5x5).
-Still to do for v1.1.0: README polish, then release.
+**Next session: planning only, no code at first** (the user's request).
+Organise every main feature leading up to **v2.0.0**, whose trigger is
+**LAN multiplayer between two Ethernet-connected Pi boards**. Plan
+everything else the user wants built before that, then the final push
+into v2.0.0. Inputs for the planning:
+- Epic 2 so far: Pi 5 + Touch Display 2 (wait for hardware); key
+  rebinding in the menu; renderer extras (mouse turning every frame, the
+  melt at 60 Hz, interpolated wall scrolling); Sigil II / UMAPINFO
+  add-ons (episode 6+); gamepad support (an idea, not discussed).
+- For v2.0.0 (multiplayer): linuxdoom-1.10 still has id's networking
+  (`i_net.c`, UDP, `-net` and `-dup`, peer-to-peer lockstep, up to 4
+  players); the release image has no network at all (release.fragment),
+  so a LAN option needs Ethernet up (static link-local addresses or
+  DHCP), a way to find the other Pi, and a menu flow (host / join,
+  deathmatch / co-op, WAD and settings agreed between the two boards:
+  lockstep needs identical WADs and game options on both).
+- The user also has a 1920x1200 HDMI monitor on the way (the original
+  main target; the exact 5x6 path).
+
+**How releases work** (since v1.0.0): merge to `main`, check out the
+merge commit with a local tag, `scripts/release.sh vX.Y.Z` (refuses a
+dirty checkout and non-free WADs/soundfonts), hand the image, sources
+archive and SHA256SUMS to the user with release notes; cloud sessions
+can't create releases (HTTP 403), so the user publishes them. Notes:
+title art from the repo (raw.githubusercontent, light/dark `<picture>`),
+fun first then a technical deep dive, screenshots for visual changes
+(dragged in by the user: they contain id's art, never committed),
+upgrade steps (back up WADs, SoundFonts, rdoom, rdoom.env before
+reflashing).
 
 **Plan to v1.0.0** (agreed with the user):
 
