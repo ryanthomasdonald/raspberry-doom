@@ -53,22 +53,32 @@ The goal is hardware anyone can put together cheaply from standard parts:
 | Sound   | **The Pi 4's built-in 3.5 mm jack**; no extra hardware | HDMI audio (the Pi 5 has no jack) |
 | Input   | USB keyboard + USB mouse | same |
 
-Other HDMI resolutions work too, with the best integer scale that fits: a
-1080p monitor gets 5x5 = 1600x1000, since 6x vertical doesn't fit in 1080
-lines. The Pi 5 build (`RDOOM_BOARD=pi5`) is ready but hasn't been tested on
-hardware yet.
+Any other HDMI screen works too, always in 4:3 at its full height (see
+below): a 1080p TV or monitor gets 1440x1080. The Pi 5 build
+(`RDOOM_BOARD=pi5`) is ready but hasn't been tested on hardware yet.
 
-### Pixel-perfect scaling
+### 4:3 on every screen
 
 DOOM renders at 320x200 and was designed for a 4:3 CRT, which means its pixels
-were 20% taller than wide. On a 1920x1200 screen that works out to exact
-integer factors: **5x horizontally and 6x vertically = 1600x1200**, a true 4:3
-image with 160-pixel pillarbox bars and no interpolation of any kind. Every
-game pixel is an identical 5x6 block of panel pixels.
+were 20% taller than wide. So the picture is always 4:3 and always fills the
+screen's height (or its width, on the rare screen narrower than 4:3):
+
+* **1920x1200**: exact integer factors, **5x horizontally and 6x
+  vertically = 1600x1200**, with 160-pixel pillarbox bars and no
+  interpolation of any kind. Every game pixel is an identical 5x6 block.
+* **Everything else** (1080p: 4.5x5.4 = 1440x1080; 1440p: 1920x1440; 720p:
+  960x720...): each game pixel is still a solid block of exact copies, and
+  only the one screen pixel where two game pixels meet is blended, weighted
+  by how much of each it covers and mixed in linear light. That keeps the
+  picture as sharp as the screen allows, without the "shimmer" of plain
+  stretching, whose blocks alternate between two widths (a thin line's
+  brightness varies 20% with plain stretching at 1080p, under 0.2% here).
+  It costs well under 2 ms a frame; the Pi 4 holds 60 FPS at 1080p.
 
 The Touch Display 2 (deluxe option) is natively *portrait* (1200x1920), so the
 scaler also rotates the image by 90 degrees. Both happen in one pass at no extra cost (see
-`src/platform/scale.c`). A "square pixels" mode (6x6 = 1920x1200) is also
+`src/platform/scale.c`). A "square pixels" mode (whole-number factors with
+square pixels: 6x6 = 1920x1200, 5x5 = 1600x1000 on 1080p) is also
 available.
 
 Development notes (status, design decisions, traps already found, test plan): [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
@@ -81,7 +91,7 @@ DOOM/                     id Software source release (GPL-2.0)
     i_video_rdoom.c       DOOM <-> src/platform glue (video + input)
     i_sound_rdoom.c       DOOM <-> src/platform glue (sound)
 src/platform/             hardware layer shared by all our programs
-  scale.c                 integer scaler + rotation (pure C, unit tested)
+  scale.c                 4:3 scaler (exact or area-filtered) + rotation (unit tested)
   video_drm.c             DRM/KMS output: dumb buffers, vsync page flips
   input_evdev.c           USB keyboard/mouse via evdev, hotplug via inotify
   mixer.c                 sound effect mixer (16 voices, 44.1 kHz stereo)
@@ -250,7 +260,7 @@ when you quit DOOM).
 | `RDOOM_LOADER_DIM` | boot menu background brightness in percent (default `30`) |
 | `RDOOM_ARGS` | extra DOOM arguments, e.g. `-skill 4`, `-warp 1 1`, `-file /boot/WADs/mod.wad`. Not `-iwad` with the boot menu: it would override the menu's choice (with `RDOOM_APP=doom`, `-iwad /boot/WADs/doom2.wad` picks the game) |
 | `RDOOM_ROTATE` | `0`/`90`/`180`/`270`; empty = automatic (portrait panel gets 90). Set `270` if the picture is upside down |
-| `RDOOM_FIT` | `aspect` (5x6, 1600x1200, 4:3) or `square` (6x6, 1920x1200) |
+| `RDOOM_FIT` | `aspect` (4:3 at the screen's full height: 1600x1200 on 1920x1200, 1440x1080 on 1080p) or `square` (whole-number square pixels: 6x6 = 1920x1200) |
 | `RDOOM_MODE` | display mode, e.g. `1920x1080`; empty = automatic: the screen's own, except 4K screens and modes below 50 Hz, which get the largest mode up to 2560x1600 at 60 Hz |
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
 | `RDOOM_UNCAPPED` | `1` (default) = smooth framerate: one frame per display refresh (60 FPS at 60 Hz), interpolated between DOOM's 35 Hz game tics; `0` = classic 35 FPS |
@@ -395,8 +405,9 @@ frames bit-identical to the x86-64 build.
    power-off (read-only root), a release image without the debug login,
    quiet boot, first-timer docs, and a published download with its
    sources.
-7. **v1.1.0**: non-integer scaling (screens where whole-number scaling
-   leaves wide borders).
+7. **v1.1.0**: 4:3 at full height on every screen, with area-filtered
+   scaling (no shimmer) where whole numbers don't fit (verified on a Pi 4
+   at 1080p: a steady 60 FPS, Sigil included).
 8. **Epic 2**: Pi 5 + Touch Display 2, key rebinding in the menu,
    renderer extras, more add-on formats (Sigil II / UMAPINFO).
 
