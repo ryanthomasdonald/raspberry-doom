@@ -7,7 +7,8 @@
 # settings and arguments it was started with, then stops the launcher.
 # Prints what DOOM saw: "<RDOOM_UNCAPPED>/<RDOOM_SHOW_FPS>/<args>".
 # LC_SCRIPT and LC_WADS replace the menu script and the WADs folder (e.g.
-# to start an add-on).
+# to start an add-on); LC_SETTINGS is written to rdoom/settings.env first
+# (e.g. a broken one). With no IWAD, the "no game" screen prints NO_GAME.
 # Used by host-regress.sh: changes made in the menu must reach the very
 # next game (they once only applied from the second launch on).
 set -u
@@ -16,6 +17,7 @@ LAUNCH="$1"
 L="$2"
 rm -rf "$L"
 mkdir -p "$L/boot/rdoom"
+[ -n "${LC_SETTINGS:-}" ] && printf '%s\n' "$LC_SETTINGS" > "$L/boot/rdoom/settings.env"
 
 cat > "$L/doom" <<DOOM
 #!/bin/sh
@@ -40,6 +42,7 @@ sed -e "s#/boot/rdoom.env#$ROOT/buildroot/board/common/bootfs/rdoom.env#g" \
     -e "s#^export DOOMWADDIR=/boot/WADs#export DOOMWADDIR=${LC_WADS:-$ROOT/WADs}#" \
     -e "s#^export RDOOM_SOUNDFONT_DIR=/boot/SoundFonts#export RDOOM_SOUNDFONT_DIR=$ROOT/SoundFonts#" \
     -e "s#while ! ls /dev/dri/card\*#while false#" \
+    -e "s#^\tsleep 60\$#\techo NO_GAME > $L/seen; kill \$\$#" \
     "$LAUNCH" > "$L/launch.sh"
 timeout 60 sh "$L/launch.sh" >/dev/null 2>&1
 cat "$L/seen" 2>/dev/null

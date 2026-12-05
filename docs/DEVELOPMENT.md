@@ -18,12 +18,13 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 ### Next session: start here
 
-State: the v1.0.0 release candidate is merged to `main` (#8): savegame
-folders per game, safe writes, read-only root, release image, quiet boot,
-quick-start docs. Signed off by the user on a Pi 4 as the tentative
-release candidate: saves (checked on the card from a Mac), settings, sound
-and music, the quiet hand-over between menu and game. The **Pi 4 is the
-v1.0.0 target**; the Pi 5 waits for hardware (Epic 2).
+State: **v1.0.0 is released** (from `main` after #9): the Pi 4 image,
+its sources archive and checksums on GitHub's Releases page. The Pi 4 is
+the v1.0.0 target; the Pi 5 waits for hardware (Epic 2).
+
+**Next: v1.1.0** (agreed with the user, right after v1.0.0): non-integer
+scaling for screens where integer scaling leaves big borders. README
+polish goes with it.
 
 **Plan to v1.0.0** (agreed with the user):
 
@@ -37,11 +38,34 @@ v1.0.0 target**; the Pi 5 waits for hardware (Epic 2).
    quiet boot; boot time in `/tmp/rdoom-boot.log`; the README quick start.
    Not measured yet: the boot time (the user is happy with it), music CPU
    use, the reverb listening test.
-3. **Deep-dive branch** (next): a full hunt for remaining bugs and rough
-   edges in the release candidate, then fix and merge.
-4. Tag **v1.0.0**, build the release image and publish it as a GitHub
-   release (`raspberry-doom-pi4.img.xz` + its SHA-256; the README quick
-   start links to the Releases page).
+3. **Deep-dive branch** (#9): a review of everything since #6 plus
+   first-timer scenarios. Fixed:
+   - saves: an older-version or damaged save shows a message (vanilla
+     did nothing from the menu, crashed with `-loadgame`, and read past a
+     short file); every read and saved index is bounds-checked on load;
+   - switch reset sounds played from an address inside `buttonlist`
+     (vanilla bug; with the growable list it could be freed memory);
+   - episode 5 needs all its maps, music and level-name pictures
+     (`D_HasEpisode5`, and the loader's add-on check);
+   - no IWAD at all: a "no game found" screen instead of DOOM's
+     "Game mode indeterminate" every 10 s;
+   - a settings file with a syntax error is skipped (`sh -n`) instead of
+     stopping the launcher's shell (and init restarting it forever);
+   - quitting can't fail over re-reading `.doomrc`; the loader fsyncs the
+     folder after renaming `settings.env`; a relative `-config` stays put;
+   - 4K screens: not driven at their native 30 Hz (`modepick.h`,
+     `RDOOM_MODE`);
+   - release tooling: `scripts/release.sh`, sources archive (legal-info),
+     `/etc/rdoom-version`, `LICENSE`.
+   Also in #9: the menu's own credit line in the title's bottom band
+   (`strip.c`: id's letter shading, measured pixel by pixel; the version
+   and year from `/etc/rdoom-version`) and the raspberry badge in place
+   of id's logo (pixel art drawn for this project; egg-shaped so that
+   DOOM's 5x6 scaling gives it the real fruit's proportions).
+4. ~~Tag **v1.0.0**~~ (done): `scripts/release.sh v1.0.0` on a clean
+   checkout of the tag, published as a GitHub release with
+   `raspberry-doom-pi4-v1.0.0.img.xz`, the sources archive and
+   `SHA256SUMS` (the README quick start links to the Releases page).
 
 **Epic 2** (after v1.0.0): Pi 5 + Touch Display 2; key rebinding in the
 menu; renderer extras (mouse turning every frame, the melt at 60 Hz,

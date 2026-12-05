@@ -97,6 +97,26 @@ else
 	bad "launcher: add-on started with '${seen#*/*/}'"
 fi
 
+echo ">>> Launcher: a broken settings file is skipped, not fatal"
+# an unclosed quote: sourcing it would stop the launcher's shell
+seen=$(LC_SETTINGS="RDOOM_UNCAPPED='oops" "${ROOT}/scripts/launcher-check.sh" \
+	"${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch-broken")
+if [ "$seen" = "0/1/-iwad ${ROOT}/WADs/doom1.wad" ]; then
+	ok "launcher: survives a settings file with a syntax error"
+else
+	bad "launcher: with a broken settings file, DOOM got '$seen'"
+fi
+
+echo ">>> Launcher: no IWAD at all shows the 'no game' screen"
+mkdir -p "${WORK}/no-wads"
+seen=$(LC_WADS="${WORK}/no-wads" "${ROOT}/scripts/launcher-check.sh" \
+	"${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch-nogame")
+if [ "$seen" = "NO_GAME" ]; then
+	ok "launcher: no IWAD -> 'no game found' message (not DOOM's error loop)"
+else
+	bad "launcher: with no IWAD, got '$seen'"
+fi
+
 echo ">>> Loader Options pages: changes are saved for the launcher"
 # Options > Video: frame rate to classic; Audio: reverb amount 50 -> 60;
 # Bindings: always run off; back out (saves), the launcher's sh reads it.
@@ -365,6 +385,32 @@ GDB
 		ok "save/load restores the exact state: $(cat "${WORK}/loaded.txt")"
 	else
 		bad "save/load: saved='$(cat "${WORK}/saved.txt")' loaded='$(cat "${WORK}/loaded.txt")'"
+	fi
+	# a save from an older version (or damaged): a message and the title
+	# screen (vanilla: started with -loadgame it crashed; from the menu it
+	# did nothing at all)
+	mkdir -p "${WORK}/oldsave/doom1"
+	python3 -I -c 'import sys; open(sys.argv[1], "wb").write(b"OLD".ljust(24, b"\0") + b"rdoom save 2".ljust(16, b"\0") + bytes(64))' \
+		"${WORK}/oldsave/doom1/doomsav1.dsg"
+	if ( cd "${WORK}" && HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" RDOOM_AUDIO=0 \
+		RDOOM_SAVEDIR="${WORK}/oldsave" RDOOM_FAKE_FRAME=60 RDOOM_FAKE_OUT="${WORK}/oldsave.ppm" \
+		timeout 60 "${DOOM}" -loadgame 1 > oldsave.txt 2>&1 ) && grep -q "wrote frame 60" "${WORK}/oldsave.txt"; then
+		ok "an older or damaged save: message on the title screen, no crash"
+	else
+		bad "older save: $(tail -n 2 "${WORK}/oldsave.txt" | tr '\n' ' ')"
+	fi
+	# a truncated save (cut after its header): stopped with a message, not
+	# read past its end (vanilla trusted every byte and index in the file)
+	mkdir -p "${WORK}/cutsave/doom1"
+	head -c 3000 "${WORK}/saves/doom1/doomsav1.dsg" > "${WORK}/cutsave/doom1/doomsav1.dsg"
+	( cd "${WORK}" && HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" RDOOM_AUDIO=0 \
+		RDOOM_SAVEDIR="${WORK}/cutsave" RDOOM_FAKE_FRAME=60 \
+		timeout 60 "${WORK}/asan/rdoom" -loadgame 1 > cutsave.txt 2>&1 ) || true
+	if grep -q "This save is damaged" "${WORK}/cutsave.txt" &&
+	   ! grep -E "ERROR|runtime error" "${WORK}/cutsave.txt" | grep -qvE "${filter}"; then
+		ok "a truncated save: 'damaged' message, nothing read past the file (ASan)"
+	else
+		bad "truncated save: $(grep -m1 -E 'ERROR|runtime error|Error' "${WORK}/cutsave.txt")"
 	fi
 	if [ -s "${WORK}/saves/doom1/doomsav1.dsg" ] && [ -z "$(find "${WORK}/saves" -name '*.tmp')" ] &&
 	   [ -z "$(find "${WORK}/saves" -maxdepth 1 -type f)" ]; then

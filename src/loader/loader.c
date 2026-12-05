@@ -29,6 +29,7 @@
  */
 #define _GNU_SOURCE
 #include "art.h"
+#include "strip.h"
 #include "addon.h"
 #include "audio.h"
 #include "input.h"
@@ -630,9 +631,35 @@ int main(void)
     signal(SIGINT, on_signal);
     scan_wads();
     if (load_art() != 0) {
+        /* exit status 2 (no IWAD at all): the launcher tells the user to
+         * add a game; 1 (IWADs, but no usable art): it starts DOOM */
+        int iwads = 0;
+        char path[1024];
+        for (int k = 0; k < L.nwads; k++) {
+            wad_path(path, sizeof(path), L.wads[k]);
+            iwads += wad_kind(path) == 1;
+        }
         fprintf(stderr, "loader: no IWAD with DOOM's title and menu art in "
-                "%s\n", L.dir);
-        return 1;
+                "%s (%d IWADs)\n", L.dir, iwads);
+        return iwads ? 1 : 2;
+    }
+    /* our credit line in the title's bottom band, with this build's
+     * version and year (from /etc/rdoom-version: written at build time) */
+    {
+        char version[64] = "", line[160];
+        int year = 0;
+        const char *vf = getenv("RDOOM_VERSION_FILE");
+        FILE *f = fopen(vf && *vf ? vf : "/etc/rdoom-version", "r");
+        if (f) {
+            if (fscanf(f, "%63s %d", version, &year) < 1)
+                version[0] = 0;
+            fclose(f);
+        }
+        if (year < 2026)
+            year = atoi(__DATE__ + 7);          /* the year it was compiled */
+        strip_text(line, sizeof(line), version, year);
+        strip_draw(L.art.title, line);
+        badge_draw(L.art.title);
     }
     const char *e = getenv("RDOOM_LOADER_DIM");
     L.dim = (e && *e ? atof(e) : 30) / 100.0f;

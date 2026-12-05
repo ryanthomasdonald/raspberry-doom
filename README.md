@@ -20,7 +20,7 @@ soundfont for the music. No X11, Wayland or SDL.
 You need a Raspberry Pi 4, a microSD card (1 GB or more), an HDMI monitor,
 a USB keyboard and mouse, and headphones or speakers for the 3.5 mm jack.
 
-1. **Download** `raspberry-doom-pi4.img.xz` from the
+1. **Download** the image, `raspberry-doom-pi4-<version>.img.xz`, from the
    [Releases page](https://github.com/ryanthomasdonald/raspberry-doom/releases).
 2. **Flash it** with [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
    *Choose OS* → *Use custom* → the downloaded file → your card → *Write*.
@@ -144,6 +144,12 @@ The release image (`output-pi4-release/images/sdcard.img`) adds
 `buildroot/configs/release.fragment`: no login anywhere, no network or SSH,
 no debugging tools. It runs DOOM and nothing else.
 
+`scripts/release.sh v1.0.0` (on a clean checkout of the tag) builds what a
+GitHub release publishes, in `dist/`: the compressed release image, a
+sources archive (Buildroot's `legal-info`: the source code, licences and
+a manifest of every package in the image) and `SHA256SUMS`. The image
+records its version in `/etc/rdoom-version`.
+
 Other Buildroot targets go through the same script, for example
 `scripts/build.sh menuconfig`, `scripts/build.sh linux-menuconfig` or
 `scripts/build.sh rdoom-display-test-rebuild all`.
@@ -174,7 +180,10 @@ hasn't been tested on hardware yet.
 
 The image boots into the **loader**, a boot menu drawn with DOOM's own title
 picture (dimmed, in true colour), menu lettering, fonts, skull cursor and
-sounds, all read from the IWAD on the card at run time:
+sounds, all read from the IWAD on the card at run time. The title's
+bottom line credits this project and shows the version (`VERSION 1.0.0`;
+development builds show `BUILD <commit>`), and a pixel-art raspberry
+badge takes the place of id's logo; both are drawn by the menu itself:
 
 * **WADs** lists every `.wad` in `WADs/` on the boot partition; Enter starts
   DOOM with it and every current setting. Quitting DOOM returns to the menu,
@@ -242,6 +251,7 @@ when you quit DOOM).
 | `RDOOM_ARGS` | extra DOOM arguments, e.g. `-skill 4`, `-warp 1 1`, `-file /boot/WADs/mod.wad`. Not `-iwad` with the boot menu: it would override the menu's choice (with `RDOOM_APP=doom`, `-iwad /boot/WADs/doom2.wad` picks the game) |
 | `RDOOM_ROTATE` | `0`/`90`/`180`/`270`; empty = automatic (portrait panel gets 90). Set `270` if the picture is upside down |
 | `RDOOM_FIT` | `aspect` (5x6, 1600x1200, 4:3) or `square` (6x6, 1920x1200) |
+| `RDOOM_MODE` | display mode, e.g. `1920x1080`; empty = automatic: the screen's own, except 4K screens and modes below 50 Hz, which get the largest mode up to 2560x1600 at 60 Hz |
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
 | `RDOOM_UNCAPPED` | `1` (default) = smooth framerate: one frame per display refresh (60 FPS at 60 Hz), interpolated between DOOM's 35 Hz game tics; `0` = classic 35 FPS |
 | `RDOOM_SHOW_FPS` | `1` = frames-per-second counter in the top right |
@@ -339,8 +349,10 @@ frames bit-identical to the x86-64 build.
   "no more plats", 64 scrolling walls...) crash or corrupt memory on many
   add-on maps; here those lists grow as needed. Maps within the old limits
   look and play exactly as before (demos stay in sync).
-* **Episode 5** (Sigil): The Ultimate Doom with an add-on that has `E5M1`
-  and its own episode-menu picture `M_EPI5` gets a fifth episode. Its
+* **Episode 5** (Sigil): The Ultimate Doom with an add-on that has all
+  of `E5M1`-`E5M9`, their music (`D_E5M1`...), their level-name pictures
+  (`WILV40`-`WILV48`) and its own episode-menu picture `M_EPI5` gets a
+  fifth episode (an add-on missing any of them is refused by the menu). Its
   level names, par times, secret exit (E5M6 to E5M9, back to E5M7),
   sky (`SKY5_ZD`), music (`D_E5M1`...), intermission screen (`SIGILINT`)
   and ending (`E5TEXT`, `CREDIT`) follow Sigil's own UMAPINFO, built in.
@@ -379,11 +391,13 @@ frames bit-identical to the x86-64 build.
 5. **WAD menu** (done; verified on a Pi 4): the boot menu (`src/loader`)
    lists `WADs/`, starts the chosen game (add-ons on the base game they
    need, SIGIL as episode 5), and has Video/Audio/Bindings settings pages.
-6. **v1.0.0** (release candidate; verified on a Pi 4): save folders per
-   game, safe power-off (read-only root), a release image without the
-   debug login, quiet boot, first-timer docs. Next: a final review, then
-   a published download.
-7. **Epic 2**: Pi 5 + Touch Display 2, key rebinding in the menu,
+6. **v1.0.0** (released; verified on a Pi 4): save folders per game, safe
+   power-off (read-only root), a release image without the debug login,
+   quiet boot, first-timer docs, and a published download with its
+   sources.
+7. **v1.1.0**: non-integer scaling (screens where whole-number scaling
+   leaves wide borders).
+8. **Epic 2**: Pi 5 + Touch Display 2, key rebinding in the menu,
    renderer extras, more add-on formats (Sigil II / UMAPINFO).
 
 ## Licence
@@ -393,3 +407,5 @@ The DOOM source code is distributed by id Software under the GNU GPL v2 (see
 only game data in the repository is the freely distributable shareware
 `WADs/doom1.wad` (v1.9). `SoundFonts/TimGM6mb.sf2` is GPL-2 (Tim Brechbill,
 David Bolton; see `SoundFonts/README.md`). FluidSynth is LGPL-2.1+.
+Each release also offers a sources archive with the source code and
+licences of every package in its image.

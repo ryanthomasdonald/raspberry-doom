@@ -1,5 +1,5 @@
 # Raspberry DOOM - Raspberry Pi 4 (BCM2711, Cortex-A72), HDMI output.
-# Development/proof-of-concept target; the Pi 5 is the real one.
+# The main target (Pi 5 + Touch Display 2: the deluxe option).
 BR2_aarch64=y
 BR2_cortex_a72=y
 

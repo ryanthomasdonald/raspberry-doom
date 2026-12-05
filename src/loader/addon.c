@@ -16,11 +16,19 @@ typedef struct {
     int max_episode;            /* highest ExMy episode, 0 if none */
     int doom2_maps;             /* any MAPxx */
     int epi5_art;               /* M_EPI5: the episode-menu picture */
+    unsigned e5_maps, e5_music, e5_names;   /* bit m-1: E5Mm, D_E5Mm, WILV4(m-1) */
 } maps;
+
+/* everything DOOM needs for an episode 5 (see D_HasEpisode5) */
+static int episode5_complete(const maps *m)
+{
+    return m->epi5_art && m->e5_maps == 0x1ff && m->e5_music == 0x1ff &&
+           m->e5_names == 0x1ff;
+}
 
 static maps scan_maps(const wad_lump *l, int n)
 {
-    maps m = { 0, 0, 0 };
+    maps m = { 0, 0, 0, 0, 0, 0 };
     for (int i = 0; i < n; i++) {
         const char *s = l[i].name;
         /* ExMy: E, digit, M, digit, end (names are NUL-padded to 8) */
@@ -30,12 +38,18 @@ static maps scan_maps(const wad_lump *l, int n)
             int e = s[1] - '0';
             if (e > m.max_episode)
                 m.max_episode = e;
+            if (e == 5 && s[3] >= '1' && s[4] == 0)
+                m.e5_maps |= 1u << (s[3] - '1');
         }
         if (strncasecmp(s, "MAP", 3) == 0 && isdigit((unsigned char)s[3]) &&
             isdigit((unsigned char)s[4]) && s[5] == 0)
             m.doom2_maps = 1;
         if (strncasecmp(s, "M_EPI5", 8) == 0)
             m.epi5_art = 1;
+        if (strncasecmp(s, "D_E5M", 5) == 0 && s[5] >= '1' && s[5] <= '9' && s[6] == 0)
+            m.e5_music |= 1u << (s[5] - '1');
+        if (strncasecmp(s, "WILV4", 5) == 0 && s[5] >= '0' && s[5] <= '8' && s[6] == 0)
+            m.e5_names |= 1u << (s[5] - '0');
     }
     return m;
 }
@@ -102,16 +116,16 @@ int addon_base(const char *dir, char *const *names, int n, const char *pwad,
     free(l);
 
     /* Episode 5 is added to The Ultimate Doom's menu (SIGIL.WAD), which
-     * needs the add-on's own picture for the menu; there is no room for
-     * more episodes */
+     * needs the add-on's own menu picture, nine maps, their music and
+     * level-name pictures; there is no room for more episodes */
     if (m.max_episode >= 6) {
         say(why1, why2, why_n, "IT HAS EPISODE 6 OR LATER, WHICH",
             "THIS DOOM CAN'T PLAY");
         return -1;
     }
-    if (m.max_episode == 5 && !m.epi5_art) {
-        say(why1, why2, why_n, "IT HAS AN EPISODE 5 WITHOUT A MENU",
-            "PICTURE (M_EPI5), WHICH THIS DOOM NEEDS");
+    if (m.max_episode == 5 && !episode5_complete(&m)) {
+        say(why1, why2, why_n, "ITS EPISODE 5 LACKS MAPS, MUSIC OR",
+            "PICTURES THIS DOOM NEEDS (SEE README)");
         return -1;
     }
 

@@ -7,6 +7,7 @@
  */
 #define _GNU_SOURCE
 #include "video.h"
+#include "modepick.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -98,12 +99,25 @@ static int find_output(int fd, drmModeRes *res)
     if (!best)
         return -1;
 
+    /* the preferred mode, unless it's 4K-class or below 50 Hz (see
+     * modepick.h); RDOOM_MODE=WxH overrides */
+    mp_mode *mm = calloc((size_t)best->count_modes, sizeof(*mm));
     int m = 0;
-    for (int i = 0; i < best->count_modes; i++)
-        if (best->modes[i].type & DRM_MODE_TYPE_PREFERRED) {
-            m = i;
-            break;
+    if (mm) {
+        for (int i = 0; i < best->count_modes; i++) {
+            mm[i].w = best->modes[i].hdisplay;
+            mm[i].h = best->modes[i].vdisplay;
+            mm[i].hz = (int)best->modes[i].vrefresh;
+            mm[i].preferred = (best->modes[i].type & DRM_MODE_TYPE_PREFERRED) != 0;
         }
+        m = mp_pick(mm, best->count_modes, getenv("RDOOM_MODE"));
+        if (m < 0)
+            m = 0;
+        if (!mm[m].preferred)
+            fprintf(stderr, "video: using %dx%d@%d instead of the preferred mode\n",
+                    mm[m].w, mm[m].h, mm[m].hz);
+        free(mm);
+    }
     V.mode = best->modes[m];
     V.conn_id = best->connector_id;
     snprintf(V.conn_name, sizeof(V.conn_name), "%s-%u",

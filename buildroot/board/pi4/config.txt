@@ -1,5 +1,5 @@
 # Raspberry DOOM - Raspberry Pi 4 boot configuration (read by the firmware).
-# The Pi 4 is a development/proof-of-concept target driving an HDMI monitor.
+# The Pi 4 is the main target, driving an HDMI monitor.
 # See https://www.raspberrypi.com/documentation/computers/config_txt.html
 
 start_file=start4.elf
