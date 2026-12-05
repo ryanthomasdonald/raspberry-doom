@@ -310,6 +310,9 @@ void rv_get_info(rv_info *info)
     info->log_h = V.sc.log_h;
     info->scale_x = V.sc.scale_x;
     info->scale_y = V.sc.scale_y;
+    info->img_w = V.sc.img_w;
+    info->img_h = V.sc.img_h;
+    info->filtered = V.sc.filtered;
     info->off_x = V.sc.off_x;
     info->off_y = V.sc.off_y;
     info->rotation = V.sc.rotation;

@@ -199,10 +199,11 @@ int main(void)
     rv_info vi;
     rv_get_info(&vi);
     printf("display-test: %s %dx%d@%d, rotation %d, view %dx%d, "
-           "scale %dx%d -> %dx%d at (%d,%d)\n",
+           "scale %.2fx%.2f%s -> %dx%d at (%d,%d)\n",
            vi.connector, vi.phys_w, vi.phys_h, vi.refresh_hz, vi.rotation,
-           vi.log_w, vi.log_h, vi.scale_x, vi.scale_y, W * vi.scale_x,
-           H * vi.scale_y, vi.off_x, vi.off_y);
+           vi.log_w, vi.log_h, (double)vi.img_w / W, (double)vi.img_h / H,
+           vi.filtered ? " (area-filtered)" : "", vi.img_w, vi.img_h,
+           vi.off_x, vi.off_y);
     fflush(stdout);
 
     uint8_t pal[768];

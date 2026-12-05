@@ -36,10 +36,10 @@ tests/loader-ppm: $(LOADER_SRCS) platform/video_ppm.c platform/audio_wav.c loade
 
 rdoom-display-test: display-test/main.c $(PLATFORM_SRCS) platform/*.h
 	$(CC) $(CFLAGS) $(DRM_CFLAGS) $(LDFLAGS) -o $@ display-test/main.c \
-		$(PLATFORM_SRCS) $(DRM_LIBS)
+		$(PLATFORM_SRCS) $(DRM_LIBS) -lm
 
 tests/test_scale: tests/test_scale.c platform/scale.c platform/scale.h
-	$(CC) $(CFLAGS) -o $@ tests/test_scale.c platform/scale.c
+	$(CC) $(CFLAGS) -o $@ tests/test_scale.c platform/scale.c -lm
 
 tests/test_mixer: tests/test_mixer.c platform/mixer.c platform/audio.h
 	$(CC) $(CFLAGS) -o $@ tests/test_mixer.c platform/mixer.c -lpthread
@@ -69,7 +69,7 @@ musrender: tools/musrender.c platform/music.c platform/mus.c platform/mixer.c pl
 # display-test against the fake PPM "panel" instead of DRM
 tests/display-test-ppm: display-test/main.c platform/scale.c platform/video_ppm.c platform/input_evdev.c platform/*.h
 	$(CC) $(CFLAGS) -o $@ display-test/main.c platform/scale.c \
-		platform/video_ppm.c platform/input_evdev.c
+		platform/video_ppm.c platform/input_evdev.c -lm
 
 test: tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_modepick tests/test_strip tests/display-test-ppm
 	mkdir -p tests/out
