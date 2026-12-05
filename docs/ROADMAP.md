@@ -17,8 +17,9 @@ group, **X.0.0** a milestone.
 | v1.6.0 | Sigil II + UMAPINFO |
 | **v2.0.0** | **LAN multiplayer** |
 
-Later: gamepad support (after v2.0.0); Pi 5 + Touch Display 2 (back
-burner). Patches whenever convenient: see "v1.x.y" below.
+After v2.0.0: gamepad support; two keys per action; multiplayer
+improvements (see v2.0.0). Back burner: Pi 5 + Touch Display 2. Patches
+whenever convenient: see "v1.x.y" below.
 
 ---
 
@@ -61,8 +62,9 @@ levels. It also gives the hard numbers that v1.5.0 (hi-res) depends on.
   temperature, throttle flags, RAM used, music synth load, audio
   underruns.
 
-**Open questions**: placement (top right like the FPS counter, or a
-corner of the user's choice?); should the menu (loader) show stats too?
+**Decided**: top right, where the FPS counter is (in-game messages use
+the top left: the two balance each other).
+**Open**: should the boot menu (loader) show stats too?
 
 **Risks**: very small. Reading sysfs once a second is cheap; the panel
 is a few hundred pixels.
@@ -102,9 +104,11 @@ moves at the display's 60.
    (light flickers stay stepped on purpose: they're meant to flicker;
    the automap's movement and zoom; weapon bob; menu skull).
 
-**Open questions**: should mouse smoothing be an option (it changes
-feel slightly: the turn starts immediately instead of at the next tic),
-or simply always on in smooth mode?
+**Decided**: no new option. The existing frame-rate setting stays the
+one switch: "Classic" is vanilla through and through (35 FPS, nothing
+smoothed); "Smooth" turns on every 60 Hz improvement together (frame
+interpolation, mouse turning, the melt, scrolling walls), keeping the
+menu first-timer friendly.
 
 **Risks**: mouse turning must never leak into game state (desync).
 Covered by demo sync and the world-state fingerprint tests, plus a new
@@ -146,9 +150,10 @@ editor.
    - "Auto" (the first user soundfont) uses that soundfont's level.
 3. Small polish found on the way (to be listed when we get there).
 
-**Open questions**: let rebinding also cover the in-game menu keys and
-the automap keys, or only movement/actions? Allow two keys per action
-(DOOM allows one per action; two needs engine changes)?
+**Decided**: one key per action, as DOOM has it (two keys per action:
+after v2.0.0).
+**Open**: rebinding for movement and actions only, or the menu and
+automap keys too?
 
 **Risks**: `.doomrc` ownership (game vs. loader) — must not lose a
 binding when DOOM rewrites the file at quit. Tests cover the round trip.
@@ -189,9 +194,10 @@ mode; an Options toggle (classic / high).
 5. Option: Video > Detail: classic / high (`RDOOM_HIRES`), default
    decided from the measurements.
 
-**Open questions**: default on or off; whether the automap also goes
-hi-res (Crispy does); whether the menu (loader) art benefits (no: it's
-320x200 art).
+**Decided**: off by default ("classic" detail), the user's choice in
+Options. The automap in hi-res: looked at while building this step, done
+if it isn't much extra effort. (The boot menu's art stays 320x200: it's
+id's 320x200 artwork.)
 
 **Risks**: the biggest engine change on the roadmap. Demo sync must
 hold (rendering only); every visual mode needs checking (automap,
@@ -234,9 +240,11 @@ their authors intended; SIGIL II becomes episode 6 of The Ultimate Doom.
    it relies on (to check against the WAD: the user will supply it,
    kept only in the scratchpad like SIGIL.WAD).
 
-**Open questions**: both Sigils loaded together as one game (needs
-multiple `-file`s from the loader: a "bundle" concept?), or one at a
-time?
+**Decided (goal)**: both Sigils together as episodes 5 and 6 of one
+game: they're "unofficially official" episodes. The final call once the
+lift is known (the loader then starts one game with several add-ons:
+`-file SIGIL.WAD SIGIL_II.WAD`, and needs a way to show and pick that
+pair).
 
 **Risks**: UMAPINFO features that need engine features we don't have
 (bossaction variants, custom intermission animations). Scope: support
@@ -286,9 +294,10 @@ menu, no typing.
    board (rendering isn't shared); stats overlay shows ping and
    retransmits.
 
-**Open questions**: 2 players only, or up to 4 (DOOM supports 4)?
-Player names? A dedicated "network" option in the release image, or
-networking always on?
+**Decided**: up to 4 players (DOOM's maximum). v2.0.0 does the simplest
+safe network setup (Ethernet up only for multiplayer); player names and
+network options come in a later "multiplayer improvements" minor release
+after v2.0.0.
 
 **Risks**: lockstep desyncs (any non-deterministic code path: the
 interpolation and smoothing must stay out of game state; tests compare
@@ -313,6 +322,13 @@ to the menu cleanly when one quits or the cable is pulled.
 - The two `-Wformat-truncation` warnings (`d_main.c`, `art.c`).
 - Restructure the repo README: practical and fun first (what it is,
   screenshots, quick start, features), technical later.
+
+## After v2.0.0
+
+- Gamepad support.
+- Two keys per action (rebinding).
+- Multiplayer improvements: player names, network options (always on,
+  static addresses), and whatever v2.0.0's use shows.
 
 ## Settled
 
