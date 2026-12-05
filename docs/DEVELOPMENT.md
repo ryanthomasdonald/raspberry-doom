@@ -14,41 +14,34 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 | Branch | Contents | State |
 |--------|----------|-------|
-| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5), the boot menu `rdoom-loader` with WAD list and Video/Audio/Bindings settings pages (#6), add-ons on the right base game, no static limits, SIGIL as episode 5 (#7) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns), the boot menu and its settings, DOOM and DOOM II launched from it |
+| `main` | Proof of concept (#2), smooth 60 FPS (#3), sound effects on the Pi 4 jack (#4), music through FluidSynth + soundfonts (#5), the boot menu `rdoom-loader` with WAD list and Video/Audio/Bindings settings pages (#6), add-ons on the right base game, no static limits, SIGIL as episode 5 (#7), v1.0.0 release candidate: saves per game, safe power-off, release image, quiet boot (#8) | Verified on a Pi 4 + HDMI: stable, overnight demo loops, power cycles, effects and music on the jack (SC-55 soundfont: loads in 0.28 s, 0 underruns), the boot menu and its settings, DOOM and DOOM II launched from it |
 
 ### Next session: start here
 
-State: add-on WADs on the right base game, the Enter fix, DOOM's static
-limits removed and SIGIL as a native episode 5 are merged to `main` (#7).
-All verified on a Pi 4 by the user (Sigil through `SIGIL.WAD` on The
-Ultimate Doom, as the fifth episode).
+State: the v1.0.0 release candidate is merged to `main` (#8): savegame
+folders per game, safe writes, read-only root, release image, quiet boot,
+quick-start docs. Signed off by the user on a Pi 4 as the tentative
+release candidate: saves (checked on the card from a Mac), settings, sound
+and music, the quiet hand-over between menu and game. The **Pi 4 is the
+v1.0.0 target**; the Pi 5 waits for hardware (Epic 2).
 
-**Plan to v1.0.0** (agreed with the user; items 9-13 of the old to-do
-list, below, are "Epic 2"):
+**Plan to v1.0.0** (agreed with the user):
 
 1. ~~Merge the add-on / limits / episode 5 branch~~ (#7).
-2. **"MVP" branch, first pass of everything below**, then review and merge:
-   - ~~**Save folders per game**~~ (first pass done: `D_SetSaveDir`;
-     safe writes in `M_WriteFile`; the savegame buffer sized per level by
-     `P_ArchiveSize`; "GAME NOT SAVED" when the write fails).
-   - First pass done, to check on the Pi: **safe power-off** (read-only
-     root, `fsck.fat -a` on the boot partition before it's mounted,
-     `flush` mount option, the launcher's `last-wad` written atomically;
-     seedrng and crond removed), **release image**
-     (`RDOOM_RELEASE=1 scripts/build.sh`: `configs/release.fragment`, no
-     login/getty/SSH/network/debug tools, `/etc/rdoom-release` marker),
-     **quiet boot** (no `console=tty1`, `logo.nologo`, `loglevel=3`), and
-     **boot timing** (`/tmp/rdoom-boot.log`: seconds from kernel start
-     to the launcher).
-   - **Hardware re-checks**: the #6 review fixes (menu right after
-     quitting, settings survive a reboot, `settings.env` holds only
-     changed options), the reverb listening test, music CPU use on the Pi 4.
-   - **Fast boot**: time it first (`/tmp/rdoom-boot.log`); work on it
-     only if it's slow.
-   - **First-timer docs and a published download** (GitHub release).
-3. **Deep-dive branch**: a full hunt for remaining bugs on `main`, then
-   merge.
-4. Tag **v1.0.0** and put the image on GitHub.
+2. ~~"MVP" branch~~ (#8): save folders per game (`D_SetSaveDir`), safe
+   writes (`M_WriteFile`), the savegame buffer sized per level
+   (`P_ArchiveSize`), 8-byte save padding (save version 3), "GAME NOT
+   SAVED" on failure; read-only root, `fsck.fat -a` before mounting the
+   boot partition, `flush`; the release image
+   (`RDOOM_RELEASE=1 scripts/build.sh`: `configs/release.fragment`);
+   quiet boot; boot time in `/tmp/rdoom-boot.log`; the README quick start.
+   Not measured yet: the boot time (the user is happy with it), music CPU
+   use, the reverb listening test.
+3. **Deep-dive branch** (next): a full hunt for remaining bugs and rough
+   edges in the release candidate, then fix and merge.
+4. Tag **v1.0.0**, build the release image and publish it as a GitHub
+   release (`raspberry-doom-pi4.img.xz` + its SHA-256; the README quick
+   start links to the Releases page).
 
 **Epic 2** (after v1.0.0): Pi 5 + Touch Display 2; key rebinding in the
 menu; renderer extras (mouse turning every frame, the melt at 60 Hz,

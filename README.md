@@ -379,9 +379,10 @@ frames bit-identical to the x86-64 build.
 5. **WAD menu** (done; verified on a Pi 4): the boot menu (`src/loader`)
    lists `WADs/`, starts the chosen game (add-ons on the base game they
    need, SIGIL as episode 5), and has Video/Audio/Bindings settings pages.
-6. **v1.0.0**: save folders per game, safe power-off (read-only root), a
-   release image without the debug login, quiet and fast boot, first-timer
-   docs and a published download.
+6. **v1.0.0** (release candidate; verified on a Pi 4): save folders per
+   game, safe power-off (read-only root), a release image without the
+   debug login, quiet boot, first-timer docs. Next: a final review, then
+   a published download.
 7. **Epic 2**: Pi 5 + Touch Display 2, key rebinding in the menu,
    renderer extras, more add-on formats (Sigil II / UMAPINFO).
 
