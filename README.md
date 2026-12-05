@@ -180,7 +180,10 @@ hasn't been tested on hardware yet.
 
 The image boots into the **loader**, a boot menu drawn with DOOM's own title
 picture (dimmed, in true colour), menu lettering, fonts, skull cursor and
-sounds, all read from the IWAD on the card at run time:
+sounds, all read from the IWAD on the card at run time. The title's
+bottom line credits this project and shows the version (`VERSION 1.0.0`;
+development builds show `BUILD <commit>`), and a pixel-art raspberry
+badge takes the place of id's logo; both are drawn by the menu itself:
 
 * **WADs** lists every `.wad` in `WADs/` on the boot partition; Enter starts
   DOOM with it and every current setting. Quitting DOOM returns to the menu,
@@ -388,10 +391,10 @@ frames bit-identical to the x86-64 build.
 5. **WAD menu** (done; verified on a Pi 4): the boot menu (`src/loader`)
    lists `WADs/`, starts the chosen game (add-ons on the base game they
    need, SIGIL as episode 5), and has Video/Audio/Bindings settings pages.
-6. **v1.0.0** (release candidate; verified on a Pi 4): save folders per
-   game, safe power-off (read-only root), a release image without the
-   debug login, quiet boot, first-timer docs. Next: a final review, then
-   a published download.
+6. **v1.0.0** (released; verified on a Pi 4): save folders per game, safe
+   power-off (read-only root), a release image without the debug login,
+   quiet boot, first-timer docs, and a published download with its
+   sources.
 7. **Epic 2**: Pi 5 + Touch Display 2, key rebinding in the menu,
    renderer extras, more add-on formats (Sigil II / UMAPINFO).
 
