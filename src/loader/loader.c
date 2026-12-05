@@ -659,6 +659,7 @@ int main(void)
             year = atoi(__DATE__ + 7);          /* the year it was compiled */
         strip_text(line, sizeof(line), version, year);
         strip_draw(L.art.title, line);
+        badge_draw(L.art.title);
     }
     const char *e = getenv("RDOOM_LOADER_DIM");
     L.dim = (e && *e ? atof(e) : 30) / 100.0f;

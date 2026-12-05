@@ -28,6 +28,15 @@ int strip_width(const char *s);
  * it. "\x01" in s is a bullet, "\x02" the copyright sign. */
 void strip_draw(uint32_t *pic, const char *s);
 
+/* The badge in the bottom-right corner, where the title has id's logo:
+ * "RASPBERRY", a pixel raspberry, "POWERED", in a frame like the logo's
+ * (navy, blue border; grown upward, clear of the shotgun). */
+#define BADGE_X0 270
+#define BADGE_X1 317
+#define BADGE_Y0 138
+#define BADGE_Y1 190
+void badge_draw(uint32_t *pic);
+
 /* The line for version (from /etc/rdoom-version, e.g. "v1.0.0", or a
  * commit for development builds) and year: into out. */
 void strip_text(char *out, size_t n, const char *version, int year);

@@ -93,28 +93,113 @@ int strip_width(const char *s)
     return w > 0 ? w - 1 : 0;   /* no gap after the last one */
 }
 
-void strip_draw(uint32_t *pic, const char *s)
+/* Draw s with its top-left letter pixel at (x, y), the four shades from
+ * shade[] ('#', 'o', '-', '_'), clipped to the picture. */
+static void draw_text(uint32_t *pic, int x, int y, const char *s, const uint32_t shade[4])
 {
-    for (int y = STRIP_Y0; y < ART_H; y++)
-        for (int x = 0; x < ART_W; x++)
-            pic[y * ART_W + x] = 0;
-    int x = (ART_W - strip_width(s)) / 2;
     for (; *s; s++) {
         const glyph *g = find(*s);
         if (g)
             for (int r = 0; r < 7 && g->rows[r]; r++) {
-                int y = LETTER_Y + g->top + r;
+                int py = y + g->top + r;
                 for (int c = 0; g->rows[r][c]; c++) {
                     char p = g->rows[r][c];
                     int px = x + c;
-                    if (p == '.' || px < 0 || px >= ART_W || y < STRIP_Y0 || y >= ART_H)
+                    if (p == '.' || px < 0 || px >= ART_W || py < 0 || py >= ART_H)
                         continue;
-                    pic[y * ART_W + px] = p == '#' ? GOLD : p == 'o' ? GOLD_O :
-                                          p == '-' ? GOLD_D : GOLD_DD;
+                    pic[py * ART_W + px] = shade[p == '#' ? 0 : p == 'o' ? 1 : p == '-' ? 2 : 3];
                 }
             }
         x += advance(g);
     }
+}
+
+void strip_draw(uint32_t *pic, const char *s)
+{
+    static const uint32_t gold[4] = { GOLD, GOLD_O, GOLD_D, GOLD_DD };
+    for (int y = STRIP_Y0; y < ART_H; y++)
+        for (int x = 0; x < ART_W; x++)
+            pic[y * ART_W + x] = 0;
+    draw_text(pic, (ART_W - strip_width(s)) / 2, LETTER_Y, s, gold);
+}
+
+/* ------------------------------------------------------------- the badge */
+
+/* A raspberry (the fruit), drawn for this project: staggered drupelets lit
+ * from the upper left, deeper red toward the tip, pale sepals and a stem.
+ * 0 outline, 1 dark, 5 deep, 2 mid, 3 light, 4 shine; p/P sepals, s stem. */
+static const char *const BERRY[] = {
+    "............ss...........",
+    "............ss...........",
+    "...pp.......ss.......pp..",
+    "....pPp....pPPp....pPp...",
+    ".....pPPp.pPPPPp.pPPp....",
+    "pp....pPPpPPPPPPpPPp...pp",
+    ".pPPppPPPPPPPPPPPPPppPPp.",
+    "...ppPPpp0pPPPPp34ppPPpp.",
+    ".....02221pPPp102221.....",
+    "...000221102211022110....",
+    "..03420134201342013420...",
+    "..02221022210222102221...",
+    ".00221102211022110221100.",
+    "0342113421134211342113420",
+    "0222102221022210222102221",
+    "0221102211022110221102211",
+    ".01342013420134201342011.",
+    "..02221022210222102221...",
+    ".00221102211022110221100.",
+    "0342113421134211342113420",
+    "0222102221022210222102221",
+    "0221102211022110221102211",
+    ".01235012350123501235011.",
+    "..05551055510555105551...",
+    "..05511055110551105511...",
+    "...011235112351123511....",
+    ".....055510555105551.....",
+    ".....055110551105511.....",
+    "......0123501235011......",
+    ".......0555105551........",
+    ".......0551105511........",
+    "........011..011.........",
+};
+
+static uint32_t berry_colour(char c)
+{
+    switch (c) {
+    case '0': return 0x4f0017u;
+    case '1': return 0x8b0b2fu;
+    case '5': return 0xab173bu;
+    case '2': return 0xcb234bu;
+    case '3': return 0xeb5373u;
+    case '4': return 0xffabbbu;
+    case 'p': return 0x6f8347u;
+    case 'P': return 0xabbb77u;
+    case 's': return 0x5f6f37u;
+    default:  return 0;
+    }
+}
+
+void badge_draw(uint32_t *pic)
+{
+    /* the frame: id's logo colours, a navy box with a blue border */
+    static const uint32_t yellow[4] = { 0xffff00u, 0x5fcf57u, 0x5fcf57u, 0x5fcf57u };
+    for (int y = BADGE_Y0; y <= BADGE_Y1; y++)
+        for (int x = BADGE_X0; x <= BADGE_X1; x++)
+            pic[y * ART_W + x] = (x == BADGE_X0 || x == BADGE_X1 || y == BADGE_Y0 ||
+                                  y == BADGE_Y1) ? 0x000083u : 0x000047u;
+    int bw = BADGE_X1 - BADGE_X0 + 1;
+    draw_text(pic, BADGE_X0 + (bw - strip_width("RASPBERRY")) / 2, BADGE_Y0 + 2,
+              "RASPBERRY", yellow);
+    draw_text(pic, BADGE_X0 + (bw - strip_width("POWERED")) / 2, BADGE_Y1 - 6,
+              "POWERED", yellow);
+    int h = (int)(sizeof(BERRY) / sizeof(BERRY[0])), w = (int)strlen(BERRY[0]);
+    int bx = BADGE_X0 + (bw - w) / 2;
+    int top = BADGE_Y0 + 2 + 5 + 1, bottom = BADGE_Y1 - 6 - 1;  /* between the words */
+    int by = top + (bottom - top - h) / 2;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            if (BERRY[y][x] != '.')
+                pic[(by + y) * ART_W + bx + x] = berry_colour(BERRY[y][x]);
 }
 
 void strip_text(char *out, size_t n, const char *version, int year)
