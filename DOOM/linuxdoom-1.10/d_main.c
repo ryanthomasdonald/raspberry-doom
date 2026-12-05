@@ -919,6 +919,8 @@ void FindResponseFile (void)
 // overwrote a DOOM one. Called after the WADs are opened (their paths may
 // be relative).
 //
+extern char*	defaultfile;	// m_misc.c
+
 static void D_SetSaveDir (void)
 {
     char*	base = getenv ("RDOOM_SAVEDIR");
@@ -929,6 +931,15 @@ static void D_SetSaveDir (void)
 
     if (!base || !*base)
 	return;
+
+    // a relative -config file was read from the current folder: keep
+    // writing it there, not into the save folder
+    if (defaultfile && defaultfile[0] != '/' && getcwd (dir, sizeof(dir)))
+    {
+	static char	absdefault[1024];
+	snprintf (absdefault, sizeof(absdefault), "%s/%s", dir, defaultfile);
+	defaultfile = absdefault;
+    }
 
     name[0] = 0;
     for (i = 0; wadfiles[i]; i++)
@@ -968,6 +979,37 @@ static void D_SetSaveDir (void)
 	printf ("D_SetSaveDir: savegames in %s\n", dir);
     else
 	printf ("D_SetSaveDir: can't use %s, saving in the current folder\n", dir);
+}
+
+
+//
+// D_HasEpisode5
+// RDOOM: everything episode 5 needs without a fallback: the menu picture,
+// all nine maps, their music and their level-name pictures (SIGIL.WAD has
+// them all). Missing any one, DOOM would stop with "W_GetNumForName" in
+// the middle of the episode. (Sky, intermission picture and ending text
+// fall back to episode 4's / built-in ones.)
+//
+static boolean D_HasEpisode5 (void)
+{
+    char	name[9];
+    int		m;
+
+    if (W_CheckNumForName ("M_EPI5") < 0)
+	return false;
+    for (m = 1; m <= 9; m++)
+    {
+	sprintf (name, "E5M%d", m);
+	if (W_CheckNumForName (name) < 0)
+	    return false;
+	sprintf (name, "D_E5M%d", m);
+	if (W_CheckNumForName (name) < 0)
+	    return false;
+	sprintf (name, "WILV4%d", m - 1);
+	if (W_CheckNumForName (name) < 0)
+	    return false;
+    }
+    return true;
 }
 
 
@@ -1239,8 +1281,7 @@ void D_DoomMain (void)
       case retail:	gameepisodes = 4; break;
       default:		gameepisodes = 1; break;
     }
-    if (gamemode == retail && W_CheckNumForName ("E5M1") >= 0
-	&& W_CheckNumForName ("M_EPI5") >= 0)
+    if (gamemode == retail && D_HasEpisode5 ())
     {
 	gameepisodes = 5;
 	printf ("SIGIL: episode 5 added\n");

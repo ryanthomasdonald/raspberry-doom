@@ -72,8 +72,9 @@ int main(void)
     for (int i = 0; i < 3; i++) {
         make_wad(dirs[i], "SIGIL_COMPAT_v1_23.wad", "PWAD",
                  "E3M1 THINGS LINEDEFS E3M2 E3M9 D_E3M1 TITLEPIC");
-        make_wad(dirs[i], "SIGIL_v1_23.wad", "PWAD", "E5M1 THINGS E5M9 D_E5M1 M_EPI5");
+        make_wad(dirs[i], "SIGIL_v1_23.wad", "PWAD", "E5M1 E5M2 E5M3 E5M4 E5M5 E5M6 E5M7 E5M8 E5M9 THINGS M_EPI5 D_E5M1 D_E5M2 D_E5M3 D_E5M4 D_E5M5 D_E5M6 D_E5M7 D_E5M8 D_E5M9 WILV40 WILV41 WILV42 WILV43 WILV44 WILV45 WILV46 WILV47 WILV48");
         make_wad(dirs[i], "noart5.wad", "PWAD", "E5M1 THINGS");
+        make_wad(dirs[i], "nomusic5.wad", "PWAD", "E5M1 E5M2 E5M3 E5M4 E5M5 E5M6 E5M7 E5M8 E5M9 THINGS M_EPI5 D_E5M1 D_E5M2 D_E5M3 D_E5M4 D_E5M5 D_E5M6 D_E5M7 D_E5M8 WILV40 WILV41 WILV42 WILV43 WILV44 WILV45 WILV46 WILV47 WILV48");
         make_wad(dirs[i], "sigil2.wad", "PWAD", "E6M1 THINGS M_EPI6");
         make_wad(dirs[i], "mymaps.wad", "PWAD", "MAP01 THINGS MAP02");
         make_wad(dirs[i], "music.wad", "PWAD", "D_E1M1 D_RUNNIN");
@@ -90,13 +91,13 @@ int main(void)
     make_wad(B, "tnt.wad", "IWAD", "PLAYPAL MAP01 MAP32");
     /* C: shareware only */
 
-    char *na[] = { "SIGIL_COMPAT_v1_23.wad", "SIGIL_v1_23.wad", "noart5.wad", "sigil2.wad", "mymaps.wad",
+    char *na[] = { "SIGIL_COMPAT_v1_23.wad", "SIGIL_v1_23.wad", "noart5.wad", "nomusic5.wad", "sigil2.wad", "mymaps.wad",
                    "music.wad", "e4mod.wad", "broken.wad", "doom1.wad",
                    "DOOM.WAD", "doom2.wad", "tnt.wad" };
-    char *nb[] = { "SIGIL_COMPAT_v1_23.wad", "SIGIL_v1_23.wad", "noart5.wad", "sigil2.wad", "mymaps.wad",
+    char *nb[] = { "SIGIL_COMPAT_v1_23.wad", "SIGIL_v1_23.wad", "noart5.wad", "nomusic5.wad", "sigil2.wad", "mymaps.wad",
                    "music.wad", "e4mod.wad", "broken.wad", "doom1.wad",
                    "my registered doom.wad", "tnt.wad" };
-    char *nc[] = { "SIGIL_COMPAT_v1_23.wad", "SIGIL_v1_23.wad", "noart5.wad", "sigil2.wad", "mymaps.wad",
+    char *nc[] = { "SIGIL_COMPAT_v1_23.wad", "SIGIL_v1_23.wad", "noart5.wad", "nomusic5.wad", "sigil2.wad", "mymaps.wad",
                    "music.wad", "e4mod.wad", "broken.wad", "doom1.wad" };
     int ka = sizeof(na) / sizeof(na[0]), kb = sizeof(nb) / sizeof(nb[0]),
         kc = sizeof(nc) / sizeof(nc[0]);
@@ -104,7 +105,8 @@ int main(void)
     printf("A: shareware, Ultimate DOOM, DOOM II, TNT\n");
     expect(A, na, ka, "SIGIL_COMPAT_v1_23.wad", "DOOM.WAD", NULL);
     expect(A, na, ka, "SIGIL_v1_23.wad", "DOOM.WAD", NULL);
-    expect(A, na, ka, "noart5.wad", NULL, "M_EPI5");
+    expect(A, na, ka, "noart5.wad", NULL, "LACKS MAPS");
+    expect(A, na, ka, "nomusic5.wad", NULL, "LACKS MAPS");
     expect(A, na, ka, "sigil2.wad", NULL, "EPISODE 6");
     expect(A, na, ka, "mymaps.wad", "doom2.wad", NULL);
     expect(A, na, ka, "music.wad", "DOOM.WAD", NULL);

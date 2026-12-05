@@ -1302,6 +1302,7 @@ void G_DoLoadGame (void)
 	return;
     }
     save_p += VERSIONSIZE; 
+    save_end = savebuffer + length;	// RDOOM: reads are checked against it
 			 
     gameskill = *save_p++; 
     gameepisode = *save_p++; 
@@ -1324,8 +1325,9 @@ void G_DoLoadGame (void)
     P_UnArchiveThinkers (); 
     P_UnArchiveSpecials (); 
  
-    if (*save_p != 0x1d) 
-	I_Error ("Bad savegame");
+    if (save_p >= save_end || *save_p != 0x1d) 
+	I_Error ("This save is damaged and can't be loaded.");
+    save_end = NULL;
     
     // done 
     Z_Free (savebuffer); 

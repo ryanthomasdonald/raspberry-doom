@@ -1149,7 +1149,11 @@ void P_UpdateSpecials (void)
 			buttonlist[i].btexture;
 		    break;
 		}
-		S_StartSound((mobj_t *)&buttonlist[i].soundorg,sfx_swtchn);
+		// RDOOM: the sector's sound origin. Vanilla passed the
+		// address of this pointer field inside buttonlist, which
+		// is garbage as a position and, now that buttonlist can
+		// grow (and move), could be freed while the sound plays.
+		S_StartSound(buttonlist[i].soundorg,sfx_swtchn);
 		memset(&buttonlist[i],0,sizeof(button_t));
 	    }
 	}

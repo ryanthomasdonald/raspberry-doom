@@ -41,6 +41,7 @@ void P_ArchiveSpecials (void);
 void P_UnArchiveSpecials (void);
 
 extern byte*		save_p; 
+extern byte*		save_end;	// RDOOM: end of the save being loaded
 
 // RDOOM: the most bytes the four P_Archive* calls can write for the
 // current level (players, world, every thinker), so the savegame buffer

@@ -379,11 +379,23 @@ void M_SaveDefaults (void)
 	
     fclose (f);
 
-    oldlen = access (defaultfile, R_OK) == 0 ? M_ReadFile (defaultfile, &old) : -1;
+    // the old file, read without M_ReadFile (which stops DOOM with
+    // I_Error on a read problem: quitting must not fail over this)
+    old = NULL;
+    oldlen = -1;
+    {
+	int	fd = open (defaultfile, O_RDONLY | O_BINARY);
+	if (fd != -1)
+	{
+	    old = malloc (size + 1);
+	    if (old)
+		oldlen = read (fd, old, size + 1);	// size+1: longer = changed
+	    close (fd);
+	}
+    }
     if (oldlen != (int)size || memcmp (old, text, size) != 0)
 	M_WriteFile (defaultfile, text, size);	// can't write: don't complain
-    if (oldlen >= 0)
-	Z_Free (old);
+    free (old);
     free (text);
 }
 

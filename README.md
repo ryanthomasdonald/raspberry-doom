@@ -339,8 +339,10 @@ frames bit-identical to the x86-64 build.
   "no more plats", 64 scrolling walls...) crash or corrupt memory on many
   add-on maps; here those lists grow as needed. Maps within the old limits
   look and play exactly as before (demos stay in sync).
-* **Episode 5** (Sigil): The Ultimate Doom with an add-on that has `E5M1`
-  and its own episode-menu picture `M_EPI5` gets a fifth episode. Its
+* **Episode 5** (Sigil): The Ultimate Doom with an add-on that has all
+  of `E5M1`-`E5M9`, their music (`D_E5M1`...), their level-name pictures
+  (`WILV40`-`WILV48`) and its own episode-menu picture `M_EPI5` gets a
+  fifth episode (an add-on missing any of them is refused by the menu). Its
   level names, par times, secret exit (E5M6 to E5M9, back to E5M7),
   sky (`SKY5_ZD`), music (`D_E5M1`...), intermission screen (`SIGILINT`)
   and ending (`E5TEXT`, `CREDIT`) follow Sigil's own UMAPINFO, built in.

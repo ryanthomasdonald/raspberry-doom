@@ -399,6 +399,19 @@ GDB
 	else
 		bad "older save: $(tail -n 2 "${WORK}/oldsave.txt" | tr '\n' ' ')"
 	fi
+	# a truncated save (cut after its header): stopped with a message, not
+	# read past its end (vanilla trusted every byte and index in the file)
+	mkdir -p "${WORK}/cutsave/doom1"
+	head -c 3000 "${WORK}/saves/doom1/doomsav1.dsg" > "${WORK}/cutsave/doom1/doomsav1.dsg"
+	( cd "${WORK}" && HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" RDOOM_AUDIO=0 \
+		RDOOM_SAVEDIR="${WORK}/cutsave" RDOOM_FAKE_FRAME=60 \
+		timeout 60 "${WORK}/asan/rdoom" -loadgame 1 > cutsave.txt 2>&1 ) || true
+	if grep -q "This save is damaged" "${WORK}/cutsave.txt" &&
+	   ! grep -E "ERROR|runtime error" "${WORK}/cutsave.txt" | grep -qvE "${filter}"; then
+		ok "a truncated save: 'damaged' message, nothing read past the file (ASan)"
+	else
+		bad "truncated save: $(grep -m1 -E 'ERROR|runtime error|Error' "${WORK}/cutsave.txt")"
+	fi
 	if [ -s "${WORK}/saves/doom1/doomsav1.dsg" ] && [ -z "$(find "${WORK}/saves" -name '*.tmp')" ] &&
 	   [ -z "$(find "${WORK}/saves" -maxdepth 1 -type f)" ]; then
 		ok "savegame written to saves/doom1/, no temporary file left"
