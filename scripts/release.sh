@@ -51,7 +51,7 @@ export RDOOM_RELEASE=1 RDOOM_BOARD="${BOARD}" RDOOM_VERSION="${VERSION}"
 "${ROOT}/scripts/build.sh"
 "${ROOT}/scripts/build.sh" legal-info
 
-got="$(cat "${OUT}/target/etc/rdoom-version")"
+got="$(cut -d" " -f1 "${OUT}/target/etc/rdoom-version")"
 if [ "${got}" != "${VERSION}" ]; then
 	echo "release: the image says version '${got}', not '${VERSION}'" >&2
 	exit 1

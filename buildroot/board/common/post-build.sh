@@ -31,7 +31,9 @@ fi
 # The build's version (the git tag or commit it was built from, e.g.
 # v1.0.0), for telling cards apart; RDOOM_VERSION overrides it.
 VERSION="${RDOOM_VERSION:-$(git -C "${BR2_EXTERNAL_RASPBERRY_DOOM_PATH:-$(dirname "$0")/../..}" describe --tags --always --dirty 2>/dev/null || echo unknown)}"
-echo "${VERSION}" > "${TARGET_DIR}/etc/rdoom-version"
+# and its year (the commit's), for the menu's credit line: "v1.0.0 2026"
+YEAR="${RDOOM_YEAR:-$(git -C "${BR2_EXTERNAL_RASPBERRY_DOOM_PATH:-$(dirname "$0")/../..}" log -1 --format=%cd --date=format:%Y 2>/dev/null || date +%Y)}"
+echo "${VERSION} ${YEAR}" > "${TARGET_DIR}/etc/rdoom-version"
 
 # Release image (configs/release.fragment: root login disabled): no
 # serial console login, and a marker the launcher checks (it then never

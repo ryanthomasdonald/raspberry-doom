@@ -29,6 +29,7 @@
  */
 #define _GNU_SOURCE
 #include "art.h"
+#include "strip.h"
 #include "addon.h"
 #include "audio.h"
 #include "input.h"
@@ -641,6 +642,23 @@ int main(void)
         fprintf(stderr, "loader: no IWAD with DOOM's title and menu art in "
                 "%s (%d IWADs)\n", L.dir, iwads);
         return iwads ? 1 : 2;
+    }
+    /* our credit line in the title's bottom band, with this build's
+     * version and year (from /etc/rdoom-version: written at build time) */
+    {
+        char version[64] = "", line[160];
+        int year = 0;
+        const char *vf = getenv("RDOOM_VERSION_FILE");
+        FILE *f = fopen(vf && *vf ? vf : "/etc/rdoom-version", "r");
+        if (f) {
+            if (fscanf(f, "%63s %d", version, &year) < 1)
+                version[0] = 0;
+            fclose(f);
+        }
+        if (year < 2026)
+            year = atoi(__DATE__ + 7);          /* the year it was compiled */
+        strip_text(line, sizeof(line), version, year);
+        strip_draw(L.art.title, line);
     }
     const char *e = getenv("RDOOM_LOADER_DIM");
     L.dim = (e && *e ? atof(e) : 30) / 100.0f;
