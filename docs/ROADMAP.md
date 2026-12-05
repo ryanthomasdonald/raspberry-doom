@@ -153,12 +153,17 @@ editor.
 
 **Decided**: one key per action, as DOOM has it (two keys per action:
 after v2.0.0).
-Scope: every gameplay input DOOM allows to be bound is rebindable
-(movement, turning, strafing, fire, use, run, strafe-modifier, weapons,
-automap, and the rest of DOOM's key settings), so unconventional layouts
-and non-standard keyboards are fully supported. Menu navigation keys
+Scope: every gameplay input is rebindable, so unconventional layouts
+and non-standard keyboards are fully supported. Vanilla's `.doomrc` only
+covers movement, turning, strafing, fire, use, run, the strafe modifier
+and mouse buttons; the engine also hard-codes some gameplay keys, which
+v1.4.0 turns into `.doomrc` settings (today's key as the default):
+the weapon keys 1-7, the automap key (Tab) and the automap's own keys
+(follow, zoom in/out, full map, marks, grid), the screen-size keys
+(- / =). Menu navigation keys
 (the boot menu's and DOOM's own menu keys: arrows, Enter, Backspace,
-Escape) stay fixed, so nobody can lock themselves out of the menus.
+Escape) and the F-key shortcuts (help, save, load, quit...) stay fixed,
+so nobody can lock themselves out of the menus.
 
 **Risks**: `.doomrc` ownership (game vs. loader) — must not lose a
 binding when DOOM rewrites the file at quit. Tests cover the round trip.
