@@ -64,7 +64,8 @@ levels. It also gives the hard numbers that v1.5.0 (hi-res) depends on.
 
 **Decided**: top right, where the FPS counter is (in-game messages use
 the top left: the two balance each other).
-**Open**: should the boot menu (loader) show stats too?
+In-game only: the boot menu doesn't show stats (the numbers matter when
+the engine is pushed, not in the menu).
 
 **Risks**: very small. Reading sysfs once a second is cheap; the panel
 is a few hundred pixels.
@@ -152,8 +153,12 @@ editor.
 
 **Decided**: one key per action, as DOOM has it (two keys per action:
 after v2.0.0).
-**Open**: rebinding for movement and actions only, or the menu and
-automap keys too?
+Scope: every gameplay input DOOM allows to be bound is rebindable
+(movement, turning, strafing, fire, use, run, strafe-modifier, weapons,
+automap, and the rest of DOOM's key settings), so unconventional layouts
+and non-standard keyboards are fully supported. Menu navigation keys
+(the boot menu's and DOOM's own menu keys: arrows, Enter, Backspace,
+Escape) stay fixed, so nobody can lock themselves out of the menus.
 
 **Risks**: `.doomrc` ownership (game vs. loader) — must not lose a
 binding when DOOM rewrites the file at quit. Tests cover the round trip.
