@@ -5,9 +5,19 @@ set -eu
 
 # Mount the FAT boot partition at /boot so WADs and rdoom.env are visible.
 mkdir -p "${TARGET_DIR}/boot"
-grep -q '^/dev/mmcblk0p1' "${TARGET_DIR}/etc/fstab" || \
-	echo '/dev/mmcblk0p1	/boot	vfat	defaults,noatime,umask=022	0	2' \
-		>> "${TARGET_DIR}/etc/fstab"
+# "flush": vfat writes data out early instead of holding it in memory.
+# (inittab runs fsck.fat on it first.)
+sed -i '/^\/dev\/mmcblk0p1/d' "${TARGET_DIR}/etc/fstab"
+echo '/dev/mmcblk0p1	/boot	vfat	defaults,noatime,flush,umask=022	0	0' \
+	>> "${TARGET_DIR}/etc/fstab"
+# The root filesystem is never remounted read-write (see inittab).
+sed -i 's|^/dev/root\([[:space:]]*/[[:space:]]*ext2[[:space:]]*\)rw,|/dev/root\1ro,|' \
+	"${TARGET_DIR}/etc/fstab"
+
+# Services that would write to the (read-only) root filesystem and that a
+# DOOM machine doesn't need: the random seed file (the Pi has a hardware
+# RNG) and cron.
+rm -f "${TARGET_DIR}/etc/init.d/S01seedrng" "${TARGET_DIR}/etc/init.d/S50crond"
 
 # The debug serial console differs per board (Pi 5: ttyAMA10 on the
 # dedicated UART connector; Pi 4: ttyAMA0 on GPIO 14/15). Point the inittab
@@ -16,6 +26,16 @@ PORT="$(sed -n 's/^BR2_TARGET_GENERIC_GETTY_PORT="\(.*\)"$/\1/p' "${BR2_CONFIG}"
 if [ -n "${PORT}" ]; then
 	sed -i "s|^tty[A-Za-z]*[0-9]*::respawn:/sbin/getty -L tty[A-Za-z]*[0-9]* |${PORT}::respawn:/sbin/getty -L ${PORT} |" \
 		"${TARGET_DIR}/etc/inittab"
+fi
+
+# Release image (configs/release.fragment: root login disabled): no
+# serial console login, and a marker the launcher checks (it then never
+# offers the maintenance login on the panel).
+if ! grep -q '^BR2_TARGET_ENABLE_ROOT_LOGIN=y' "${BR2_CONFIG}"; then
+	sed -i '/::respawn:\/sbin\/getty /d' "${TARGET_DIR}/etc/inittab"
+	echo release > "${TARGET_DIR}/etc/rdoom-release"
+else
+	rm -f "${TARGET_DIR}/etc/rdoom-release"
 fi
 
 # A test tone for checking the sound output without DOOM:

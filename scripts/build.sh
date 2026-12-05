@@ -4,6 +4,10 @@
 #   scripts/build.sh                 configure (first run) and build
 #   RDOOM_BOARD=pi5 scripts/build.sh build for the Raspberry Pi 5 instead
 #                                    (default board: pi4, the main target)
+#   RDOOM_RELEASE=1 scripts/build.sh the release image: the board's
+#                                    defconfig plus configs/release.fragment
+#                                    (no login, SSH, network or debug
+#                                    tools), into output-<board>-release/
 #   scripts/build.sh menuconfig      any Buildroot make target
 #   scripts/build.sh rdoom-doom-rebuild all
 #                                    rebuild after changing DOOM/ or src/
@@ -21,7 +25,12 @@ DEFCONFIG="raspberry_doom_${BOARD}_defconfig"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BR_DIR="${ROOT}/.buildroot/buildroot-${BR_VERSION}"
-OUT="${RDOOM_OUTPUT:-${ROOT}/output-${BOARD}}"
+RELEASE="${RDOOM_RELEASE:-0}"
+if [ "${RELEASE}" = 1 ]; then
+	OUT="${RDOOM_OUTPUT:-${ROOT}/output-${BOARD}-release}"
+else
+	OUT="${RDOOM_OUTPUT:-${ROOT}/output-${BOARD}}"
+fi
 if [ ! -f "${ROOT}/buildroot/configs/${DEFCONFIG}" ]; then
 	echo "Unknown board '${BOARD}': no buildroot/configs/${DEFCONFIG}" >&2
 	exit 1
@@ -48,7 +57,21 @@ make_br() {
 # changes. Note: this discards local 'menuconfig' edits; save those with
 # 'scripts/build.sh savedefconfig' first.
 DEFCONFIG_FILE="${ROOT}/buildroot/configs/${DEFCONFIG}"
-if [ ! -f "${OUT}/.config" ] || [ "${DEFCONFIG_FILE}" -nt "${OUT}/.config" ]; then
+if [ "${RELEASE}" = 1 ]; then
+	# the board's defconfig with the release fragment's lines after it
+	# (later lines win); rewritten only when it changes
+	mkdir -p "${OUT}"
+	combined="${OUT}/rdoom_release_defconfig"
+	cat "${DEFCONFIG_FILE}" "${ROOT}/buildroot/configs/release.fragment" > "${combined}.new"
+	if cmp -s "${combined}.new" "${combined}"; then
+		rm -f "${combined}.new"
+	else
+		mv -f "${combined}.new" "${combined}"
+	fi
+	if [ ! -f "${OUT}/.config" ] || [ "${combined}" -nt "${OUT}/.config" ]; then
+		make_br defconfig BR2_DEFCONFIG="${combined}"
+	fi
+elif [ ! -f "${OUT}/.config" ] || [ "${DEFCONFIG_FILE}" -nt "${OUT}/.config" ]; then
 	make_br "${DEFCONFIG}"
 fi
 

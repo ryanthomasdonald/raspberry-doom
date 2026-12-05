@@ -41,14 +41,16 @@ export RDOOM_ROTATE RDOOM_FIT RDOOM_VSYNC RDOOM_DRM_DEVICE RDOOM_NOVERT \
 	RDOOM_MUSIC_REVERB_LEVEL RDOOM_LOADER_DIM
 export RDOOM_LOADER_SETTINGS="$SETTINGS"
 
-# DOOM keeps its settings (~/.doomrc) in $HOME and writes savegames to the
-# current directory: keep both on the SD card's boot partition so they
-# survive and can be backed up from any PC.
+# DOOM keeps its settings (~/.doomrc) in $HOME and its savegames in a
+# folder per game under RDOOM_SAVEDIR (saves/doom2, saves/doom + sigil...;
+# see D_SetSaveDir): both on the SD card's boot partition so they survive
+# and can be backed up from any PC.
 export HOME=/boot/rdoom
 export DOOMWADDIR=/boot/WADs
 export RDOOM_SOUNDFONT_DIR=/boot/SoundFonts
-mkdir -p "$HOME/saves" 2>/dev/null
-cd "$HOME/saves" 2>/dev/null || cd /
+export RDOOM_SAVEDIR="$HOME/saves"
+mkdir -p "$RDOOM_SAVEDIR" 2>/dev/null
+cd "$RDOOM_SAVEDIR" 2>/dev/null || cd /
 
 # Sound: the Pi 4 jack's driver sits on the GPU's vchiq bus, which only
 # announces its devices with a hotplug event during early boot, before mdev
@@ -71,6 +73,9 @@ while ! ls /dev/dri/card* >/dev/null 2>&1 && [ $i -lt 100 ]; do
 	sleep 0.1
 	i=$((i + 1))
 done
+
+# How long the boot took (seconds since the kernel started), for timing
+echo "rdoom-launch: started at $(cut -d' ' -f1 /proc/uptime) s" >> /tmp/rdoom-boot.log
 
 # A black, cursor-less console between programs: no boot text flashes up
 # while one program hands the screen to the next.
@@ -111,8 +116,12 @@ if [ "$MODE" = loader ]; then
 		# read them again so this game gets them
 		load_settings
 		if [ -n "$wad" ]; then
-			[ "$(cat "$LAST" 2>/dev/null)" = "$wad" ] \
-				|| echo "$wad" > "$LAST" 2>/dev/null
+			# written safely (the power can be pulled any time):
+			# a temporary file, flushed, renamed over the old one
+			if [ "$(cat "$LAST" 2>/dev/null)" != "$wad" ]; then
+				echo "$wad" > "$LAST.tmp" 2>/dev/null && sync \
+					&& mv -f "$LAST.tmp" "$LAST" && sync
+			fi
 			if [ "$kind" = PWAD ] && [ -n "$base" ]; then
 				run_doom -iwad "$base" -file "$wad"
 			elif [ "$kind" = PWAD ]; then
@@ -134,7 +143,8 @@ blank
 status=$?
 printf '\033[?25h' > /dev/tty1 2>/dev/null
 
-if [ $status -eq 0 ]; then
+# (not on a release image: it has no login; init restarts the launcher)
+if [ $status -eq 0 ] && [ ! -e /etc/rdoom-release ]; then
 	exec /sbin/getty -L tty1 0 vt100
 fi
 echo "rdoom-launch: $APP exited with status $status; restarting in 10s" >&2

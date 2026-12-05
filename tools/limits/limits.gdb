@@ -71,5 +71,15 @@ call P_CheckPosition(players[0].mo, 968 << 16, 968 << 16)
 printf "LIMIT spechit %d (vanilla 8)\n", numspechit
 set var players[0].mo->radius = $r
 
-# let the 1600 new thinkers run, switches time out, frames render
+# save the level with its 1600 extra thinkers: the savegame buffer is
+# sized for the level (it was a fixed size, checked only after writing)
+call G_SaveGame(0, "STRESS")
+break M_WriteFile
+continue
+delete
+printf "LIMIT saved %d bytes\n", length
+up
+printf "LIMIT save buffer %d bytes\n", savesize
+
+# let the thinkers run, switches time out, frames render
 continue

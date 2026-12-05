@@ -15,6 +15,33 @@ ported to talk directly to the kernel: DRM/KMS for video, evdev for
 keyboard and mouse, ALSA for sound, and FluidSynth with a General MIDI
 soundfont for the music. No X11, Wayland or SDL.
 
+## Quick start
+
+You need a Raspberry Pi 4, a microSD card (1 GB or more), an HDMI monitor,
+a USB keyboard and mouse, and headphones or speakers for the 3.5 mm jack.
+
+1. **Download** `raspberry-doom-pi4.img.xz` from the
+   [Releases page](https://github.com/ryanthomasdonald/raspberry-doom/releases).
+2. **Flash it** with [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
+   *Choose OS* → *Use custom* → the downloaded file → your card → *Write*.
+   (Skip Imager's "OS customisation": this image doesn't use it.)
+3. **Add your games** (optional): put the card back in your PC, open the
+   `RDOOMBOOT` drive and copy your WADs into its `WADs` folder: `DOOM.WAD`
+   (The Ultimate Doom or registered DOOM), `DOOM2.WAD`, `TNT.WAD`,
+   `PLUTONIA.WAD`, and add-ons such as `SIGIL.WAD`. The shareware episode
+   (`doom1.wad`) is already there. The drive has room for about 450 MB
+   of WADs and soundfonts.
+4. **Better music** (optional): copy a General MIDI soundfont (`.sf2`)
+   into the `SoundFonts` folder; a Roland SC-55 soundfont sounds like the
+   original. A small free one is included.
+5. **Play**: put the card in the Pi, connect everything, power on. The
+   menu appears in a few seconds: **WADs** lists your games, **Options**
+   has video, audio and control settings.
+
+When you're done, just pull the plug: nothing is lost (see
+"SD card layout"). Each game keeps its own six save slots. Controls are a
+modern WASD layout with the mouse; see [Controls](#controls).
+
 ## Target hardware
 
 The goal is hardware anyone can put together cheaply from standard parts:
@@ -105,6 +132,18 @@ RDOOM_BOARD=pi5 scripts/build.sh
 That one lands in `output-pi5/images/sdcard.img`. Both boards share the
 download cache.
 
+These are **development images**: they have a root login (password
+`doom`) on the serial console, over SSH and on the panel after DOOM exits,
+plus debugging tools. For an image to give to other people:
+
+```bash
+RDOOM_RELEASE=1 scripts/build.sh
+```
+
+The release image (`output-pi4-release/images/sdcard.img`) adds
+`buildroot/configs/release.fragment`: no login anywhere, no network or SSH,
+no debugging tools. It runs DOOM and nothing else.
+
 Other Buildroot targets go through the same script, for example
 `scripts/build.sh menuconfig`, `scripts/build.sh linux-menuconfig` or
 `scripts/build.sh rdoom-display-test-rebuild all`.
@@ -115,7 +154,14 @@ Other Buildroot targets go through the same script, for example
   device trees, `rdoom.env` (settings), `WADs/` and `SoundFonts/`. It's
   readable from any PC, so you can drop WADs or soundfonts in or edit
   settings without Linux.
-* **Partition 2 (ext4)**: the root filesystem.
+* **Partition 2 (ext4)**: the root filesystem, mounted **read-only**: the
+  power can be pulled at any time without harming it.
+
+Only partition 1 is ever written (settings, savegames, the last WAD played),
+always to a temporary file that is flushed to the card and then renamed
+over the old one. It is checked and repaired (`fsck.fat`) at every start.
+The boot is quiet: the screen stays black until the menu appears (boot
+messages go to the serial console only).
 
 ## Current status
 
@@ -157,7 +203,8 @@ sounds, all read from the IWAD on the card at run time:
 
 `RDOOM_APP=doom` in `rdoom.env` skips the menu and starts the first IWAD, as
 before; quitting then gives a maintenance login on the panel (user `root`,
-password `doom`, a **development-only** setting). The same login is always
+password `doom`, a **development-only** setting; a release image just
+restarts the launcher). On a development image the same login is
 available on the serial console (Pi 5: debug UART connector; Pi 4: GPIO
 14/15; 115200 baud) and over SSH (Ethernet, DHCP). Logs: `/tmp/rdoom.log`
 (DOOM) and `/tmp/rdoom-loader.log`.
@@ -214,7 +261,11 @@ when you quit DOOM).
 | `RDOOM_MOUSE_SHIFT` | mouse speed as a power of two (default 2 = x4) |
 
 DOOM's own settings (`.doomrc`) and savegames are kept in `rdoom/` on the
-boot partition.
+boot partition. Every game has its own savegame folder, named after its
+WADs: `rdoom/saves/doom`, `rdoom/saves/doom2`, `rdoom/saves/doom + sigil_v1_23`
+and so on, each with DOOM's six slots. (Saves from before this change are
+left in `rdoom/saves/`; to keep one, move it into its game's folder from a
+PC.)
 
 ### The display test (`RDOOM_APP=test`)
 
@@ -298,10 +349,10 @@ frames bit-identical to the x86-64 build.
   Raspberry DOOM they work: a save reloaded in a fresh process reproduces the
   level exactly (every object's position, health and state), and keeps
   running cleanly under AddressSanitizer.
-* **Unclean power-off**: there is no shutdown step yet, and settings and saves
-  live on the FAT boot partition. Pulling the power *while* DOOM is writing
-  (quitting, or saving) could corrupt that file. A read-only root and safe
-  power-off are planned for v1.0.0.
+* **Power-off**: there is no shutdown step: just pull the plug. The system
+  partition is read-only, and savegames and settings are written to a
+  temporary file, flushed and renamed over the old one, so a cut mid-save
+  keeps the previous save.
 * **Smooth framerate**: DOOM's game logic always runs at 35 tics per
   second. By default (`RDOOM_UNCAPPED=1`) a frame is drawn on every display
   refresh, showing things, floors, the view and the weapon part of the way
@@ -328,9 +379,10 @@ frames bit-identical to the x86-64 build.
 5. **WAD menu** (done; verified on a Pi 4): the boot menu (`src/loader`)
    lists `WADs/`, starts the chosen game (add-ons on the base game they
    need, SIGIL as episode 5), and has Video/Audio/Bindings settings pages.
-6. **v1.0.0**: save folders per game, safe power-off (read-only root), a
-   release image without the debug login, quiet and fast boot, first-timer
-   docs and a published download.
+6. **v1.0.0** (release candidate; verified on a Pi 4): save folders per
+   game, safe power-off (read-only root), a release image without the
+   debug login, quiet boot, first-timer docs. Next: a final review, then
+   a published download.
 7. **Epic 2**: Pi 5 + Touch Display 2, key rebinding in the menu,
    renderer extras, more add-on formats (Sigil II / UMAPINFO).
 
