@@ -395,7 +395,9 @@ frames bit-identical to the x86-64 build.
    power-off (read-only root), a release image without the debug login,
    quiet boot, first-timer docs, and a published download with its
    sources.
-7. **Epic 2**: Pi 5 + Touch Display 2, key rebinding in the menu,
+7. **v1.1.0**: non-integer scaling (screens where whole-number scaling
+   leaves wide borders).
+8. **Epic 2**: Pi 5 + Touch Display 2, key rebinding in the menu,
    renderer extras, more add-on formats (Sigil II / UMAPINFO).
 
 ## Licence

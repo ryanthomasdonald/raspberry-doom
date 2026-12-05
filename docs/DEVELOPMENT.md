@@ -22,8 +22,9 @@ State: **v1.0.0 is released** (from `main` after #9): the Pi 4 image,
 its sources archive and checksums on GitHub's Releases page. The Pi 4 is
 the v1.0.0 target; the Pi 5 waits for hardware (Epic 2).
 
-**Next (agreed with the user):** non-integer scaling for screens where
-integer scaling leaves big borders (a rendering project, first of Epic 2).
+**Next: v1.1.0** (agreed with the user, right after v1.0.0): non-integer
+scaling for screens where integer scaling leaves big borders. README
+polish goes with it.
 
 **Plan to v1.0.0** (agreed with the user):
 
