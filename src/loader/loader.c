@@ -630,9 +630,10 @@ int main(void)
     signal(SIGINT, on_signal);
     scan_wads();
     if (load_art() != 0) {
+        /* exit status 2: the launcher tells the user to add a game */
         fprintf(stderr, "loader: no IWAD with DOOM's title and menu art in "
                 "%s\n", L.dir);
-        return 1;
+        return 2;
     }
     const char *e = getenv("RDOOM_LOADER_DIM");
     L.dim = (e && *e ? atof(e) : 30) / 100.0f;

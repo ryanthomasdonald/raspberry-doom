@@ -75,6 +75,8 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 // original fixed 180KB (carved out of screens[1]!) was too small for 64-bit
 // structures, and any fixed size can be overrun by a big map. This covers
 // the header and the consistency marker.
+void M_StartMessage (char* string, void* routine, boolean input);
+
 #define SAVEHEADERSIZE	(SAVESTRINGSIZE + VERSIONSIZE + 3 + MAXPLAYERS + 3 + 1)
 #define SAVESTRINGSIZE	24
 // RDOOM: savegames hold raw 64-bit structures; bump this whenever their
@@ -1279,8 +1281,26 @@ void G_DoLoadGame (void)
     // skip the description field 
     memset (vcheck,0,sizeof(vcheck)); 
     sprintf (vcheck,RDOOM_SAVEVERSION); 
-    if (strcmp (save_p, vcheck)) 
-	return;				// bad version 
+    // RDOOM: vanilla returned silently on a bad version (the menu just
+    // closed, and the buffer was never freed) and read a too-short file
+    // past its end. Say why instead.
+    if (length < SAVEHEADERSIZE
+	|| memcmp (save_p, vcheck, VERSIONSIZE)) 
+    {
+	Z_Free (savebuffer);
+	savebuffer = NULL;
+	// started with -loadgame: no level or title is running yet
+	if (gamestate == GS_LEVEL && !usergame && !demoplayback)
+	{
+	    D_StartTitle ();
+	    D_DoAdvanceDemo ();	// the title screen, right away
+	}
+	M_StartMessage ("THIS SAVE CAN'T BE LOADED:\n"
+			"IT IS FROM AN OLDER VERSION OF\n"
+			"RASPBERRY DOOM, OR DAMAGED.\n\n"
+			"PRESS A KEY.", NULL, false);
+	return;
+    }
     save_p += VERSIONSIZE; 
 			 
     gameskill = *save_p++; 
@@ -1309,6 +1329,7 @@ void G_DoLoadGame (void)
     
     // done 
     Z_Free (savebuffer); 
+    savebuffer = NULL;
  
     if (setsizeneeded)
 	R_ExecuteSetViewSize ();

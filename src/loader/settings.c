@@ -5,6 +5,7 @@
 #include "settings.h"
 
 #include <dirent.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -245,6 +246,18 @@ int settings_save(void)
         perror(path);
         remove(tmp);
         return -1;
+    }
+    /* and the folder entry, so the rename itself is on the card */
+    char dir[1024];
+    snprintf(dir, sizeof(dir), "%s", path);
+    char *slash = strrchr(dir, '/');
+    if (slash) {
+        *(slash == dir ? slash + 1 : slash) = 0;
+        int fd = open(dir, O_RDONLY);
+        if (fd >= 0) {
+            fsync(fd);
+            close(fd);
+        }
     }
     dirty = 0;
     fprintf(stderr, "loader: settings saved to %s\n", path);
