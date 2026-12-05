@@ -9,10 +9,12 @@
 #include <string.h>
 
 /* Shades: '#' full gold, 'o' and '-' the darker steps the original uses
- * to round letters' corners. */
+ * to round letters' corners, '_' the darkest (the bullets' corners, as in
+ * the original's). */
 #define GOLD 0xc39b2fu
 #define GOLD_O 0xaf7b1fu
 #define GOLD_D 0x9b5b13u
+#define GOLD_DD 0x874307u       /* the bullets' corners */
 
 typedef struct {
     char c;
@@ -61,7 +63,7 @@ static const glyph FONT[] = {
     { '.', { "#" }, 4 },
     { '/', { "..#", "..#", ".#.", "#..", "#.." }, 0 },
     { '-', { "###" }, 2 },
-    { '\x01', { "####", "####", "####" }, 1 },             /* bullet */
+    { '\x01', { "_oo_", "o##o", "_oo_" }, 1 },             /* bullet */
     { '\x02', { "-#####-", "#.....#", "#.-##.#", "#.#...#", /* (c), 7 tall */
                 "#.-##.#", "#.....#", "-#####-" }, -1 },
 };
@@ -107,7 +109,8 @@ void strip_draw(uint32_t *pic, const char *s)
                     int px = x + c;
                     if (p == '.' || px < 0 || px >= ART_W || y < STRIP_Y0 || y >= ART_H)
                         continue;
-                    pic[y * ART_W + px] = p == '#' ? GOLD : p == 'o' ? GOLD_O : GOLD_D;
+                    pic[y * ART_W + px] = p == '#' ? GOLD : p == 'o' ? GOLD_O :
+                                          p == '-' ? GOLD_D : GOLD_DD;
                 }
             }
         x += advance(g);
