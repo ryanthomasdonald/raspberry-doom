@@ -24,7 +24,9 @@ tag on `d191a8c`, #10): 4:3 at full height on every screen, area-filtered
 where the scale isn't a whole number (see "v1.1.0" below). v1.0.0 (tag on
 `9f74a2f`) was the MVP. Both verified on a Pi 4 by the user.
 
-**Roadmap to v2.0.0** (planned with the user after v1.1.0). Versioning:
+**Roadmap to v2.0.0** (planned with the user after v1.1.0; the detailed
+plan per release, with work items, open questions, risks and tests, is
+in `docs/ROADMAP.md`). Versioning:
 patch (x.y.Z) = bug fixes and small changes; minor (x.Y.0) = a vetted
 feature group; major (X.0.0) = "wow" milestones.
 

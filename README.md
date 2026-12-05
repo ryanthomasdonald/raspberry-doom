@@ -417,7 +417,8 @@ frames bit-identical to the x86-64 build.
 12. **v1.6.0**: Sigil II and UMAPINFO add-ons.
 13. **v2.0.0**: LAN multiplayer between two Pis.
 
-Later: gamepad support; the Pi 5 + Touch Display 2.
+Later: gamepad support; the Pi 5 + Touch Display 2. The detailed plan is
+in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Licence
 
