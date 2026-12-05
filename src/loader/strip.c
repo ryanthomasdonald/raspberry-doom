@@ -25,8 +25,8 @@ typedef struct {
 /* 5 rows tall from the letters' top, unless noted. Every glyph that id's
  * original line has (marked *) is shaded exactly as there, measured pixel
  * by pixel: 'o' and '-' soften curves and diagonals. The others follow the
- * same rules (M is the original's W upside down; digits are 4 wide like
- * its 0, 3 and 9). */
+ * same rules (M is the original's W upside down). The digits keep this
+ * font's own 3-wide shapes (1 is 1 wide), shaded the same way. */
 static const glyph FONT[] = {
     { 'A', { "-#-", "o.o", "###", "#.#", "#.#" }, 0 },              /* * */
     { 'B', { "#o-", "#.#", "##.", "#.#", "#o-" }, 0 },              /* * */
@@ -54,16 +54,16 @@ static const glyph FONT[] = {
     { 'X', { "#.#", "o.o", ".#.", "o.o", "#.#" }, 0 },
     { 'Y', { "#.#", "#.#", "#-#", ".#.", ".#." }, 0 },              /* * */
     { 'Z', { "###", "..o", ".#.", "o..", "###" }, 0 },
-    { '0', { "-##-", "#..#", "#..#", "#..#", "-##-" }, 0 },         /* * */
-    { '1', { ".#.", "##.", ".#.", ".#.", "###" }, 0 },              /* * */
-    { '2', { "##o-", "...#", "-o#-", "#...", "####" }, 0 },
-    { '3', { "##o-", "...#", "..#.", "...#", "##o-" }, 0 },         /* * */
-    { '4', { "#..#", "#..#", "####", "...#", "...#" }, 0 },
-    { '5', { "####", "#...", "###-", "...#", "###-" }, 0 },
-    { '6', { "-##-", "#...", "###-", "#..#", "-##-" }, 0 },
-    { '7', { "####", "...#", "..o-", ".#..", ".#.." }, 0 },
-    { '8', { "-##-", "#..#", "-##-", "#..#", "-##-" }, 0 },
-    { '9', { "-##-", "#..#", "-###", "...#", "###-" }, 0 },         /* * */
+    { '0', { "-#-", "#.#", "#.#", "#.#", "-#-" }, 0 },
+    { '1', { "#", "#", "#", "#", "#" }, 0 },
+    { '2', { "##-", "..#", "-#-", "#..", "###" }, 0 },
+    { '3', { "##-", "..#", ".##", "..#", "##-" }, 0 },
+    { '4', { "#.#", "#.#", "###", "..#", "..#" }, 0 },
+    { '5', { "###", "#..", "##-", "..#", "##-" }, 0 },
+    { '6', { "-##", "#..", "##-", "#.#", "-#-" }, 0 },
+    { '7', { "###", "..#", "..#", "..#", "..#" }, 0 },
+    { '8', { "-#-", "#.#", "-#-", "#.#", "-#-" }, 0 },
+    { '9', { "-#-", "#.#", "-##", "..#", "##-" }, 0 },
     { '.', { "#" }, 4 },                                            /* * */
     { '/', { "..#", ".o#", ".#.", "#o.", "#.." }, 0 },
     { '-', { "###" }, 2 },
@@ -232,7 +232,7 @@ void strip_text(char *out, size_t n, const char *version, int year)
          * without the hash ("1.0.0-3-dirty") */
         char *g = strstr(v, "-g");
         if (g) {
-            label = "DEV";
+            label = "BUILD";
             char *end = strchr(g + 1, '-');
             if (end)
                 memmove(g, end, strlen(end) + 1);
@@ -241,10 +241,10 @@ void strip_text(char *out, size_t n, const char *version, int year)
         }
     } else if (version && *version) {
         snprintf(v, sizeof(v), "%s", version);           /* a commit */
-        label = "DEV";
+        label = "BUILD";
     } else {
-        snprintf(v, sizeof(v), "BUILD");
-        label = "DEV";
+        snprintf(v, sizeof(v), "DEV");
+        label = "BUILD";
     }
     /* shortened until it fits the 320-pixel band, with a pixel to spare at
      * each end as id's line has */

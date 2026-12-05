@@ -38,7 +38,7 @@ void strip_draw(uint32_t *pic, const char *s);
 void badge_draw(uint32_t *pic);
 
 /* The line for version (from /etc/rdoom-version, e.g. "v1.0.0": "VERSION
- * 1.0.0"; a commit for development builds: "DEV 1444438") and year. */
+ * 1.0.0"; a commit for development builds: "BUILD 1444438") and year. */
 void strip_text(char *out, size_t n, const char *version, int year);
 
 #endif

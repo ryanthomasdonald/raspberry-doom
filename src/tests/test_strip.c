@@ -28,12 +28,13 @@ int main(void)
 {
     expect("v1.0.0", "VERSION 1.0.0 ");
     expect("v1.10.2", "VERSION 1.10.2 ");
-    expect("v10.10.10", "V10.10.10 ");         /* long: VERSION -> V */
-    expect("1444438", "DEV 1444438 ");
-    expect("1444438-dirty", "DEV 1444438 ");          /* -dirty dropped to fit */
-    expect("v1.0.0-3-g1444438-dirty", "DEV 1.0.0-3 ");
-    expect("v1.0.0-3-g1444438", "DEV 1.0.0-3 ");
-    expect("", "DEV BUILD ");
+    expect("v10.10.10", "VERSION 10.10.10 ");
+    expect("v100.100.100", "V100.100.100 ");   /* too long: VERSION -> V */
+    expect("1444438", "BUILD 1444438 ");
+    expect("1444438-dirty", "BUILD 1444438 ");          /* -dirty dropped to fit */
+    expect("v1.0.0-3-g1444438-dirty", "BUILD 1.0.0-3 ");
+    expect("v1.0.0-3-g1444438", "BUILD 1.0.0-3 ");
+    expect("", "BUILD DEV ");
     expect("v1.0.0-and-a-very-long-suffix-indeed-xyz", "V1.0.0");
     /* the badge stays inside its frame (clear of the shotgun above it and
      * of the credit band below), and the berry clears its word */
