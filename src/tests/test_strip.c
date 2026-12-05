@@ -27,8 +27,8 @@ int main(void)
     expect("v1.0.0", "VERSION 1.0.0 ");
     expect("v10.12.3", "VERSION 10.12.3 ");
     expect("1444438", "BUILD 1444438 ");
-    expect("1444438-dirty", "BUILD 1444438-dirty ");
-    expect("v1.0.0-3-g1444438-dirty", "BUILD 1.0.0-3-dirty ");
+    expect("1444438-dirty", "BUILD 1444438 ");          /* -dirty dropped to fit */
+    expect("v1.0.0-3-g1444438-dirty", "BUILD 1.0.0-3 ");
     expect("v1.0.0-3-g1444438", "BUILD 1.0.0-3 ");
     expect("", "BUILD DEV ");
     expect("v1.0.0-and-a-very-long-suffix-indeed-xyz", "VERSION 1.0.0");

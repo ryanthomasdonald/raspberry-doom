@@ -4,7 +4,9 @@
  *
  * The shareware TITLEPIC ends in a black band with id's 1993 credit line
  * ("PROVIDED BY id FREE OF CHARGE ..."), which says nothing about this
- * menu. strip_draw() clears that band and writes our line in the same
+ * menu. strip_draw() clears that band and writes our line ("PROVIDED BY
+ * GITHUB.COM/RYANTHOMASDONALD FREE OF CHARGE - VERSION 1.0.0 - (c) 2026",
+ * worded after the original's) in the same
  * style: 3x5 gold letters (1 wide for I and 1, 5 wide for M, N and W),
  * their corners shaded darker like the original's. The letters are this
  * project's own pixel font, not cut from id's picture.

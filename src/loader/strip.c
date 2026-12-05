@@ -140,10 +140,16 @@ void strip_text(char *out, size_t n, const char *version, int year)
     }
     /* shortened until it fits the 320-pixel band */
     for (;;) {
-        snprintf(out, n, "RASPBERRY DOOM \x01 %s %s \x01 GITHUB.COM/RYANTHOMASDONALD \x01 \x02 %d",
-                 label, v, year);
+        snprintf(out, n, "PROVIDED BY GITHUB.COM/RYANTHOMASDONALD FREE OF CHARGE "
+                 "\x01 %s %s \x01 \x02 %d", label, v, year);
         if (strip_width(out) <= ART_W - 4 || strlen(v) <= 1)
             break;
-        v[strlen(v) - 1] = 0;
+        /* first without git's "-dirty" (uncommitted changes: development
+         * builds only), then a character at a time */
+        char *dirty = strstr(v, "-dirty");
+        if (dirty && dirty[6] == 0)
+            *dirty = 0;
+        else
+            v[strlen(v) - 1] = 0;
     }
 }
