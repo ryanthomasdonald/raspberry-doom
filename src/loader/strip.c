@@ -22,62 +22,82 @@ typedef struct {
     int top;                    /* first row, relative to the letters' top */
 } glyph;
 
-/* 5 rows tall from the letters' top, unless noted. */
+/* 5 rows tall from the letters' top, unless noted. Every glyph that id's
+ * original line has (marked *) is shaded exactly as there, measured pixel
+ * by pixel: 'o' and '-' soften curves and diagonals. The others follow the
+ * same rules (M is the original's W upside down; digits are 4 wide like
+ * its 0, 3 and 9). */
 static const glyph FONT[] = {
-    { 'A', { "-#-", "#.#", "###", "#.#", "#.#" }, 0 },
-    { 'B', { "##-", "#.#", "##-", "#.#", "##-" }, 0 },
-    { 'C', { "-##", "#..", "#..", "#..", "-##" }, 0 },
-    { 'D', { "##-", "#.#", "#.#", "#.#", "##-" }, 0 },
-    { 'E', { "###", "#..", "##.", "#..", "###" }, 0 },
-    { 'F', { "###", "#..", "##.", "#..", "#.." }, 0 },
-    { 'G', { "-##", "#..", "#.#", "#.#", "-##" }, 0 },
-    { 'H', { "#.#", "#.#", "###", "#.#", "#.#" }, 0 },
-    { 'I', { "#", "#", "#", "#", "#" }, 0 },
-    { 'J', { "..#", "..#", "..#", "#.#", "-#-" }, 0 },
-    { 'K', { "#.#", "#.#", "##-", "#.#", "#.#" }, 0 },
-    { 'L', { "#..", "#..", "#..", "#..", "###" }, 0 },
-    { 'M', { "#...#", "##-##", "#.#.#", "#...#", "#...#" }, 0 },
-    { 'N', { "#...#", "##..#", "#.#.#", "#..##", "#...#" }, 0 },
-    { 'O', { "-#-", "#.#", "#.#", "#.#", "-#-" }, 0 },
-    { 'P', { "##-", "#.#", "##-", "#..", "#.." }, 0 },
-    { 'Q', { "-#-", "#.#", "#.#", "#o#", "-##" }, 0 },
-    { 'R', { "##-", "#.#", "##-", "#.#", "#.#" }, 0 },
-    { 'S', { "-##", "#..", "-#-", "..#", "##-" }, 0 },
-    { 'T', { "###", ".#.", ".#.", ".#.", ".#." }, 0 },
-    { 'U', { "#.#", "#.#", "#.#", "#.#", "-#-" }, 0 },
-    { 'V', { "#.#", "#.#", "#.#", "o#o", ".#." }, 0 },
-    { 'W', { "#...#", "#...#", "#.#.#", "##-##", "#...#" }, 0 },
-    { 'X', { "#.#", "#.#", "-#-", "#.#", "#.#" }, 0 },
-    { 'Y', { "#.#", "#.#", "-#-", ".#.", ".#." }, 0 },
-    { 'Z', { "###", "..#", "-#-", "#..", "###" }, 0 },
-    { '0', { "###", "#.#", "#.#", "#.#", "###" }, 0 },
-    { '1', { "#", "#", "#", "#", "#" }, 0 },
-    { '2', { "###", "..#", "###", "#..", "###" }, 0 },
-    { '3', { "###", "..#", ".##", "..#", "###" }, 0 },
-    { '4', { "#.#", "#.#", "###", "..#", "..#" }, 0 },
-    { '5', { "###", "#..", "###", "..#", "###" }, 0 },
-    { '6', { "###", "#..", "###", "#.#", "###" }, 0 },
-    { '7', { "###", "..#", "..#", "..#", "..#" }, 0 },
-    { '8', { "###", "#.#", "###", "#.#", "###" }, 0 },
-    { '9', { "###", "#.#", "###", "..#", "###" }, 0 },
-    { '.', { "#" }, 4 },
-    { '/', { "..#", "..#", ".#.", "#..", "#.." }, 0 },
+    { 'A', { "-#-", "o.o", "###", "#.#", "#.#" }, 0 },              /* * */
+    { 'B', { "#o-", "#.#", "##.", "#.#", "#o-" }, 0 },              /* * */
+    { 'C', { "-o#", "o..", "#..", "o..", "-o#" }, 0 },              /* * */
+    { 'D', { "#o-", "#.o", "#.#", "#.o", "#o-" }, 0 },              /* * */
+    { 'E', { "###", "#..", "##.", "#..", "###" }, 0 },              /* * */
+    { 'F', { "###", "#..", "##.", "#..", "#.." }, 0 },              /* * */
+    { 'G', { "-o#", "o..", "#.#", "o.#", "-#-" }, 0 },              /* * */
+    { 'H', { "#.#", "#.#", "###", "#.#", "#.#" }, 0 },              /* * */
+    { 'I', { "#", "#", "#", "#", "#" }, 0 },                        /* * */
+    { 'J', { "..#", "..#", "..#", "o.o", "-#-" }, 0 },
+    { 'K', { "#.#", "#.o", "##.", "#.o", "#.#" }, 0 },
+    { 'L', { "#..", "#..", "#..", "#..", "###" }, 0 },              /* * */
+    { 'M', { "-#.#-", "o.#.o", "#.#.#", "#...#", "#...#" }, 0 },
+    { 'N', { "#o..#", "#-o.#", "#.#.#", "#.o-#", "#..o#" }, 0 },
+    { 'O', { "-#-", "o.o", "#.#", "o.o", "-#-" }, 0 },              /* * */
+    { 'P', { "#o-", "#.#", "#o-", "#..", "#.." }, 0 },              /* * */
+    { 'Q', { "-#-", "o.o", "#.#", "o#o", "-##" }, 0 },
+    { 'R', { "#o-", "#.#", "##.", "#.#", "#.#" }, 0 },              /* * */
+    { 'S', { "-o#", "#..", "-o-", "..#", "#o-" }, 0 },              /* * */
+    { 'T', { "###", ".#.", ".#.", ".#.", ".#." }, 0 },              /* * */
+    { 'U', { "#.#", "#.#", "#.#", "o.o", "-#-" }, 0 },              /* * */
+    { 'V', { "#.#", "#.#", "#.#", "#-#", ".#." }, 0 },              /* * */
+    { 'W', { "#...#", "#...#", "#.#.#", "o.#.o", "-#.#-" }, 0 },    /* * */
+    { 'X', { "#.#", "o.o", ".#.", "o.o", "#.#" }, 0 },
+    { 'Y', { "#.#", "#.#", "#-#", ".#.", ".#." }, 0 },              /* * */
+    { 'Z', { "###", "..o", ".#.", "o..", "###" }, 0 },
+    { '0', { "-##-", "#..#", "#..#", "#..#", "-##-" }, 0 },         /* * */
+    { '1', { ".#.", "##.", ".#.", ".#.", "###" }, 0 },              /* * */
+    { '2', { "##o-", "...#", "-o#-", "#...", "####" }, 0 },
+    { '3', { "##o-", "...#", "..#.", "...#", "##o-" }, 0 },         /* * */
+    { '4', { "#..#", "#..#", "####", "...#", "...#" }, 0 },
+    { '5', { "####", "#...", "###-", "...#", "###-" }, 0 },
+    { '6', { "-##-", "#...", "###-", "#..#", "-##-" }, 0 },
+    { '7', { "####", "...#", "..o-", ".#..", ".#.." }, 0 },
+    { '8', { "-##-", "#..#", "-##-", "#..#", "-##-" }, 0 },
+    { '9', { "-##-", "#..#", "-###", "...#", "###-" }, 0 },         /* * */
+    { '.', { "#" }, 4 },                                            /* * */
+    { '/', { "..#", ".o#", ".#.", "#o.", "#.." }, 0 },
     { '-', { "###" }, 2 },
-    { '\x01', { "_oo_", "o##o", "_oo_" }, 1 },             /* bullet */
-    { '\x02', { "-#####-", "#.....#", "#.-##.#", "#.#...#", /* (c), 7 tall */
-                "#.-##.#", "#.....#", "-#####-" }, -1 },
+    { '\x01', { "_oo_", "o##o", "_oo_" }, 1 },                      /* * bullet */
+    { '\x02', { "-o###o-", "o.....o", "#.###.#", "#.#...#",          /* * (c), */
+                "#.###.#", "o.....o", "-o###o-" }, -1 },            /* 7 tall */
 };
 
 #define SPACE_W 2               /* + the 1-pixel gap: words 4 apart */
 #define LETTER_Y (STRIP_Y0 + 2) /* the letters' top row */
 
-static const glyph *find(char c)
+/* The badge's word keeps the shading it was approved with (only its '-'
+ * corners darker), rather than the credit line's id-matched shades. */
+static const glyph BADGE_FONT[] = {
+    { 'P', { "##-", "#.#", "##-", "#..", "#.." }, 0 },
+    { 'O', { "-#-", "#.#", "#.#", "#.#", "-#-" }, 0 },
+    { 'W', { "#...#", "#...#", "#.#.#", "##-##", "#...#" }, 0 },
+    { 'E', { "###", "#..", "##.", "#..", "###" }, 0 },
+    { 'R', { "##-", "#.#", "##-", "#.#", "#.#" }, 0 },
+    { 'D', { "##-", "#.#", "#.#", "#.#", "##-" }, 0 },
+};
+
+static const glyph *find_in(const glyph *font, size_t n, char c)
 {
     c = (char)toupper((unsigned char)c);
-    for (size_t i = 0; i < sizeof(FONT) / sizeof(FONT[0]); i++)
-        if (FONT[i].c == c)
-            return &FONT[i];
+    for (size_t i = 0; i < n; i++)
+        if (font[i].c == c)
+            return &font[i];
     return NULL;
+}
+
+static const glyph *find(char c)
+{
+    return find_in(FONT, sizeof(FONT) / sizeof(FONT[0]), c);
 }
 
 static int advance(const glyph *g)
@@ -95,10 +115,12 @@ int strip_width(const char *s)
 
 /* Draw s with its top-left letter pixel at (x, y), the four shades from
  * shade[] ('#', 'o', '-', '_'), clipped to the picture. */
-static void draw_text(uint32_t *pic, int x, int y, const char *s, const uint32_t shade[4])
+static void draw_text(uint32_t *pic, int x, int y, const char *s, const uint32_t shade[4],
+                      int badge)
 {
     for (; *s; s++) {
-        const glyph *g = find(*s);
+        const glyph *g = badge ? find_in(BADGE_FONT, sizeof(BADGE_FONT) / sizeof(BADGE_FONT[0]), *s)
+                               : find(*s);
         if (g)
             for (int r = 0; r < 7 && g->rows[r]; r++) {
                 int py = y + g->top + r;
@@ -120,7 +142,7 @@ void strip_draw(uint32_t *pic, const char *s)
     for (int y = STRIP_Y0; y < ART_H; y++)
         for (int x = 0; x < ART_W; x++)
             pic[y * ART_W + x] = 0;
-    draw_text(pic, (ART_W - strip_width(s)) / 2, LETTER_Y, s, gold);
+    draw_text(pic, (ART_W - strip_width(s)) / 2, LETTER_Y, s, gold, 0);
 }
 
 /* ------------------------------------------------------------- the badge */
@@ -189,7 +211,7 @@ void badge_draw(uint32_t *pic)
                                   y == BADGE_Y1) ? 0x000083u : 0x000047u;
     int bw = BADGE_X1 - BADGE_X0 + 1;
     draw_text(pic, BADGE_X0 + (bw - strip_width("POWERED")) / 2, BADGE_Y1 - 6,
-              "POWERED", yellow);
+              "POWERED", yellow, 1);
     int h = (int)(sizeof(BERRY) / sizeof(BERRY[0])), w = (int)strlen(BERRY[0]);
     int bx = BADGE_X0 + (bw - w) / 2;
     int top = BADGE_Y0 + 2, bottom = BADGE_Y1 - 6 - 1;  /* above the word, centred */
@@ -210,7 +232,7 @@ void strip_text(char *out, size_t n, const char *version, int year)
          * without the hash ("1.0.0-3-dirty") */
         char *g = strstr(v, "-g");
         if (g) {
-            label = "BUILD";
+            label = "DEV";
             char *end = strchr(g + 1, '-');
             if (end)
                 memmove(g, end, strlen(end) + 1);
@@ -219,22 +241,29 @@ void strip_text(char *out, size_t n, const char *version, int year)
         }
     } else if (version && *version) {
         snprintf(v, sizeof(v), "%s", version);           /* a commit */
-        label = "BUILD";
+        label = "DEV";
     } else {
-        snprintf(v, sizeof(v), "DEV");
-        label = "BUILD";
+        snprintf(v, sizeof(v), "BUILD");
+        label = "DEV";
     }
-    /* shortened until it fits the 320-pixel band */
+    /* shortened until it fits the 320-pixel band, with a pixel to spare at
+     * each end as id's line has */
     for (;;) {
-        snprintf(out, n, "PROVIDED BY GITHUB.COM/RYANTHOMASDONALD FREE OF CHARGE "
-                 "\x01 %s %s \x01 \x02 %d", label, v, year);
-        if (strip_width(out) <= ART_W - 4 || strlen(v) <= 1)
+        if (strcmp(label, "V") == 0)            /* "V1.10.12", no space */
+            snprintf(out, n, "PROVIDED BY GITHUB.COM/RYANTHOMASDONALD FREE OF CHARGE "
+                     "\x01 V%s \x01 \x02 %d", v, year);
+        else
+            snprintf(out, n, "PROVIDED BY GITHUB.COM/RYANTHOMASDONALD FREE OF CHARGE "
+                     "\x01 %s %s \x01 \x02 %d", label, v, year);
+        if (strip_width(out) <= ART_W - 2 || strlen(v) <= 1)
             break;
         /* first without git's "-dirty" (uncommitted changes: development
-         * builds only), then a character at a time */
+         * builds only), then "VERSION" as "V", then a character at a time */
         char *dirty = strstr(v, "-dirty");
         if (dirty && dirty[6] == 0)
             *dirty = 0;
+        else if (strcmp(label, "VERSION") == 0)
+            label = "V";
         else
             v[strlen(v) - 1] = 0;
     }
