@@ -248,6 +248,7 @@ when you quit DOOM).
 | `RDOOM_ARGS` | extra DOOM arguments, e.g. `-skill 4`, `-warp 1 1`, `-file /boot/WADs/mod.wad`. Not `-iwad` with the boot menu: it would override the menu's choice (with `RDOOM_APP=doom`, `-iwad /boot/WADs/doom2.wad` picks the game) |
 | `RDOOM_ROTATE` | `0`/`90`/`180`/`270`; empty = automatic (portrait panel gets 90). Set `270` if the picture is upside down |
 | `RDOOM_FIT` | `aspect` (5x6, 1600x1200, 4:3) or `square` (6x6, 1920x1200) |
+| `RDOOM_MODE` | display mode, e.g. `1920x1080`; empty = automatic: the screen's own, except 4K screens and modes below 50 Hz, which get the largest mode up to 2560x1600 at 60 Hz |
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
 | `RDOOM_UNCAPPED` | `1` (default) = smooth framerate: one frame per display refresh (60 FPS at 60 Hz), interpolated between DOOM's 35 Hz game tics; `0` = classic 35 FPS |
 | `RDOOM_SHOW_FPS` | `1` = frames-per-second counter in the top right |
