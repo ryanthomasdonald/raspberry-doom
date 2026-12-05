@@ -1,11 +1,20 @@
 /*
- * scale.h - pixel-perfect integer upscaler with 90-degree rotation support.
+ * scale.h - DOOM's 320x200 picture on any screen, with 90-degree rotation.
  *
  * Takes an 8-bit indexed source image (e.g. DOOM's 320x200 screen), looks
  * each pixel up in a 256-entry XRGB8888 palette, and writes it into a 32-bit
- * destination buffer using independent *integer* X and Y scale factors.
- * No filtering, no interpolation: every source pixel becomes an exact
- * sx-by-sy block of identical destination pixels.
+ * destination buffer.
+ *
+ * 4:3 (the default, how DOOM was meant to look) always fills the screen's
+ * full height. When that needs whole-number factors (1920x1200: 5x6 =
+ * 1600x1200) every source pixel becomes an exact block of identical
+ * pixels. Otherwise (1920x1080: 4.5x5.4 = 1440x1080) each screen pixel
+ * takes the source pixels under it weighted by how much of each it
+ * covers ("area" / sharp-bilinear scaling): block interiors stay exact, and
+ * only the one screen pixel where two source pixels meet is a mix, blended
+ * in linear light so that a seam keeps its brightness. That removes the
+ * shimmer of uneven nearest-neighbour blocks (4 and 5 pixels wide, say)
+ * while staying as sharp as the screen allows.
  *
  * Rotation exists because panels such as the Raspberry Pi Touch Display 2
  * are natively portrait (1200x1920) while we want to play in landscape
@@ -26,9 +35,11 @@ typedef enum {
 } rs_rotation;
 
 typedef enum {
-    /* Scale X and Y by 5n and 6n: 320x200 at a 6:5 pixel aspect, which is
-     * how DOOM looked on a 4:3 CRT. Falls back to RS_FIT_SQUARE when the
-     * display is too small for even n = 1. */
+    /* A 4:3 image (DOOM's 320x200 at a 6:5 pixel aspect, as on a CRT)
+     * filling the screen's height (its width, on screens narrower than
+     * 4:3). Exact blocks when the factors are whole numbers, area-filtered
+     * otherwise. Falls back to RS_FIT_SQUARE on screens smaller than
+     * 320x240. */
     RS_FIT_ASPECT_4_3 = 0,
     /* Same integer factor on both axes (square pixels, 16:10 image). */
     RS_FIT_SQUARE     = 1,
@@ -42,8 +53,21 @@ typedef struct {
 
     /* outputs (filled in by rs_setup) */
     int log_w, log_h;          /* display size as the player sees it */
-    int scale_x, scale_y;      /* integer factors in the player's frame */
+    int scale_x, scale_y;      /* integer factors in the player's frame
+                                * (filtered: the whole part of the factor) */
     int off_x, off_y;          /* top-left of the image in the player's frame */
+    int img_w, img_h;          /* the image's size in the player's frame */
+    int filtered;              /* 1: non-integer factors, area-filtered */
+
+    /* filtered scaling: per image column/row, the first source pixel and
+     * the weight (0..256) of the next one; and the work buffers */
+    int32_t *fx_src, *fy_src;
+    uint16_t *fx_w, *fy_w;
+    uint32_t *srgb;            /* src_h rows x img_w pixels: the horizontal pass */
+    int32_t *run_x0, *run_n;   /* per source column: its run of copies */
+    uint16_t *seam_w;          /* ... then a seam pixel with this share of x+1 */
+    uint32_t *tmp;             /* one source-width row */
+    uint32_t *frame;           /* rotated screens: the image, then rotated */
 
     /* internal lookup tables, phys_h and phys_w entries respectively.
      * A pixel is src[row_off[py] + col_off[px]]; -1 means border. */

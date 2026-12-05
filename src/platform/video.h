@@ -22,6 +22,8 @@ typedef struct {
 typedef struct {
     int phys_w, phys_h, refresh_hz;
     int log_w, log_h, scale_x, scale_y, off_x, off_y, rotation;
+    int img_w, img_h;          /* the image on screen (the player's frame) */
+    int filtered;              /* non-integer 4:3, area-filtered */
     char connector[32];
 } rv_info;
 

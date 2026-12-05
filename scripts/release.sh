@@ -61,8 +61,15 @@ mkdir -p "${DIST}"
 echo ">>> Compressing the image"
 xz -T0 -9 -c "${OUT}/images/sdcard.img" > "${DIST}/${NAME}.img.xz"
 echo ">>> Packing the sources (legal-info)"
+# Without host-only tools, and without the GPU firmware's binary blobs:
+# they have no source to offer (BSD-licensed, shipped as binaries; their
+# licence stays in licenses/), and they would take the archive past the
+# 500 MB that some upload paths allow.
 tar -C "${OUT}" --transform "s|^legal-info|${NAME}-sources|" \
-	--exclude=legal-info/host-sources -cf "${DIST}/${NAME}-sources.tar" legal-info
+	--exclude=legal-info/host-sources \
+	--exclude='legal-info/sources/rpi-firmware-*' \
+	--exclude='legal-info/sources/rdoom-pi4-firmware-*' \
+	-cf "${DIST}/${NAME}-sources.tar" legal-info
 ( cd "${DIST}" && sha256sum "${NAME}.img.xz" "${NAME}-sources.tar" > SHA256SUMS )
 
 echo

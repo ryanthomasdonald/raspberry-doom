@@ -83,6 +83,7 @@ void rv_get_info(rv_info *i)
     i->log_w = P.sc.log_w; i->log_h = P.sc.log_h;
     i->scale_x = P.sc.scale_x; i->scale_y = P.sc.scale_y;
     i->off_x = P.sc.off_x; i->off_y = P.sc.off_y;
+    i->img_w = P.sc.img_w; i->img_h = P.sc.img_h; i->filtered = P.sc.filtered;
     i->rotation = P.sc.rotation;
     snprintf(i->connector, sizeof(i->connector), "FAKE-1");
 }

@@ -18,13 +18,28 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 ### Next session: start here
 
-State: **v1.0.0 is released** (from `main` after #9): the Pi 4 image,
-its sources archive and checksums on GitHub's Releases page. The Pi 4 is
+State: **v1.0.0 is released**
+(https://github.com/ryanthomasdonald/raspberry-doom/releases/tag/v1.0.0,
+tag on `9f74a2f`, published by the user): the Pi 4 image, its sources
+archive and checksums. Cloud sessions can't create GitHub releases (403):
+build with `scripts/release.sh`, hand the files to the user, and they
+publish (Releases > Draft a new release, tag `vX.Y.Z` on `main`). The Pi 4 is
 the v1.0.0 target; the Pi 5 waits for hardware (Epic 2).
 
-**Next: v1.1.0** (agreed with the user, right after v1.0.0): non-integer
-scaling for screens where integer scaling leaves big borders. README
-polish goes with it.
+**v1.1.0** (branch `claude/v1.1-scaling-*`): the user's North Star:
+4:3 is the default and always available, filling the screen's height on
+every screen. Done in `scale.c`:
+- whole-number factors (1920x1200: 5x6) keep the exact block copy;
+- otherwise area ("sharp-bilinear") filtering: per axis, each screen
+  pixel covers at most one source boundary; interiors are exact copies,
+  the seam pixel mixes the two by coverage, in linear light (12-bit
+  tables), so a 1-pixel line keeps its brightness anywhere (test_scale:
+  0.00% / 0.13% variation at 1080p vs 20% / 17% nearest);
+- fast: seam rows are mixed at source width before the horizontal
+  expansion, which writes runs; ~0.9 ms/frame at 1080p on a PC. Verified
+  by the user on a Pi 4 at 1080p: a steady 60 FPS, Sigil E5M1 included.
+- Square-pixel mode stays integer (1080p: 5x5).
+Still to do for v1.1.0: README polish, then release.
 
 **Plan to v1.0.0** (agreed with the user):
 

@@ -57,10 +57,17 @@ void I_InitGraphics (void)
     graphics_up = true;
 
     rv_get_info (&info);
-    printf ("I_InitGraphics: %s %dx%d@%dHz, rotation %d, scale %dx%d "
-	    "-> %dx%d\n", info.connector, info.phys_w, info.phys_h,
-	    info.refresh_hz, info.rotation, info.scale_x, info.scale_y,
-	    SCREENWIDTH * info.scale_x, SCREENHEIGHT * info.scale_y);
+    if (info.filtered)
+	printf ("I_InitGraphics: %s %dx%d@%dHz, rotation %d, scale %.2fx%.2f "
+		"(area-filtered) -> %dx%d\n", info.connector, info.phys_w,
+		info.phys_h, info.refresh_hz, info.rotation,
+		(double)info.img_w / SCREENWIDTH, (double)info.img_h / SCREENHEIGHT,
+		info.img_w, info.img_h);
+    else
+	printf ("I_InitGraphics: %s %dx%d@%dHz, rotation %d, scale %dx%d "
+		"-> %dx%d\n", info.connector, info.phys_w, info.phys_h,
+		info.refresh_hz, info.rotation, info.scale_x, info.scale_y,
+		info.img_w, info.img_h);
 
     ri_init ();
 
