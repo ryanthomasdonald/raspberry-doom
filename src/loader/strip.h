@@ -29,11 +29,11 @@ int strip_width(const char *s);
 void strip_draw(uint32_t *pic, const char *s);
 
 /* The badge in the bottom-right corner, where the title has id's logo:
- * "RASPBERRY", a pixel raspberry, "POWERED", in a frame like the logo's
- * (navy, blue border; grown upward, clear of the shotgun). */
+ * a pixel raspberry over "POWERED", in a frame like the logo's (navy, blue
+ * border; taller than the logo, clear of the shotgun). */
 #define BADGE_X0 270
 #define BADGE_X1 317
-#define BADGE_Y0 138
+#define BADGE_Y0 145
 #define BADGE_Y1 190
 void badge_draw(uint32_t *pic);
 

@@ -188,13 +188,11 @@ void badge_draw(uint32_t *pic)
             pic[y * ART_W + x] = (x == BADGE_X0 || x == BADGE_X1 || y == BADGE_Y0 ||
                                   y == BADGE_Y1) ? 0x000083u : 0x000047u;
     int bw = BADGE_X1 - BADGE_X0 + 1;
-    draw_text(pic, BADGE_X0 + (bw - strip_width("RASPBERRY")) / 2, BADGE_Y0 + 2,
-              "RASPBERRY", yellow);
     draw_text(pic, BADGE_X0 + (bw - strip_width("POWERED")) / 2, BADGE_Y1 - 6,
               "POWERED", yellow);
     int h = (int)(sizeof(BERRY) / sizeof(BERRY[0])), w = (int)strlen(BERRY[0]);
     int bx = BADGE_X0 + (bw - w) / 2;
-    int top = BADGE_Y0 + 2 + 5 + 1, bottom = BADGE_Y1 - 6 - 1;  /* between the words */
+    int top = BADGE_Y0 + 2, bottom = BADGE_Y1 - 6 - 1;  /* above the word, centred */
     int by = top + (bottom - top - h) / 2;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++)
