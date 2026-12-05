@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Build everything a GitHub release needs, into dist/:
+#
+#   scripts/release.sh v1.0.0
+#
+#   raspberry-doom-pi4-<version>.img.xz          the release image
+#                                                (RDOOM_RELEASE=1: no login,
+#                                                SSH, network or debug tools)
+#   raspberry-doom-pi4-<version>-sources.tar     the source code of every
+#                                                package in the image, with
+#                                                licences and a manifest
+#                                                (Buildroot's legal-info), as
+#                                                the GPL asks of anyone who
+#                                                distributes the binaries
+#   SHA256SUMS                                   checksums of both
+#
+# Run it on a clean checkout of the tag being released (the image records
+# the version it was built from in /etc/rdoom-version).
+set -euo pipefail
+
+VERSION="${1:?usage: scripts/release.sh <version, e.g. v1.0.0>}"
+BOARD="${RDOOM_BOARD:-pi4}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="${ROOT}/output-${BOARD}-release"
+DIST="${ROOT}/dist"
+NAME="raspberry-doom-${BOARD}-${VERSION}"
+
+if [ -n "$(git -C "${ROOT}" status --porcelain --untracked-files=no)" ]; then
+	echo "release: the checkout has uncommitted changes; commit or stash them first" >&2
+	exit 1
+fi
+
+# Everything in WADs/ and SoundFonts/ goes into the image: a public image
+# may only hold the freely distributable files the repository ships.
+extra="$(cd "${ROOT}" && find WADs SoundFonts -type f \
+	! -path WADs/doom1.wad ! -path WADs/README.md \
+	! -path SoundFonts/TimGM6mb.sf2 ! -path SoundFonts/COPYING.TimGM6mb \
+	! -path SoundFonts/README.md)"
+if [ -n "${extra}" ]; then
+	echo "release: these files would go into the public image; move them out first:" >&2
+	echo "${extra}" >&2
+	exit 1
+fi
+
+export RDOOM_RELEASE=1 RDOOM_BOARD="${BOARD}" RDOOM_VERSION="${VERSION}"
+# Local packages are copied into the build once: start them afresh so the
+# image holds exactly this checkout. config.txt/cmdline.txt are installed
+# by rpi-firmware, and post-build stamps the version.
+"${ROOT}/scripts/build.sh" rdoom-doom-dirclean rdoom-loader-dirclean \
+	rdoom-display-test-dirclean rpi-firmware-dirclean
+"${ROOT}/scripts/build.sh"
+"${ROOT}/scripts/build.sh" legal-info
+
+got="$(cat "${OUT}/target/etc/rdoom-version")"
+if [ "${got}" != "${VERSION}" ]; then
+	echo "release: the image says version '${got}', not '${VERSION}'" >&2
+	exit 1
+fi
+
+mkdir -p "${DIST}"
+echo ">>> Compressing the image"
+xz -T0 -9 -c "${OUT}/images/sdcard.img" > "${DIST}/${NAME}.img.xz"
+echo ">>> Packing the sources (legal-info)"
+tar -C "${OUT}" --transform "s|^legal-info|${NAME}-sources|" \
+	--exclude=legal-info/host-sources -cf "${DIST}/${NAME}-sources.tar" legal-info
+( cd "${DIST}" && sha256sum "${NAME}.img.xz" "${NAME}-sources.tar" > SHA256SUMS )
+
+echo
+ls -l "${DIST}/${NAME}.img.xz" "${DIST}/${NAME}-sources.tar"
+cat "${DIST}/SHA256SUMS"

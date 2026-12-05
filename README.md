@@ -20,7 +20,7 @@ soundfont for the music. No X11, Wayland or SDL.
 You need a Raspberry Pi 4, a microSD card (1 GB or more), an HDMI monitor,
 a USB keyboard and mouse, and headphones or speakers for the 3.5 mm jack.
 
-1. **Download** `raspberry-doom-pi4.img.xz` from the
+1. **Download** the image, `raspberry-doom-pi4-<version>.img.xz`, from the
    [Releases page](https://github.com/ryanthomasdonald/raspberry-doom/releases).
 2. **Flash it** with [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
    *Choose OS* → *Use custom* → the downloaded file → your card → *Write*.
@@ -143,6 +143,12 @@ RDOOM_RELEASE=1 scripts/build.sh
 The release image (`output-pi4-release/images/sdcard.img`) adds
 `buildroot/configs/release.fragment`: no login anywhere, no network or SSH,
 no debugging tools. It runs DOOM and nothing else.
+
+`scripts/release.sh v1.0.0` (on a clean checkout of the tag) builds what a
+GitHub release publishes, in `dist/`: the compressed release image, a
+sources archive (Buildroot's `legal-info`: the source code, licences and
+a manifest of every package in the image) and `SHA256SUMS`. The image
+records its version in `/etc/rdoom-version`.
 
 Other Buildroot targets go through the same script, for example
 `scripts/build.sh menuconfig`, `scripts/build.sh linux-menuconfig` or
@@ -395,3 +401,5 @@ The DOOM source code is distributed by id Software under the GNU GPL v2 (see
 only game data in the repository is the freely distributable shareware
 `WADs/doom1.wad` (v1.9). `SoundFonts/TimGM6mb.sf2` is GPL-2 (Tim Brechbill,
 David Bolton; see `SoundFonts/README.md`). FluidSynth is LGPL-2.1+.
+Each release also offers a sources archive with the source code and
+licences of every package in its image.

@@ -8,6 +8,7 @@ RDOOM_LOADER_VERSION = 0.1
 RDOOM_LOADER_SITE = $(BR2_EXTERNAL_RASPBERRY_DOOM_PATH)/../src
 RDOOM_LOADER_SITE_METHOD = local
 RDOOM_LOADER_LICENSE = GPL-2.0+
+RDOOM_LOADER_LICENSE_FILES = COPYING
 RDOOM_LOADER_DEPENDENCIES = libdrm alsa-lib host-pkgconf
 
 # 'clean' first: the local source dir may hold binaries built on the host.
