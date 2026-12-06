@@ -13,7 +13,6 @@
 #include <unistd.h>
 
 static const char *ON_OFF_V[] = { "1", "0" }, *ON_OFF_N[] = { "ON", "OFF" };
-static const char *OFF_ON_V[] = { "0", "1" }, *OFF_ON_N[] = { "OFF", "ON" };
 static const char *FPS_V[] = { "1", "0" };
 static const char *FPS_N[] = { "SMOOTH 60 FPS", "CLASSIC 35 FPS" };
 static const char *STATS_V[] = { "off", "simple", "verbose" };
@@ -133,8 +132,12 @@ static void load(setting *s)
      * reads RDOOM_SHOW_FPS=1 as "simple", so show that too */
     if (!v && strcmp(s->env, "RDOOM_STATS") == 0) {
         const char *old = getenv("RDOOM_SHOW_FPS");
-        if (old && atoi(old))
+        if (old && atoi(old)) {
             s->cur = 1;
+            /* and keep it: settings.env is rewritten with only the saved
+             * options, which would drop the old RDOOM_SHOW_FPS line */
+            s->saved = 1;
+        }
         return;
     }
     if (!v)

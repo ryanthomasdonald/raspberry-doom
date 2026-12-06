@@ -72,7 +72,8 @@ typedef struct {
     /* overlay (the stats panel): premultiplied 0xAARRGGBB, drawn over the
      * image's top-right corner in screen pixels; NULL = none */
     const uint32_t *ov;
-    int ov_w, ov_h;
+    int ov_w, ov_h;            /* drawn size (clipped to the image) */
+    int ov_stride;             /* the overlay's own row length */
     uint32_t *line2;           /* a row with the overlay blended in */
 
     /* internal lookup tables, phys_h and phys_w entries respectively.

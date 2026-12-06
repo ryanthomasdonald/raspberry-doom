@@ -20,6 +20,7 @@
 #include "i_video.h"
 #include "v_video.h"
 #include "d_main.h"
+#include "r_interp.h"
 #include "doomdef.h"
 
 #include "input.h"	// src/platform
@@ -71,7 +72,9 @@ void I_InitGraphics (void)
 		info.img_w, info.img_h);
 
     ri_init ();
-    rst_start (rst_level_from_env (), info.refresh_hz);	// RDOOM: stats
+    // RDOOM: stats, judged against the frame rate aimed for (classic
+    // mode draws at DOOM's 35 Hz whatever the display's refresh)
+    rst_start (rst_level_from_env (), uncapped ? info.refresh_hz : TICRATE);
 
     // Mouse only turns, never walks forward/back ("novert"). On by default;
     // RDOOM_NOVERT=0 restores the original behaviour.

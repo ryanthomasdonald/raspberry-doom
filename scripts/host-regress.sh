@@ -124,18 +124,19 @@ echo ">>> Loader Options pages: changes are saved for the launcher"
 # Options > Video: frame rate to classic; Audio: reverb amount 50 -> 60;
 # Bindings: always run off; back out (saves), the launcher's sh reads it.
 rm -f "${WORK}/settings.env"
-RDOOM_UNCAPPED=1 RDOOM_ALWAYS_RUN=1 DOOMWADDIR="${ROOT}/WADs" \
+RDOOM_UNCAPPED=1 RDOOM_ALWAYS_RUN=1 RDOOM_SHOW_FPS=1 DOOMWADDIR="${ROOT}/WADs" \
 	RDOOM_SOUNDFONT_DIR="${ROOT}/SoundFonts" RDOOM_LOADER_SETTINGS="${WORK}/settings.env" \
 	RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \
 	RDOOM_LOADER_SCRIPT="wait,down,enter,enter,right,back,down,enter,up,right,back,down,enter,left,back,back" \
 	timeout 60 "${ROOT}/src/tests/loader-ppm" > "${WORK}/options.txt" 2>&1 || true
 # Only the options changed in the menu are saved (scaling was not touched,
-# so it stays with rdoom.env: unset here).
-got=$(sh -c ". '${WORK}/settings.env' 2>/dev/null; echo \$RDOOM_UNCAPPED/\$RDOOM_MUSIC_REVERB_LEVEL/\$RDOOM_ALWAYS_RUN/\${RDOOM_FIT-unset}")
-if [ "$got" = "0/60/0/unset" ]; then
+# so it stays with rdoom.env: unset here); an FPS counter switched on
+# before v1.2.0 (RDOOM_SHOW_FPS=1) is kept, as STATS=simple.
+got=$(sh -c ". '${WORK}/settings.env' 2>/dev/null; echo \$RDOOM_UNCAPPED/\$RDOOM_MUSIC_REVERB_LEVEL/\$RDOOM_ALWAYS_RUN/\${RDOOM_FIT-unset}/\${RDOOM_STATS-unset}")
+if [ "$got" = "0/60/0/unset/simple" ]; then
 	ok "loader options: changed options saved, untouched ones left to rdoom.env ($got)"
 else
-	bad "loader options: got '$got', want 0/60/0/unset"
+	bad "loader options: got '$got', want 0/60/0/unset/simple"
 fi
 
 echo ">>> Demo sync (-timedemo): tic counts must match the original"

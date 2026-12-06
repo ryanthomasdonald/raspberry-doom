@@ -334,7 +334,7 @@ static void *sampler(void *arg)
 /* -------------------------------------------------------------- frames */
 
 static struct {
-    int level, refresh_hz;
+    int level, refresh_hz;      /* (refresh_hz: the frame rate aimed for) */
     double win_start, last_frame;
     int frames;
     double sum_interval, worst, logic, display;
@@ -384,10 +384,10 @@ int rst_level(void)
     return F.level;
 }
 
-void rst_start(int level, int refresh_hz)
+void rst_start(int level, int target_fps)
 {
     F.level = level;
-    F.refresh_hz = refresh_hz > 0 ? refresh_hz : 60;
+    F.refresh_hz = target_fps > 0 ? target_fps : 60;
     if (level == RST_OFF)
         return;
     if (level == RST_VERBOSE)
@@ -473,7 +473,7 @@ static void second_done(double now)
      * saves power when there's little to do); yellow only when the
      * firmware caps or throttles it (as THROTTLE says) */
     if (S.mhz > 0 && S.max_mhz > 0)
-        line(i++, "CPU", S.throttled > 0 && (S.throttled & 0x6) ? YELLOW : WHITE, "%ld/%ld MHZ",
+        line(i++, "CPU", S.throttled > 0 && (S.throttled & 0xe) ? YELLOW : WHITE, "%ld/%ld MHZ",
              S.mhz, S.max_mhz);
     else if (S.mhz > 0)
         line(i++, "CPU", WHITE, "%ld MHZ", S.mhz);
@@ -523,6 +523,7 @@ static void second_done(double now)
         line(i++, "THROTTLE", YELLOW, "EARLIER");
     else
         line(i++, "THROTTLE", WHITE, "OK");
+    long temp_mc = S.temp_mc;
     pthread_mutex_unlock(&S.lock);
 
     F.nlines = i;
@@ -531,8 +532,8 @@ static void second_done(double now)
     snprintf(F.simple[0], sizeof(F.simple[0]), "FPS %.0f", fps);
     snprintf(F.simple[1], sizeof(F.simple[1]), "FRAME %.1f MS", avg);
     snprintf(F.simple[2], sizeof(F.simple[2]), "GAME %.0f%%", game * 100);
-    if (S.temp_mc >= 0)
-        snprintf(F.simple[3], sizeof(F.simple[3]), "TEMP %ldC", (S.temp_mc + 500) / 1000);
+    if (temp_mc >= 0)
+        snprintf(F.simple[3], sizeof(F.simple[3]), "TEMP %ldC", (temp_mc + 500) / 1000);
     else
         snprintf(F.simple[3], sizeof(F.simple[3]), "TEMP N/A");
     F.have_simple = 1;

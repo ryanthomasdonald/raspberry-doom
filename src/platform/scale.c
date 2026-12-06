@@ -278,6 +278,7 @@ void rs_set_overlay(rs_scaler *s, const uint32_t *ov, int w, int h)
         s->ov = NULL;
         return;
     }
+    s->ov_stride = w;
     if (w > s->img_w)
         w = s->img_w;
     if (h > s->img_h)
@@ -296,17 +297,15 @@ static inline int ov_y0(const rs_scaler *s) { return s->off_y; }
  * first time an alpha is seen): exact (x * (255 - A) / 255) without three
  * divisions per pixel, which cost the Pi ~1.8 ms a frame for the stats
  * panel. Opaque and transparent pixels skip it altogether. */
-static uint8_t *dim_tab[256];
+static uint8_t dim_tab[256][256];
+static uint8_t dim_built[256];
 
 static const uint8_t *dim_for(unsigned a)
 {
-    if (!dim_tab[a]) {
-        uint8_t *t = malloc(256);
-        if (!t)
-            return NULL;
+    if (!dim_built[a]) {
         for (unsigned v = 0; v < 256; v++)
-            t[v] = (uint8_t)(v * (255 - a) / 255);
-        dim_tab[a] = t;
+            dim_tab[a][v] = (uint8_t)(v * (255 - a) / 255);
+        dim_built[a] = 1;
     }
     return dim_tab[a];
 }
@@ -349,7 +348,7 @@ static void ov_row(const rs_scaler *s, int ly, uint32_t *line, int lx0)
     int oy = ly - ov_y0(s);
     if (!s->ov || oy < 0 || oy >= s->ov_h)
         return;
-    const uint32_t *o = s->ov + (size_t)oy * s->ov_w;
+    const uint32_t *o = s->ov + (size_t)oy * s->ov_stride;
     uint32_t *d = line + (ov_x0(s) - lx0);
     unsigned last_a = 256;
     const uint8_t *dim = NULL;
@@ -379,7 +378,7 @@ static void ov_post(const rs_scaler *s, uint32_t *dst, size_t pitch)
         return;
     for (int oy = 0; oy < s->ov_h; oy++)
         for (int ox = 0; ox < s->ov_w; ox++) {
-            uint32_t o = s->ov[(size_t)oy * s->ov_w + ox];
+            uint32_t o = s->ov[(size_t)oy * s->ov_stride + ox];
             if (!(o >> 24))
                 continue;
             int lx = ov_x0(s) + ox, ly = ov_y0(s) + oy, px, py;

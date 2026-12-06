@@ -30,8 +30,9 @@ enum { RST_OFF = 0, RST_SIMPLE = 1, RST_VERBOSE = 2 };
 int rst_level_from_env(void);
 
 /* Start collecting at `level` (verbose starts the sampling thread);
- * refresh_hz is the display's, for judging frame times. */
-void rst_start(int level, int refresh_hz);
+ * target_fps is the frame rate the game aims for (the display's refresh
+ * rate when smooth, 35 when classic), for judging FPS and frame times. */
+void rst_start(int level, int target_fps);
 void rst_stop(void);
 int  rst_level(void);
 
