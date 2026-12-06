@@ -69,6 +69,7 @@ int rv_init(const rv_config *cfg)
     if (rs_setup(&P.sc, cfg->src_w, cfg->src_h, pw, ph, (rs_rotation)rot,
                  cfg->fit) < 0)
         return -1;
+    rs_set_bands(&P.sc, rs_bands_from_env());
     P.fb = calloc((size_t)pw * ph, 4);
     if (!P.fb)
         return -1;
@@ -204,4 +205,6 @@ void rv_set_overlay(const uint32_t *ov, int w, int h)
 void rv_get_timing(rv_timing *t)
 {
     *t = PT;    /* (the fake panel doesn't time anything) */
+    t->helper_cpu = rs_helper_cpu();
+    t->bands = P.sc.bands;
 }

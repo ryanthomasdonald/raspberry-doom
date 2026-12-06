@@ -275,6 +275,7 @@ int rv_init(const rv_config *cfg)
         rv_shutdown();
         return -1;
     }
+    printf("video: scaling in %d band(s)\n", rs_set_bands(&V.sc, rs_bands_from_env()));
 
     for (int i = 0; i < 2; i++) {
         if (create_buf(&V.buf[i], pw, ph) < 0) {
@@ -363,6 +364,8 @@ static double now_s(void)
 void rv_get_timing(rv_timing *t)
 {
     *t = T;
+    t->helper_cpu = rs_helper_cpu();
+    t->bands = V.sc.bands;
 }
 
 void rv_set_overlay(const uint32_t *ov, int w, int h)

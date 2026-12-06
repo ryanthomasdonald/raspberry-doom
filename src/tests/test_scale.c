@@ -431,6 +431,69 @@ static void test_overlay(const char *name, int pw, int ph, rs_rotation rot)
     rs_free(&s);
 }
 
+/* Bands: every band count draws exactly what one band does, on every
+ * path (integer, filtered, rotated, true colour), with the overlay on,
+ * over many frames (the helpers are reused). */
+static void test_bands(void)
+{
+    enum { SW = 320, SH = 200, OW = 41, OH = 29 };
+    static uint8_t src[SW * SH];
+    static uint32_t src32[SW * SH], ov[OW * OH];
+    uint32_t pal[256];
+    for (int i = 0; i < 256; i++)
+        pal[i] = 0xff000000u | (uint32_t)(i * 2654435761u >> 8);
+    for (int i = 0; i < OW * OH; i++)
+        ov[i] = i % 3 == 0 ? 0 : i % 3 == 1 ? 0x80102030u : RS_OV_BACKDROP;
+    static const struct { int w, h; rs_rotation r; rs_fit f; } C[] = {
+        { 1920, 1200, RS_ROTATE_0, RS_FIT_ASPECT_4_3 },   /* integer */
+        { 1920, 1080, RS_ROTATE_0, RS_FIT_ASPECT_4_3 },   /* filtered */
+        { 1920, 1080, RS_ROTATE_0, RS_FIT_SQUARE },
+        { 1200, 1920, RS_ROTATE_90, RS_FIT_ASPECT_4_3 },
+        { 1080, 1920, RS_ROTATE_270, RS_FIT_ASPECT_4_3 },
+        { 1280, 720, RS_ROTATE_180, RS_FIT_ASPECT_4_3 },
+        { 333, 251, RS_ROTATE_0, RS_FIT_ASPECT_4_3 },     /* odd sizes */
+    };
+    int checked = 0;
+    for (size_t c = 0; c < sizeof(C) / sizeof(C[0]); c++) {
+        int pw = C[c].w, ph = C[c].h;
+        size_t n = (size_t)pw * ph;
+        uint32_t *ref = malloc(n * 4), *got = malloc(n * 4);
+        rs_scaler s;
+        CHECK(rs_setup(&s, SW, SH, pw, ph, C[c].r, C[c].f) == 0, "bands: setup");
+        rs_set_overlay(&s, ov, OW, OH);
+        for (int frame = 0; frame < 6; frame++) {
+            for (int i = 0; i < SW * SH; i++) {
+                src[i] = (uint8_t)(i * 7 + i / SW * 13 + frame * 31);
+                src32[i] = pal[src[i]] ^ (uint32_t)(i * frame) << 3;
+            }
+            for (int k = 0; k < 2; k++) {
+                rs_set_bands(&s, 1);
+                memset(ref, 0, n * 4);
+                if (k)
+                    rs_blit32(&s, ref, (size_t)pw * 4, src32);
+                else
+                    rs_blit(&s, ref, (size_t)pw * 4, src, pal);
+                for (int nb = 2; nb <= RS_MAX_BANDS; nb++) {
+                    CHECK(rs_set_bands(&s, nb) == nb, "bands: %d helpers started", nb - 1);
+                    memset(got, 0, n * 4);
+                    if (k)
+                        rs_blit32(&s, got, (size_t)pw * 4, src32);
+                    else
+                        rs_blit(&s, got, (size_t)pw * 4, src, pal);
+                    CHECK(memcmp(ref, got, n * 4) == 0, "bands: %dx%d rot%d fit%d %s, %d bands differ",
+                          pw, ph, C[c].r, C[c].f, k ? "rgb" : "pal", nb);
+                    checked++;
+                }
+            }
+        }
+        rs_free(&s);
+        free(ref);
+        free(got);
+    }
+    printf("bands: 2-%d bands identical to one (%d frames: every path, overlay on)\n",
+           RS_MAX_BANDS, checked);
+}
+
 int main(void)
 {
     test_blit32(RS_ROTATE_0);
@@ -461,6 +524,7 @@ int main(void)
     test_overlay("1080 rot270", 1080, 1920, RS_ROTATE_270);
     test_overlay("1920x1080 rot180", 1920, 1080, RS_ROTATE_180);
     test_filtered_rotations();
+    test_bands();
     /* square pixels stay integer: 1080p -> 5x5 */
     test_case("hdmi_1080p_square", 1920, 1080, RS_ROTATE_0, RS_FIT_SQUARE,
               5, 5, 160, 40);

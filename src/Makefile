@@ -39,7 +39,7 @@ rdoom-display-test: display-test/main.c $(PLATFORM_SRCS) platform/*.h
 		$(PLATFORM_SRCS) $(DRM_LIBS) -lm
 
 tests/test_scale: tests/test_scale.c platform/scale.c platform/scale.h
-	$(CC) $(CFLAGS) -o $@ tests/test_scale.c platform/scale.c -lm
+	$(CC) $(CFLAGS) -o $@ tests/test_scale.c platform/scale.c -lm -lpthread
 
 tests/test_mixer: tests/test_mixer.c platform/mixer.c platform/audio.h
 	$(CC) $(CFLAGS) -o $@ tests/test_mixer.c platform/mixer.c -lpthread
