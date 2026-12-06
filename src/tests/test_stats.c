@@ -4,6 +4,7 @@
  */
 #include "../platform/stats.h"
 #include "../platform/video.h"
+#include "../platform/scale.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -66,8 +67,8 @@ int main(void)
     for (int i = 0; i < w * h; i++) {
         uint32_t a8 = buf[i] >> 24;
         opaque += a8 == 255;
-        back += buf[i] == 0x99000000u;
-        other += a8 != 255 && buf[i] != 0x99000000u;
+        back += buf[i] == RS_OV_BACKDROP;
+        other += a8 != 255 && buf[i] != RS_OV_BACKDROP;
     }
     CHECK(h == (13 * 7 - 2 + 4) * RST_SCALE, "panel height %d", h);
     CHECK(w % RST_SCALE == 0 && w > 200 && w < 300, "panel width %d", w);

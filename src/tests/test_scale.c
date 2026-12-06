@@ -387,8 +387,8 @@ static void test_overlay(const char *name, int pw, int ph, rs_rotation rot)
     for (int i = 0; i < SW * SH; i++)
         src[i] = (uint8_t)(i * 7 + i / SW * 13);
     static uint32_t ov[OW * OH];
-    for (int i = 0; i < OW * OH; i++)            /* transparent, backdrop, opaque */
-        ov[i] = i % 3 == 0 ? 0 : i % 3 == 1 ? 0x99000000u : 0xff40c080u;
+    for (int i = 0; i < OW * OH; i++)    /* transparent, translucent, opaque, the panel's backdrop */
+        ov[i] = i % 4 == 0 ? 0 : i % 4 == 1 ? 0x99000000u : i % 4 == 2 ? 0xff40c080u : RS_OV_BACKDROP;
     rs_scaler s;
     CHECK(rs_setup(&s, SW, SH, pw, ph, rot, RS_FIT_ASPECT_4_3) == 0, "%s: setup", name);
     uint32_t *a = calloc((size_t)pw * ph, 4), *b = calloc((size_t)pw * ph, 4);
@@ -412,6 +412,8 @@ static void test_overlay(const char *name, int pw, int ph, rs_rotation rot)
                 unsigned al = o >> 24;
                 if (al == 255)
                     want = (bg & 0xff000000u) | (o & 0xffffffu);
+                else if (o == RS_OV_BACKDROP)
+                    want = (bg & 0xff000000u) | (((bg >> 2) & 0x3f3f3fu) + ((bg >> 3) & 0x1f1f1fu));
                 else if (al) {
                     unsigned k = 255 - al;
                     want = (bg & 0xff000000u) | (((bg >> 16) & 255) * k / 255) << 16 |

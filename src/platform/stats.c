@@ -6,6 +6,7 @@
 #include "audio.h"
 #include "music.h"
 #include "video.h"
+#include "scale.h"
 
 #include <ctype.h>
 #include <fcntl.h>
@@ -134,7 +135,7 @@ int rst_text_width(const char *s)
 #define PAD 2           /* font pixels around the text */
 #define LINE_H 7        /* 5 + 2 */
 #define GAP 6           /* least space between a label and its value */
-#define BACKDROP 0x99000000u    /* black at 60% (premultiplied) */
+#define BACKDROP RS_OV_BACKDROP  /* black at 62.5%: the scaler's fast path */
 #define LABEL 0xaaaaaau
 
 static void put_text(uint32_t *buf, int bw, int bh, int fx, int fy, const char *s,

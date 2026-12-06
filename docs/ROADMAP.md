@@ -11,7 +11,7 @@ group, **X.0.0** a milestone.
 | Version | Theme |
 |---|---|
 | v1.2.0 | Stats overlay |
-| v1.3.0 | Smooth motion at 60 Hz |
+| v1.3.0 | Smooth motion at 60 Hz (+ multi-core scaler) |
 | v1.4.0 | Launcher upgrades |
 | v1.5.0 | Hi-res rendering |
 | v1.6.0 | Sigil II + UMAPINFO |
@@ -27,8 +27,18 @@ whenever convenient: see "v1.x.y" below.
 
 *Built on `claude/v1.2-stats-*`: the panel in the user's own 5x5 font
 (+ a degree sign, a rebuilt %), 3x square screen pixels, top right of the
-image, 60% black backdrop, grey labels / white values / yellow and red
-warnings; "simple" is the old FPS counter. Being tested on the Pi.*
+image, 62.5% black backdrop, grey labels / white values / yellow and red
+warnings; GAME (DOOM's thread's exact CPU share) and CORES; "simple" is
+FPS / FRAME / GAME / TEMP in DOOM's HUD font. The launcher runs DOOM with
+the "performance" CPU governor. Throttle flags via /dev/vcio; core load
+from measured idle time (tick-sampled busy time aliased with vsync).*
+
+*Measured on the Pi 4 at 1080p, SIGIL E5M1's first big room (user):
+RENDER 1.4 ms; SCALE 7.9 ms in 4:3 (filtered 1440x1080), 4.7 ms in square
+(integer 1600x1000); GAME 56% / 37%. So writing ~1.5 M pixels into the
+(uncached, write-combined) scanout buffer costs ~4.5 ms and the area
+filter ~3.3 ms; rendering is cheap. The verbose panel's blend cost ~1.8 ms
+(divisions per pixel): replaced by a 3/8 SWAR fast path (~4-5x faster).*
 
 **Goal**: see how the game and the Pi are doing while playing, at three
 levels. It also gives the hard numbers that v1.5.0 (hi-res) depends on.
@@ -100,13 +110,23 @@ moves at the display's 60.
    *Netplay-safe by design*: the game state (and lockstep in v2.0.0)
    only ever sees the per-tic command; the extra turning is drawing
    only, like the existing interpolation. Demos: unchanged.
-2. *The screen melt at 60 FPS*. `wipe_ScreenWipe` advances once per tic
+2. *The screen melt at 60 FPS* (the stats show FPS dipping to 35 during
+   every melt today). `wipe_ScreenWipe` advances once per tic
    (d_main.c); run it per frame with the column offsets interpolated
    between tic steps, keeping its timing (the same melt, just smooth).
 3. *Scrolling walls* (line special 48: +1 texel per tic in
    `P_UpdateSpecials`). Draw them at the interpolated offset between
    the last two tics, like moving floors and things today.
-4. While there: check every other per-tic visual for judder at 60 Hz
+4. *Multi-core scaler* (moved here from v1.2.0, the user's call: it's
+   "60 Hz compliance" work, and it clears the way for hi-res). SCALE is
+   7.9 ms a frame at 1080p on the Pi, on the game's core, while three
+   cores sit near idle. Split each frame's scaling into horizontal bands
+   done at once by the game thread and persistent helper threads (woken
+   per frame, no thread start-up); measure 2/3/4 bands (the filter maths
+   splits perfectly, the uncached memory writes may be bus-limited); the
+   stats keep counting helper time honestly. Target: SCALE ~2.5-4 ms,
+   GAME ~25-30% in SIGIL E5M1's big room.
+5. While there: check every other per-tic visual for judder at 60 Hz
    (light flickers stay stepped on purpose: they're meant to flicker;
    the automap's movement and zoom; weapon bob; menu skull).
 
@@ -126,7 +146,8 @@ smoothing; frame captures of the melt (60 distinct frames per second);
 a scrolling-wall test map frame by frame.
 
 **Done when**: on the Pi, turning with the mouse, the melt and E1M1's
-scrolling walls are visibly smooth; classic 35 FPS mode is unchanged.
+scrolling walls are visibly smooth; classic 35 FPS mode is unchanged; the
+stats show the scaler spread over the cores (SCALE and GAME down).
 
 ---
 

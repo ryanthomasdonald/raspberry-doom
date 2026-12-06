@@ -107,6 +107,9 @@ void rs_blit(const rs_scaler *s, uint32_t *dst, size_t dst_pitch_bytes,
  * read back (except on rotated panels with whole-number scaling). The
  * caller keeps `ov` alive while it is set. */
 void rs_set_overlay(rs_scaler *s, const uint32_t *ov, int w, int h);
+/* A translucent black overlay pixel with a fast path: the background is
+ * kept at 3/8 (62.5% black; channel-wise (c >> 2) + (c >> 3)). */
+#define RS_OV_BACKDROP 0xa0000000u
 
 /* Same for a true-colour source (XRGB8888 pixels, src_w * src_h). */
 void rs_blit32(const rs_scaler *s, uint32_t *dst, size_t dst_pitch_bytes,

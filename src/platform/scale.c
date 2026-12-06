@@ -291,7 +291,42 @@ void rs_set_overlay(rs_scaler *s, const uint32_t *ov, int w, int h)
 static inline int ov_x0(const rs_scaler *s) { return s->off_x + s->img_w - s->ov_w; }
 static inline int ov_y0(const rs_scaler *s) { return s->off_y; }
 
-/* Premultiplied "over": overlay RGB plus the background scaled by 1 - A. */
+/* Premultiplied "over": overlay RGB plus the background scaled by 1 - A.
+ * The background's scaling comes from a table per alpha (built once, the
+ * first time an alpha is seen): exact (x * (255 - A) / 255) without three
+ * divisions per pixel, which cost the Pi ~1.8 ms a frame for the stats
+ * panel. Opaque and transparent pixels skip it altogether. */
+static uint8_t *dim_tab[256];
+
+static const uint8_t *dim_for(unsigned a)
+{
+    if (!dim_tab[a]) {
+        uint8_t *t = malloc(256);
+        if (!t)
+            return NULL;
+        for (unsigned v = 0; v < 256; v++)
+            t[v] = (uint8_t)(v * (255 - a) / 255);
+        dim_tab[a] = t;
+    }
+    return dim_tab[a];
+}
+
+static inline uint32_t ov_over(uint32_t bg, uint32_t o, const uint8_t *dim)
+{
+    unsigned r = ((o >> 16) & 255) + dim[(bg >> 16) & 255];
+    unsigned g = ((o >> 8) & 255) + dim[(bg >> 8) & 255];
+    unsigned b = (o & 255) + dim[bg & 255];
+    return (bg & 0xff000000u) | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 |
+           (b > 255 ? 255 : b);
+}
+
+/* The stats panel's backdrop: 3/8 of the background, all three channels
+ * at once (two shifts, two masks, an add). */
+static inline uint32_t ov_backdrop(uint32_t b)
+{
+    return (b & 0xff000000u) | (((b >> 2) & 0x3f3f3fu) + ((b >> 3) & 0x1f1f1fu));
+}
+
 static inline uint32_t ov_blend(uint32_t bg, uint32_t o)
 {
     unsigned a = o >> 24;
@@ -299,12 +334,12 @@ static inline uint32_t ov_blend(uint32_t bg, uint32_t o)
         return bg;
     if (a == 255)
         return (bg & 0xff000000u) | (o & 0xffffffu);
-    unsigned k = 255 - a;
-    unsigned r = ((o >> 16) & 255) + ((bg >> 16) & 255) * k / 255;
-    unsigned g = ((o >> 8) & 255) + ((bg >> 8) & 255) * k / 255;
-    unsigned b = (o & 255) + (bg & 255) * k / 255;
-    return (bg & 0xff000000u) | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 |
-           (b > 255 ? 255 : b);
+    if (o == RS_OV_BACKDROP)
+        return ov_backdrop(bg);
+    const uint8_t *dim = dim_for(a);
+    if (!dim)
+        return bg;
+    return ov_over(bg, o, dim);
 }
 
 /* Blend the overlay's row for logical row ly into `line`, whose element 0
@@ -316,8 +351,24 @@ static void ov_row(const rs_scaler *s, int ly, uint32_t *line, int lx0)
         return;
     const uint32_t *o = s->ov + (size_t)oy * s->ov_w;
     uint32_t *d = line + (ov_x0(s) - lx0);
-    for (int x = 0; x < s->ov_w; x++)
-        d[x] = ov_blend(d[x], o[x]);
+    unsigned last_a = 256;
+    const uint8_t *dim = NULL;
+    for (int x = 0; x < s->ov_w; x++) {
+        uint32_t ox = o[x];
+        unsigned a = ox >> 24;
+        if (a == 255)
+            d[x] = (d[x] & 0xff000000u) | (ox & 0xffffffu);
+        else if (ox == RS_OV_BACKDROP)
+            d[x] = ov_backdrop(d[x]);
+        else if (a) {
+            if (a != last_a) {          /* (the panel uses one alpha) */
+                dim = dim_for(a);
+                last_a = a;
+            }
+            if (dim)
+                d[x] = ov_over(d[x], ox, dim);
+        }
+    }
 }
 
 /* Rotated panels with whole-number scaling write straight to the screen:
