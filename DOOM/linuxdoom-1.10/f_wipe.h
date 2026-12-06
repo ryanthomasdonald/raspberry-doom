@@ -63,6 +63,13 @@ wipe_ScreenWipe
   int		height,
   int		ticks );
 
+// RDOOM: the melt part of the way to the next tic (frame interpolation)
+void
+wipe_MeltFrame
+( int		width,
+  int		height,
+  fixed_t	frac );
+
 #endif
 //-----------------------------------------------------------------------------
 //

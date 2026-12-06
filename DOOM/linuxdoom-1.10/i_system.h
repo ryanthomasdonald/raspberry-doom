@@ -48,6 +48,9 @@ int I_GetTime (void);
 // RDOOM: fraction of the current tic elapsed (0..FRACUNIT-1).
 fixed_t I_GetFracTic (void);
 
+// RDOOM: give the CPU up for about a millisecond (instead of spinning)
+void I_Sleep (void);
+
 
 //
 // Called by D_DoomLoop,

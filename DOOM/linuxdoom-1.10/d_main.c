@@ -387,14 +387,27 @@ void D_Display (void)
 
     do
     {
+	// RDOOM: uncapped, the melt is drawn every frame, part of the way
+	// to its next step; classic, once a tic as before (sleeping, not
+	// spinning, while waiting for it).
+	if (uncapped)
+	    I_StartFrame ();		// (waits for the last frame to show)
 	do
 	{
 	    nowtime = I_GetTime ();
 	    tics = nowtime - wipestart;
-	} while (!tics);
-	wipestart = nowtime;
-	done = wipe_ScreenWipe(wipe_Melt
-			       , 0, 0, SCREENWIDTH, SCREENHEIGHT, tics);
+	    if (!tics && !uncapped)
+		I_Sleep ();
+	} while (!tics && !uncapped);
+	done = false;
+	if (tics)
+	{
+	    wipestart = nowtime;
+	    done = wipe_ScreenWipe(wipe_Melt
+				   , 0, 0, SCREENWIDTH, SCREENHEIGHT, tics);
+	}
+	if (uncapped && !done)
+	    wipe_MeltFrame (SCREENWIDTH, SCREENHEIGHT, I_GetFracTic ());
 	I_UpdateNoBlit ();
 	M_Drawer ();                            // menu is drawn even on top of wipes
 	I_FinishUpdate ();                      // page flip or blit buffer

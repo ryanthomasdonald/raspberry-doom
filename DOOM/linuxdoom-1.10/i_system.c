@@ -141,6 +141,11 @@ void I_Quit (void)
     exit(0);
 }
 
+void I_Sleep (void)
+{
+    usleep (1000);
+}
+
 void I_WaitVBL(int count)
 {
 #ifdef SGI
