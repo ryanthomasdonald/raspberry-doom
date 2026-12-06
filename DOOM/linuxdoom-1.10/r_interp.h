@@ -32,6 +32,15 @@ void R_InterpReset (void);
 // interpolated positions (frac: 0 = previous tic, FRACUNIT = current);
 // R_InterpEnd restores the real values. Game code must not run between
 // the two.
+// RDOOM: per-frame mouse turning. Set by D_Display when the view may turn
+// with the mouse between tics; r_mouseapplied is the mouse's part of the
+// console player's turn in the last tic (angleturn units), mouseturn[] the
+// same per built ticcmd (g_game.c).
+extern boolean	r_mouseturn;
+extern int	r_mouseapplied;
+extern int	mouseturn[];
+int G_PendingMouseTurn (void);
+
 void R_InterpBegin (fixed_t frac);
 void R_InterpEnd (void);
 

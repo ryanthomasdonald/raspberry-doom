@@ -132,6 +132,8 @@ void P_Ticker (void)
 {
     int		i;
     
+    r_mouseapplied = 0;	// RDOOM: set again if the player turns (p_user.c)
+
     // run the tic
     if (paused)
 	return;

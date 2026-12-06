@@ -55,6 +55,7 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include "w_wad.h"
 
 #include "p_local.h" 
+#include "r_interp.h"
 
 #include "s_sound.h"
 
@@ -198,6 +199,11 @@ boolean		mousearray[4];
 boolean*	mousebuttons = &mousearray[1];		// allow [-1]
 
 // mouse values are used once 
+// RDOOM: per-frame mouse turning. The mouse's part of the turn of the
+// ticcmd built at each maketic, and the turn the mouse movement collected
+// so far will give the next one. Drawing only: see R_InterpBegin.
+int		mouseturn[BACKUPTICS];
+
 int             mousex;
 int		mousey;         
 
@@ -238,6 +244,15 @@ int G_CmdChecksum (ticcmd_t* cmd)
     return sum; 
 } 
  
+
+// RDOOM: the turn the mouse movement collected so far will give the
+// next ticcmd (angleturn units), for drawing (r_interp.c).
+int G_PendingMouseTurn (void)
+{
+    boolean strafe = gamekeydown[key_strafe] || mousebuttons[mousebstrafe]
+		     || joybuttons[joybstrafe];
+    return strafe ? 0 : -mousex*0x8;
+}
 
 //
 // G_BuildTiccmd
@@ -429,6 +444,8 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 	side += mousex*2; 
     else 
 	cmd->angleturn -= mousex*0x8; 
+    // RDOOM: the mouse's part of this tic's turn (see R_InterpBegin)
+    mouseturn[maketic % BACKUPTICS] = strafe ? 0 : -mousex*0x8;
 
     mousex = mousey = 0; 
 	 
@@ -636,8 +653,11 @@ boolean G_Responder (event_t* ev)
 	mousebuttons[0] = ev->data1 & 1; 
 	mousebuttons[1] = ev->data1 & 2; 
 	mousebuttons[2] = ev->data1 & 4; 
-	mousex = ev->data2*(mouseSensitivity+5)/10; 
-	mousey = ev->data3*(mouseSensitivity+5)/10; 
+	// RDOOM: add up every motion report until the next tic is built
+	// (as DOS DOOM's mouse driver did); keeping only the last one lost
+	// most of the movement of a mouse that reports often.
+	mousex += ev->data2*(mouseSensitivity+5)/10; 
+	mousey += ev->data3*(mouseSensitivity+5)/10; 
 	return true;    // eat events 
  
       case ev_joystick: 

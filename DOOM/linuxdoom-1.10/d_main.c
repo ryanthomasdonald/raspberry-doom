@@ -277,6 +277,11 @@ void D_Display (void)
 	if (uncapped && !singletics && gamestate == GS_LEVEL && !paused
 	    && !(!netgame && menuactive && !demoplayback))
 	    frac = I_GetFracTic ();
+	// RDOOM: and the view turns with the mouse in every frame, not just
+	// once a tic (r_interp.c). Not in demos: their turns come from the
+	// demo (and recording rounds the turn to what a demo can hold).
+	r_mouseturn = frac < FRACUNIT && !demoplayback && !demorecording
+		      && ticdup == 1;
 	R_InterpBegin (frac);
     }
     
@@ -442,6 +447,15 @@ void D_DoomLoop (void)
 	{
 	    double t0 = rst_now ();
 	    TryRunTics (); // will run at least one tic
+	    // RDOOM: uncapped, read the input every frame (not just when a
+	    // tic is due), so the view can turn with the mouse every frame
+	    // and keys and menus respond at once; ticcmds are built from it
+	    // when their time comes, as before.
+	    if (uncapped)
+	    {
+		I_StartTic ();
+		D_ProcessEvents ();
+	    }
 	    rst_add_logic (rst_now () - t0);	// RDOOM: stats
 	}
 		

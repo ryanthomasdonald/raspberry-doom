@@ -29,6 +29,8 @@
 #include "r_interp.h"
 
 int		uncapped = 1;
+boolean		r_mouseturn;
+int		r_mouseapplied;
 
 // Anything that moved further than this in one tic jumped (teleport,
 // respawn, level start) and is shown at its new position immediately.
@@ -73,6 +75,34 @@ static inline angle_t LerpAngle (angle_t old, angle_t cur, fixed_t frac)
 static inline boolean Jumped (fixed_t old, fixed_t cur)
 {
     return abs (cur - old) > SNAPDIST;
+}
+
+
+//
+// The console player's view angle with per-frame mouse turning. Turning
+// with the mouse shows at once, in every frame: the last tic's turn minus
+// its mouse part is interpolated as usual (keyboard turning stays smooth),
+// then the mouse part is added whole, and so is everything the mouse has
+// turned since (in ticcmds built but not yet run, and still being
+// collected). When the next tic runs it turns the player by exactly that
+// much, so nothing jumps. The game itself only ever sees the ticcmds:
+// demos, savegames and netgames are unaffected.
+//
+static angle_t MouseAngle (player_t* pl, fixed_t frac)
+{
+    mobj_t*	mo = pl->mo;
+    angle_t	applied = (angle_t)r_mouseapplied << 16;
+    angle_t	a = LerpAngle (mo->oldangle, mo->angle - applied, frac) + applied;
+    int		t, pending = 0;
+
+    // only if the next tic will turn the player (not while dead, or
+    // frozen for a moment after a teleport)
+    if (pl->playerstate != PST_LIVE || mo->reactiontime)
+	return a;
+    for (t = gametic ; t < maketic ; t++)
+	pending += mouseturn[t % BACKUPTICS];
+    pending += G_PendingMouseTurn ();
+    return a + ((angle_t)pending << 16);
 }
 
 
@@ -168,7 +198,10 @@ void R_InterpBegin (fixed_t frac)
 	mo->x = Lerp (mo->oldx, mo->x, frac);
 	mo->y = Lerp (mo->oldy, mo->y, frac);
 	mo->z = Lerp (mo->oldz, mo->z, frac);
-	mo->angle = LerpAngle (mo->oldangle, mo->angle, frac);
+	if (r_mouseturn && mo == players[consoleplayer].mo)
+	    mo->angle = MouseAngle (&players[consoleplayer], frac);
+	else
+	    mo->angle = LerpAngle (mo->oldangle, mo->angle, frac);
     }
 
     // sectors (moving floors, ceilings, doors, lifts)
