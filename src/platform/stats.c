@@ -340,8 +340,9 @@ static struct {
     rv_timing t0;
     /* the panel */
     uint32_t *panel;
-    int pw, ph, min_w, dirty, have;
-    rst_line lines[13];
+    int pw, ph, min_w, dirty, have, nlines;
+    rst_line lines[14];
+    double game_cpu;            /* DOOM's thread's CPU time at the window's start */
     double log_at;
 } F;
 
@@ -357,6 +358,15 @@ int rst_level_from_env(void)
     }
     e = getenv("RDOOM_SHOW_FPS");
     return e && atoi(e) ? RST_SIMPLE : RST_OFF;
+}
+
+/* CPU time of the calling thread (DOOM's: rst_start and rst_frame run on
+ * it), from the scheduler's exact runtime, not tick samples. */
+static double thread_cpu(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return t.tv_sec + t.tv_nsec * 1e-9;
 }
 
 double rst_now(void)
@@ -379,6 +389,7 @@ void rst_start(int level, int refresh_hz)
         return;
     F.panel = calloc((size_t)640 * 640, sizeof(uint32_t));
     F.win_start = F.last_frame = F.log_at = rst_now();
+    F.game_cpu = thread_cpu();
     rv_get_timing(&F.t0);
     sample();                           /* baselines for the deltas */
     S.running = 1;
@@ -438,6 +449,10 @@ static void second_done(double now)
     if (render < 0)
         render = 0;
     F.t0 = t;
+    /* DOOM's thread's share of one core: the game's headroom (frames
+     * start dropping near 100%), whichever core it runs on */
+    double cpu = thread_cpu(), game = (cpu - F.game_cpu) / span;
+    F.game_cpu = cpu;
 
     pthread_mutex_lock(&S.lock);
     int i = 0;
@@ -449,6 +464,7 @@ static void second_done(double now)
     line(i++, "RENDER", WHITE, "%.1f MS", render);
     line(i++, "SCALE", WHITE, "%.1f MS", scale);
     line(i++, "VSYNC", WHITE, "%.1f MS", wait_r + wait_p);
+    line(i++, "GAME", game >= 0.95 ? RED : game >= 0.8 ? YELLOW : WHITE, "%.0f%%", game * 100);
     /* current/maximum clock. Below the maximum is normal (the governor
      * saves power when there's little to do); yellow only when the
      * firmware caps or throttles it (as THROTTLE says) */
@@ -473,9 +489,9 @@ static void second_done(double now)
             hot |= S.load[c] >= 90;
         }
         if (S.cores)
-            line(i++, "LOAD", hot ? YELLOW : WHITE, "%s%%", b);
+            line(i++, "CORES", hot ? YELLOW : WHITE, "%s%%", b);
         else
-            line(i++, "LOAD", LABEL, "N/A");
+            line(i++, "CORES", LABEL, "N/A");
     }
     if (S.mem_total_kb > 0) {
         long used = (S.mem_total_kb - S.mem_avail_kb) / 1024, tot = S.mem_total_kb / 1024;
@@ -505,6 +521,7 @@ static void second_done(double now)
         line(i++, "THROTTLE", WHITE, "OK");
     pthread_mutex_unlock(&S.lock);
 
+    F.nlines = i;
     F.dirty = 1;
     if (now - F.log_at >= 10) {           /* for comparing builds in the log */
         F.log_at = now;
@@ -543,7 +560,7 @@ const uint32_t *rst_panel(int *w, int *h)
         return NULL;
     if (F.dirty) {
         int fw = 0;
-        rst_render(F.panel, 640, 640, F.lines, 13, F.min_w, &F.pw, &F.ph);
+        rst_render(F.panel, 640, 640, F.lines, F.nlines, F.min_w, &F.pw, &F.ph);
         /* never narrower than before: no jitter as numbers change */
         fw = F.pw / RST_SCALE - 2 * PAD;
         if (fw > F.min_w)
