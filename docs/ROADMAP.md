@@ -98,6 +98,19 @@ each number means.
 
 ## v1.3.0: Smooth motion at 60 Hz
 
+*Built on `claude/v1.3-smooth`: scaling in up to 4 bands (game thread +
+persistent helpers, output identical for any count, `RDOOM_SCALE_BANDS`,
+HELPERS line in the stats); input read every frame and the view turned
+by the mouse turning not yet run (last tic's mouse part shown whole,
+pending ticcmds and the mouse still being collected added; off in demos
+and while recording); mouse motion accumulated per ticcmd (it kept only
+the last report); the melt drawn per frame with each column's drop
+interpolated (classic: sleeps while waiting); scrolling walls drawn part
+of the way through their texel; the automap follows the drawn player.
+Host: 1080p 4:3 scaling 0.80 -> 0.41 ms with 4 bands. Pi numbers: to
+measure. Stays stepped on purpose: light flicker, the automap's zoom
+(per-tic multiply), the menu skull, the status bar face.*
+
 **Goal**: everything that still moves at DOOM's 35 steps per second
 moves at the display's 60.
 
