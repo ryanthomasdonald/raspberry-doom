@@ -183,24 +183,18 @@ void rst_render(uint32_t *buf, int max_w, int max_h, const rst_line *lines, int 
 
 /* --------------------------------------------------------------- parsing */
 
-int rst_parse_stat(const char *text, uint64_t *busy, uint64_t *total, int max)
+int rst_parse_stat(const char *text, uint64_t *idle, int max)
 {
     int n = 0;
     for (const char *p = text; p && *p && n < max; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL) {
-        unsigned long long v[10] = { 0 };
+        unsigned long long v[5] = { 0 };
         int core;
         if (strncmp(p, "cpu", 3) != 0 || !isdigit((unsigned char)p[3]))
             continue;
-        int k = sscanf(p, "cpu%d %llu %llu %llu %llu %llu %llu %llu %llu %llu %llu", &core,
-                       &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9]);
-        if (k < 5)
+        if (sscanf(p, "cpu%d %llu %llu %llu %llu %llu", &core, &v[0], &v[1], &v[2], &v[3],
+                   &v[4]) < 6)
             continue;
-        uint64_t t = 0;
-        for (int i = 0; i < 8; i++)             /* guest time is already in user */
-            t += v[i];
-        total[n] = t;
-        busy[n] = t - v[3] - v[4];              /* minus idle and iowait */
-        n++;
+        idle[n++] = v[3] + v[4];                /* idle + iowait */
     }
     return n;
 }
@@ -249,7 +243,8 @@ static struct {
     double synth_load;          /* share of one core, 0..1 */
     int underruns, underruns_new;
     /* previous counters */
-    uint64_t busy[MAXCORES], total[MAXCORES];
+    uint64_t idle[MAXCORES];
+    double idle_at;
     double synth_cpu, synth_audio;
 } S = { .lock = PTHREAD_MUTEX_INITIALIZER };
 
@@ -283,9 +278,10 @@ static void sample(void)
     long khz = read_long("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", 10);
     long maxkhz = read_long("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", 10);
     long thr = read_throttled();
-    uint64_t busy[MAXCORES], total[MAXCORES];
+    uint64_t idle[MAXCORES];
+    double at = rst_now();
     int cores = read_file("/proc/stat", buf, sizeof(buf)) > 0
-                    ? rst_parse_stat(buf, busy, total, MAXCORES) : 0;
+                    ? rst_parse_stat(buf, idle, MAXCORES) : 0;
     long mt = -1, ma = -1;
     if (read_file("/proc/meminfo", buf, sizeof(buf)) > 0)
         rst_parse_meminfo(buf, &mt, &ma);
@@ -298,12 +294,20 @@ static void sample(void)
     S.mhz = khz > 0 ? khz / 1000 : -1;
     S.max_mhz = maxkhz > 0 ? maxkhz / 1000 : -1;
     S.throttled = thr;
+    /* Load = wall time minus idle time. Not /proc/stat's busy columns:
+     * with tick-based accounting those are snapshots every 4 ms of what
+     * each core happens to run, and DOOM's short bursts locked to the
+     * display's vsync can fall between the snapshots for long stretches
+     * (0% while the game is busy). With the tickless kernel, idle time is
+     * measured exactly, from when cores actually sleep and wake. */
+    double hz = (double)sysconf(_SC_CLK_TCK), wall = (at - S.idle_at) * hz;
     for (int i = 0; i < cores; i++) {
-        uint64_t dt = total[i] - S.total[i], db = busy[i] - S.busy[i];
-        S.load[i] = S.cores == cores && dt ? (int)(100 * db / dt) : 0;
-        S.total[i] = total[i];
-        S.busy[i] = busy[i];
+        double d = (double)(idle[i] - S.idle[i]);
+        int load = S.cores == cores && wall > 0 ? (int)(100.0 * (1.0 - d / wall) + 0.5) : 0;
+        S.load[i] = load < 0 ? 0 : load > 100 ? 100 : load;
+        S.idle[i] = idle[i];
     }
+    S.idle_at = at;
     S.cores = cores;
     S.mem_total_kb = mt;
     S.mem_avail_kb = ma;

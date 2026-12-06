@@ -26,12 +26,12 @@ int main(void)
         "cpu2 1300 0 793 69950 50 0 4 0 0 0\n"
         "cpu3 1105 0 793 69993 50 0 3 0 0 0\n"
         "intr 1234 0 0\nctxt 5678\n";
-    uint64_t busy[8], total[8];
-    int n = rst_parse_stat(stat, busy, total, 8);
+    uint64_t idle[8];
+    int n = rst_parse_stat(stat, idle, 8);
     CHECK(n == 4, "parse_stat: %d cores, want 4", n);
-    CHECK(total[0] == 1200 + 800 + 70000 + 50 + 100 && busy[0] == 1200 + 800 + 100,
-          "parse_stat: cpu0 busy %llu total %llu", (unsigned long long)busy[0],
-          (unsigned long long)total[0]);
+    CHECK(idle[0] == 70000 + 50 && idle[3] == 69993 + 50,
+          "parse_stat: cpu0 idle %llu, cpu3 %llu", (unsigned long long)idle[0],
+          (unsigned long long)idle[3]);
 
     const char *mem = "MemTotal:        3884148 kB\nMemFree:         3500000 kB\n"
                       "MemAvailable:    3762000 kB\nBuffers:           10000 kB\n";

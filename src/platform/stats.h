@@ -45,9 +45,10 @@ const uint32_t *rst_panel(int *w, int *h);
 
 /* ---- building blocks, exposed for the tests ---- */
 
-/* Per-core busy and total jiffies from /proc/stat ("cpuN ..." lines);
- * returns the number of cores found (at most max). */
-int rst_parse_stat(const char *text, uint64_t *busy, uint64_t *total, int max);
+/* Per-core idle time (idle + iowait, in clock ticks) from /proc/stat
+ * ("cpuN ..." lines); returns the number of cores found (at most max).
+ * Load is then wall time minus idle (see stats.c: why not busy time). */
+int rst_parse_stat(const char *text, uint64_t *idle, int max);
 /* MemTotal and MemAvailable (kB) from /proc/meminfo; 0 on success. */
 int rst_parse_meminfo(const char *text, long *total_kb, long *avail_kb);
 
