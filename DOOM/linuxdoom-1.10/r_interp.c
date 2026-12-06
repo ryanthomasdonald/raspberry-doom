@@ -55,6 +55,13 @@ static fixed_t*		savedsectors;	// floor, ceiling pairs
 static int		numsavedsectors;
 static int		maxsavedsectors;
 
+// Scrolling walls (line special 48): their texture offsets.
+extern int		numlinespecials;
+extern line_t**		linespeciallist;
+static fixed_t*		savedscroll;
+static int		numsavedscroll;
+static int		maxsavedscroll;
+
 static fixed_t		savedviewz[MAXPLAYERS];
 static fixed_t		savedpsp[MAXPLAYERS][NUMPSPRITES][2];
 static boolean		active;
@@ -227,6 +234,24 @@ void R_InterpBegin (fixed_t frac)
 				       sec->ceilingheight, frac);
     }
 
+    // scrolling walls: P_UpdateSpecials moves them a texel a tic; draw
+    // them the part of that texel back that the frame is short of the tic
+    if (numlinespecials > maxsavedscroll)
+    {
+	maxsavedscroll = numlinespecials;
+	savedscroll = realloc (savedscroll, maxsavedscroll * sizeof(*savedscroll));
+	if (!savedscroll)
+	    I_Error ("R_InterpBegin: out of memory");
+    }
+    numsavedscroll = numlinespecials;
+    for (i = 0 ; i < numlinespecials ; i++)
+    {
+	side_t* side = &sides[linespeciallist[i]->sidenum[0]];
+	savedscroll[i] = side->textureoffset;
+	if (linespeciallist[i]->special == 48)
+	    side->textureoffset -= FRACUNIT - frac;
+    }
+
     // view height (bobbing, stairs) and weapon sprites (bob, raise/lower)
     for (p = 0 ; p < MAXPLAYERS ; p++)
     {
@@ -273,6 +298,8 @@ void R_InterpEnd (void)
 	sectors[i].floorheight = savedsectors[i*2];
 	sectors[i].ceilingheight = savedsectors[i*2+1];
     }
+    for (i = numsavedscroll - 1 ; i >= 0 ; i--)	// (a side may repeat)
+	sides[linespeciallist[i]->sidenum[0]].textureoffset = savedscroll[i];
     for (p = 0 ; p < MAXPLAYERS ; p++)
     {
 	if (!playeringame[p])
