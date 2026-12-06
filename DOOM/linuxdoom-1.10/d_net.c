@@ -27,6 +27,7 @@ static const char rcsid[] = "$Id: d_net.c,v 1.3 1997/02/03 22:01:47 b1 Exp $";
 
 
 #include <stddef.h>
+#include <unistd.h>
 #include "m_menu.h"
 #include "i_system.h"
 #include "i_video.h"
@@ -752,6 +753,13 @@ void TryRunTics (void)
 	    M_Ticker ();
 	    return;
 	} 
+
+	// RDOOM: sleep a moment instead of spinning until the next tic is
+	// due (vanilla polled the clock flat out: in classic 35 FPS mode
+	// that kept a core ~40% busy doing nothing). Tics still come from
+	// the same clock, so timing and demos are unchanged.
+	if (lowtic < gametic/ticdup + counts)
+	    usleep (1000);
     }
     
     // run the count * ticdup dics
