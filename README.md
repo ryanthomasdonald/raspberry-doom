@@ -265,7 +265,7 @@ when you quit DOOM).
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
 | `RDOOM_UNCAPPED` | `1` (default) = smooth framerate: one frame per display refresh (60 FPS at 60 Hz), interpolated between DOOM's 35 Hz game tics; `0` = classic 35 FPS |
 | `RDOOM_CPU_GOVERNOR` | the CPU clock policy while DOOM runs: `performance` (default: full clock, steadier frame times) or `ondemand` (drops the clock between frames; the menu always uses it) |
-| `RDOOM_STATS` | `off` (default); `simple` = frames-per-second counter, top right; `verbose` = the stats panel (below). The older `RDOOM_SHOW_FPS=1` means `simple` |
+| `RDOOM_STATS` | `off` (default); `simple` = FPS, frame time, GAME and temperature in DOOM's own font, top right; `verbose` = the stats panel (below). The older `RDOOM_SHOW_FPS=1` means `simple` |
 | `RDOOM_AUDIO` | `1` (default) = sound on; `0` = off |
 | `RDOOM_AUDIO_CARD` | output: `Headphones` (Pi 4 jack, default) or an HDMI card such as `vc4hdmi0` |
 | `RDOOM_AUDIO_HW_DB` | jack hardware level in dB: `0` (default) is the loudest clean setting; lower it if needed |

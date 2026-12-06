@@ -197,33 +197,26 @@ extern  int             showMessages;
 void R_ExecuteSetViewSize (void);
 
 //
-// RDOOM: optional frames-per-second counter in the top right corner
-// (RDOOM_STATS=simple, or the older RDOOM_SHOW_FPS=1).
+// RDOOM: the "simple" stats in the top right corner (RDOOM_STATS=simple,
+// or the older RDOOM_SHOW_FPS=1): FPS, frame time, GAME, temperature.
 //
 void M_WriteText (int x, int y, char* string);	// m_menu.c
 int  M_StringWidth (char* string);
 
 static void D_DrawFPS (void)
 {
-    static int		frames, fps, lastsecond = -1;
-    int			now;
-    char		buf[16];
+    const char*	lines[4];
+    int		n, i;
 
-    // "simple" stats; "verbose" draws its own panel (src/platform/stats.c)
+    // "simple": four lines in DOOM's HUD font, right-aligned in the top
+    // right corner, no backdrop; "verbose" draws its own panel
+    // (src/platform/stats.c)
     if (rst_level () != RST_SIMPLE)
 	return;
-
-    frames++;
-    now = I_GetTime () / TICRATE;
-    if (now != lastsecond)
-    {
-	if (lastsecond >= 0)
-	    fps = frames / (now - lastsecond);
-	lastsecond = now;
-	frames = 0;
-    }
-    snprintf (buf, sizeof(buf), "%d FPS", fps);
-    M_WriteText (SCREENWIDTH - M_StringWidth (buf) - 2, 2, buf);
+    n = rst_simple_lines (lines);
+    for (i = 0; i < n; i++)
+	M_WriteText (SCREENWIDTH - M_StringWidth ((char*)lines[i]) - 2, 2 + i * 9,
+		     (char*)lines[i]);
 }
 
 void D_Display (void)

@@ -1,7 +1,8 @@
 /*
  * stats.h - the in-game stats overlay (RDOOM_STATS = off | simple | verbose).
  *
- * "simple" is DOOM's FPS counter (drawn by the engine in its HUD font).
+ * "simple" is four lines (FPS, frame time, GAME, temperature) drawn by the
+ * engine in DOOM's own HUD font, top right, with no backdrop.
  * "verbose" is a panel in the top-right corner of the image, drawn after
  * scaling in perfectly square screen pixels (3x3 per font pixel, on every
  * screen and in every video mode) with a translucent backdrop: frame
@@ -38,6 +39,11 @@ double rst_now(void);               /* monotonic seconds */
 void rst_add_logic(double seconds);   /* game logic (tics) this frame */
 void rst_add_display(double seconds); /* drawing + presenting this frame */
 void rst_frame(void);               /* once per presented frame */
+
+/* The simple level's lines (FPS, frame time, GAME, temperature), for the
+ * engine to draw in its HUD font; returns 4, or 0 before the first second
+ * has been measured. The strings stay valid until the next second. */
+int rst_simple_lines(const char **lines);
 
 /* The verbose panel (premultiplied 0xAARRGGBB, w x h screen pixels), or
  * NULL before the first second has been measured. */

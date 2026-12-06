@@ -343,6 +343,8 @@ static struct {
     int pw, ph, min_w, dirty, have, nlines;
     rst_line lines[14];
     double game_cpu;            /* DOOM's thread's CPU time at the window's start */
+    char simple[4][24];         /* the simple level's lines */
+    int have_simple;
     double log_at;
 } F;
 
@@ -385,9 +387,10 @@ void rst_start(int level, int refresh_hz)
 {
     F.level = level;
     F.refresh_hz = refresh_hz > 0 ? refresh_hz : 60;
-    if (level != RST_VERBOSE)
+    if (level == RST_OFF)
         return;
-    F.panel = calloc((size_t)640 * 640, sizeof(uint32_t));
+    if (level == RST_VERBOSE)
+        F.panel = calloc((size_t)640 * 640, sizeof(uint32_t));
     F.win_start = F.last_frame = F.log_at = rst_now();
     F.game_cpu = thread_cpu();
     rv_get_timing(&F.t0);
@@ -523,6 +526,15 @@ static void second_done(double now)
 
     F.nlines = i;
     F.dirty = 1;
+    /* the simple level's four lines (DOOM's HUD font: no degree sign) */
+    snprintf(F.simple[0], sizeof(F.simple[0]), "FPS %.0f", fps);
+    snprintf(F.simple[1], sizeof(F.simple[1]), "FRAME %.1f MS", avg);
+    snprintf(F.simple[2], sizeof(F.simple[2]), "GAME %.0f%%", game * 100);
+    if (S.temp_mc >= 0)
+        snprintf(F.simple[3], sizeof(F.simple[3]), "TEMP %ldC", (S.temp_mc + 500) / 1000);
+    else
+        snprintf(F.simple[3], sizeof(F.simple[3]), "TEMP N/A");
+    F.have_simple = 1;
     if (now - F.log_at >= 10) {           /* for comparing builds in the log */
         F.log_at = now;
         printf("stats:");
@@ -542,7 +554,7 @@ static void second_done(double now)
 
 void rst_frame(void)
 {
-    if (F.level != RST_VERBOSE)
+    if (F.level == RST_OFF)
         return;
     double now = rst_now(), dt = now - F.last_frame;
     F.last_frame = now;
@@ -573,4 +585,13 @@ const uint32_t *rst_panel(int *w, int *h)
     *w = F.pw;
     *h = F.ph;
     return F.panel;
+}
+
+int rst_simple_lines(const char **lines)
+{
+    if (F.level == RST_OFF || !F.have_simple)
+        return 0;
+    for (int i = 0; i < 4; i++)
+        lines[i] = F.simple[i];
+    return 4;
 }
