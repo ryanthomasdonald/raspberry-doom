@@ -47,7 +47,7 @@ esac
 # Exported so the application sees them.
 export RDOOM_ROTATE RDOOM_FIT RDOOM_MODE RDOOM_VSYNC RDOOM_DRM_DEVICE RDOOM_NOVERT \
 	RDOOM_MOUSE_SHIFT RDOOM_ALWAYS_RUN RDOOM_DISPLAY_WAIT \
-	RDOOM_UNCAPPED RDOOM_STATS RDOOM_SHOW_FPS RDOOM_AUDIO RDOOM_AUDIO_CARD RDOOM_AUDIO_HW_DB \
+	RDOOM_UNCAPPED RDOOM_STATS RDOOM_SHOW_FPS RDOOM_CPU_GOVERNOR RDOOM_AUDIO RDOOM_AUDIO_CARD RDOOM_AUDIO_HW_DB \
 	RDOOM_AUDIO_LATENCY_MS RDOOM_AUDIO_DEVICE \
 	RDOOM_MUSIC RDOOM_SOUNDFONT RDOOM_MUSIC_GAIN RDOOM_MUSIC_REVERB \
 	RDOOM_MUSIC_REVERB_LEVEL RDOOM_LOADER_DIM
@@ -93,12 +93,25 @@ echo "rdoom-launch: started at $(cut -d' ' -f1 /proc/uptime) s" >> /tmp/rdoom-bo
 # while one program hands the screen to the next.
 blank() { printf '\033[2J\033[H\033[?25l' > /dev/tty1 2>/dev/null; }
 
+# The CPU's clock policy (cpufreq governor). While DOOM runs: the full
+# clock all the time ("performance"), so no frame starts at the low clock
+# the default "ondemand" drops to between DOOM's short bursts of work
+# (steadier frame times, comparable stats); the menu and everything else:
+# "ondemand" (cooler). RDOOM_CPU_GOVERNOR picks DOOM's.
+cpu_governor() {
+	for g in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do
+		[ -w "$g" ] && echo "$1" > "$g" 2>/dev/null
+	done
+}
+
 # DOOM, with RDOOM_ARGS and any extra arguments; output to /tmp/rdoom.log.
 run_doom() {
+	cpu_governor "${RDOOM_CPU_GOVERNOR:-performance}"
 	blank
 	# shellcheck disable=SC2086 # RDOOM_ARGS is deliberately word-split
 	/usr/games/rdoom $RDOOM_ARGS "$@" > /tmp/rdoom.log 2>&1
 	st=$?
+	cpu_governor ondemand
 	if [ $st -ne 0 ]; then
 		printf '\033[?25h' > /dev/tty1 2>/dev/null
 		echo "rdoom-launch: DOOM exited with status $st:" >&2

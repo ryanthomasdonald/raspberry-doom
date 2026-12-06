@@ -71,6 +71,9 @@ echo ">>> Launcher: Options changes apply to the very next game"
 seen=$("${ROOT}/scripts/launcher-check.sh" "${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch")
 if [ "$seen" = "0/simple/-iwad ${ROOT}/WADs/doom1.wad" ]; then
 	ok "launcher: the first game after the menu gets its settings (classic, stats simple)"
+	[ "$(cat "${WORK}/launch/governor" 2>/dev/null)" = performance ] \
+		&& ok "launcher: DOOM runs with the performance CPU governor" \
+		|| bad "launcher: governor while DOOM ran: '$(cat "${WORK}/launch/governor" 2>/dev/null)'"
 else
 	bad "launcher: the first game got '$seen' (UNCAPPED/STATS/args), want 0/simple/-iwad .../doom1.wad"
 fi

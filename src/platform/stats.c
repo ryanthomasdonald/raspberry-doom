@@ -8,12 +8,14 @@
 #include "video.h"
 
 #include <ctype.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/ioctl.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -251,21 +253,27 @@ static struct {
     double synth_cpu, synth_audio;
 } S = { .lock = PTHREAD_MUTEX_INITIALIZER };
 
-/* Throttling flags: the Pi firmware's get_throttled (bit 0 under-voltage,
- * 1 ARM clock capped, 2 throttled, 3 soft temperature limit; bits 16-19:
- * the same, at some point since boot). */
+/* Throttling flags: the Pi firmware's GET_THROTTLED property (bit 0
+ * under-voltage, 1 ARM clock capped, 2 throttled, 3 soft temperature
+ * limit; bits 16-19: the same, at some point since boot), asked through
+ * /dev/vcio, the firmware mailbox `vcgencmd get_throttled` also uses (the
+ * Pi kernel has no sysfs file for it). Asked with 0, which leaves the
+ * since-boot bits alone. -1 when there is no Pi firmware (other boards). */
+#define VCIO_PROPERTY _IOWR(100, 0, char *)
+#define GET_THROTTLED 0x00030046u
+
 static long read_throttled(void)
 {
-    static const char *const paths[] = {
-        "/sys/devices/platform/soc/soc:firmware/get_throttled",
-        "/sys/devices/platform/soc/soc:firmware/raspberrypi-hwmon/get_throttled",
-    };
-    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
-        long v = read_long(paths[i], 16);
-        if (v >= 0)
-            return v;
-    }
-    return -1;
+    static int fd = -2;
+    if (fd == -2)
+        fd = open("/dev/vcio", O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    /* size, request; tag, value size, request/response, value; end tag */
+    uint32_t b[7] = { sizeof(b), 0, GET_THROTTLED, 4, 0, 0, 0 };
+    if (ioctl(fd, VCIO_PROPERTY, b) < 0 || b[1] != 0x80000000u || !(b[4] & 0x80000000u))
+        return -1;
+    return (long)b[5];
 }
 
 static void sample(void)
@@ -437,8 +445,14 @@ static void second_done(double now)
     line(i++, "RENDER", WHITE, "%.1f MS", render);
     line(i++, "SCALE", WHITE, "%.1f MS", scale);
     line(i++, "VSYNC", WHITE, "%.1f MS", wait_r + wait_p);
-    if (S.mhz > 0)
-        line(i++, "CPU", S.max_mhz > 0 && S.mhz < S.max_mhz ? YELLOW : WHITE, "%ld MHZ", S.mhz);
+    /* current/maximum clock. Below the maximum is normal (the governor
+     * saves power when there's little to do); yellow only when the
+     * firmware caps or throttles it (as THROTTLE says) */
+    if (S.mhz > 0 && S.max_mhz > 0)
+        line(i++, "CPU", S.throttled > 0 && (S.throttled & 0x6) ? YELLOW : WHITE, "%ld/%ld MHZ",
+             S.mhz, S.max_mhz);
+    else if (S.mhz > 0)
+        line(i++, "CPU", WHITE, "%ld MHZ", S.mhz);
     else
         line(i++, "CPU", LABEL, "N/A");
     if (S.temp_mc >= 0)

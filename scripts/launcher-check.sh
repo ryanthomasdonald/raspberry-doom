@@ -16,12 +16,14 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LAUNCH="$1"
 L="$2"
 rm -rf "$L"
-mkdir -p "$L/boot/rdoom"
+mkdir -p "$L/boot/rdoom" "$L/policy0"
+echo ondemand > "$L/policy0/scaling_governor"
 [ -n "${LC_SETTINGS:-}" ] && printf '%s\n' "$LC_SETTINGS" > "$L/boot/rdoom/settings.env"
 
 cat > "$L/doom" <<DOOM
 #!/bin/sh
 echo "\$RDOOM_UNCAPPED/\$RDOOM_STATS/\$*" > "$L/seen"
+cat "$L/policy0/scaling_governor" > "$L/governor"
 kill \$PPID
 DOOM
 
@@ -42,6 +44,7 @@ sed -e "s#/boot/rdoom.env#$ROOT/buildroot/board/common/bootfs/rdoom.env#g" \
     -e "s#^export DOOMWADDIR=/boot/WADs#export DOOMWADDIR=${LC_WADS:-$ROOT/WADs}#" \
     -e "s#^export RDOOM_SOUNDFONT_DIR=/boot/SoundFonts#export RDOOM_SOUNDFONT_DIR=$ROOT/SoundFonts#" \
     -e "s#while ! ls /dev/dri/card\*#while false#" \
+    -e "s#/sys/devices/system/cpu/cpufreq/policy\*/scaling_governor#$L/policy*/scaling_governor#" \
     -e "s#^\tsleep 60\$#\techo NO_GAME > $L/seen; kill \$\$#" \
     "$LAUNCH" > "$L/launch.sh"
 timeout 60 sh "$L/launch.sh" >/dev/null 2>&1
