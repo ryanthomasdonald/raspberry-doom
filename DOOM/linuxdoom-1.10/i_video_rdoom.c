@@ -23,7 +23,8 @@
 #include "doomdef.h"
 
 #include "input.h"	// src/platform
-#include "video.h"	// src/platform
+#include "video.h"
+#include "stats.h"	// src/platform
 
 static boolean	graphics_up;
 static int	mouse_buttons;		// DOOM bitmask: 1 left, 2 right, 4 middle
@@ -70,6 +71,7 @@ void I_InitGraphics (void)
 		info.img_w, info.img_h);
 
     ri_init ();
+    rst_start (rst_level_from_env (), info.refresh_hz);	// RDOOM: stats
 
     // Mouse only turns, never walks forward/back ("novert"). On by default;
     // RDOOM_NOVERT=0 restores the original behaviour.
@@ -87,7 +89,9 @@ void I_ShutdownGraphics (void)
     if (!graphics_up)
 	return;
     graphics_up = false;
+    rst_stop ();
     ri_shutdown ();
+    rv_set_overlay (NULL, 0, 0);
     rv_shutdown ();
 }
 
@@ -177,7 +181,16 @@ void I_UpdateNoBlit (void)
 
 void I_FinishUpdate (void)
 {
+    // RDOOM: the verbose stats panel goes over the image's top-right
+    // corner (blended in by the scaler, in square screen pixels)
+    if (rst_level () == RST_VERBOSE)
+    {
+	int		w, h;
+	const uint32_t*	panel = rst_panel (&w, &h);
+	rv_set_overlay (panel, w, h);
+    }
     rv_present (screens[0]);
+    rst_frame ();
 }
 
 void I_ReadScreen (byte* scr)

@@ -25,6 +25,11 @@ whenever convenient: see "v1.x.y" below.
 
 ## v1.2.0: Stats overlay
 
+*Built on `claude/v1.2-stats-*`: the panel in the user's own 5x5 font
+(+ a degree sign, a rebuilt %), 3x square screen pixels, top right of the
+image, 60% black backdrop, grey labels / white values / yellow and red
+warnings; "simple" is the old FPS counter. Being tested on the Pi.*
+
 **Goal**: see how the game and the Pi are doing while playing, at three
 levels. It also gives the hard numbers that v1.5.0 (hi-res) depends on.
 

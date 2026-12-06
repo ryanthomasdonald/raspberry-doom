@@ -210,8 +210,8 @@ badge takes the place of id's logo; both are drawn by the menu itself:
   works too. Add-ons with episode 6 or later are refused.
 * **Options**: three pages of settings, changed with Left/Right (or Enter)
   and saved when you leave the page:
-  * **Video**: frame rate (smooth 60 / classic 35), mouse novert, FPS
-    counter, scaling (4:3 / square pixels)
+  * **Video**: frame rate (smooth 60 / classic 35), mouse novert, stats
+    (off / simple / verbose, see below), scaling (4:3 / square pixels)
   * **Audio**: music on/off, soundfont (Auto or any `.sf2` in
     `SoundFonts/`), music level, reverb on/off, reverb amount
   * **Bindings**: always run, and the current keys
@@ -264,7 +264,7 @@ when you quit DOOM).
 | `RDOOM_MODE` | display mode, e.g. `1920x1080`; empty = automatic: the screen's own, except 4K screens and modes below 50 Hz, which get the largest mode up to 2560x1600 at 60 Hz |
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
 | `RDOOM_UNCAPPED` | `1` (default) = smooth framerate: one frame per display refresh (60 FPS at 60 Hz), interpolated between DOOM's 35 Hz game tics; `0` = classic 35 FPS |
-| `RDOOM_SHOW_FPS` | `1` = frames-per-second counter in the top right |
+| `RDOOM_STATS` | `off` (default); `simple` = frames-per-second counter, top right; `verbose` = the stats panel (below). The older `RDOOM_SHOW_FPS=1` means `simple` |
 | `RDOOM_AUDIO` | `1` (default) = sound on; `0` = off |
 | `RDOOM_AUDIO_CARD` | output: `Headphones` (Pi 4 jack, default) or an HDMI card such as `vc4hdmi0` |
 | `RDOOM_AUDIO_HW_DB` | jack hardware level in dB: `0` (default) is the loudest clean setting; lower it if needed |
@@ -286,6 +286,29 @@ WADs: `rdoom/saves/doom`, `rdoom/saves/doom2`, `rdoom/saves/doom + sigil_v1_23`
 and so on, each with DOOM's six slots. (Saves from before this change are
 left in `rdoom/saves/`; to keep one, move it into its game's folder from a
 PC.)
+
+### The stats panel (`RDOOM_STATS=verbose`)
+
+A panel in the top-right corner of the game image, drawn in square screen
+pixels (3x3 per font pixel, whatever the screen or video mode) over a
+translucent backdrop, updated once a second. Labels are grey, values white,
+turning yellow or red when something needs attention:
+
+| Line | Meaning |
+|---|---|
+| FPS | frames shown in the last second (yellow/red below the refresh rate) |
+| FRAME / WORST | average and longest time between frames, in ms |
+| RENDER / SCALE / VSYNC | per frame: drawing the game, scaling it to the screen, waiting for the screen |
+| CPU | clock speed (yellow when below the maximum: throttled) |
+| TEMP | CPU temperature (yellow from 70°C, red from 80°C) |
+| LOAD | busy % per core |
+| RAM | used / total |
+| MUSIC | the music synth's load, as a share of one core |
+| AUDIO | `OK`, or underruns (red: in the last second; yellow: earlier) |
+| THROTTLE | the Pi firmware's flags: under-voltage, throttled, capped (now: red; earlier: yellow) |
+
+Every 10 seconds the same numbers go to `/tmp/rdoom.log` as one line. The
+panel's font is the project author's own 5x5 design.
 
 ### The display test (`RDOOM_APP=test`)
 

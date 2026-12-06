@@ -44,6 +44,9 @@ tests/test_scale: tests/test_scale.c platform/scale.c platform/scale.h
 tests/test_mixer: tests/test_mixer.c platform/mixer.c platform/audio.h
 	$(CC) $(CFLAGS) -o $@ tests/test_mixer.c platform/mixer.c -lpthread
 
+tests/test_stats: tests/test_stats.c platform/stats.c platform/stats.h
+	$(CC) $(CFLAGS) -o $@ tests/test_stats.c platform/stats.c -lpthread
+
 tests/test_strip: tests/test_strip.c loader/strip.c loader/*.h
 	$(CC) $(CFLAGS) -o $@ tests/test_strip.c loader/strip.c
 
@@ -71,7 +74,7 @@ tests/display-test-ppm: display-test/main.c platform/scale.c platform/video_ppm.
 	$(CC) $(CFLAGS) -o $@ display-test/main.c platform/scale.c \
 		platform/video_ppm.c platform/input_evdev.c -lm
 
-test: tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_modepick tests/test_strip tests/display-test-ppm
+test: tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_modepick tests/test_strip tests/test_stats tests/display-test-ppm
 	mkdir -p tests/out
 	./tests/test_scale
 	./tests/test_mixer
@@ -80,6 +83,7 @@ test: tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test
 	./tests/test_addon
 	./tests/test_modepick
 	./tests/test_strip
+	./tests/test_stats
 	RDOOM_FAKE_OUT=tests/out/display-test-portrait.ppm ./tests/display-test-ppm
 
 install: rdoom-display-test rdoom-loader
@@ -87,6 +91,6 @@ install: rdoom-display-test rdoom-loader
 	install -D -m 0755 rdoom-loader $(DESTDIR)/usr/bin/rdoom-loader
 
 clean:
-	rm -rf rdoom-display-test rdoom-loader tests/loader-ppm musrender tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_modepick tests/test_strip tests/display-test-ppm tests/out
+	rm -rf rdoom-display-test rdoom-loader tests/loader-ppm musrender tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_modepick tests/test_strip tests/test_stats tests/display-test-ppm tests/out
 
 .PHONY: all test install clean

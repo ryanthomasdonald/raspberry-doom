@@ -69,6 +69,12 @@ typedef struct {
     uint32_t *tmp;             /* one source-width row */
     uint32_t *frame;           /* rotated screens: the image, then rotated */
 
+    /* overlay (the stats panel): premultiplied 0xAARRGGBB, drawn over the
+     * image's top-right corner in screen pixels; NULL = none */
+    const uint32_t *ov;
+    int ov_w, ov_h;
+    uint32_t *line2;           /* a row with the overlay blended in */
+
     /* internal lookup tables, phys_h and phys_w entries respectively.
      * A pixel is src[row_off[py] + col_off[px]]; -1 means border. */
     int32_t *row_off;
@@ -93,6 +99,15 @@ void rs_clear(const rs_scaler *s, uint32_t *dst, size_t dst_pitch_bytes,
  * so the cost is one palette lookup per *distinct* output row. */
 void rs_blit(const rs_scaler *s, uint32_t *dst, size_t dst_pitch_bytes,
              const uint8_t *src, const uint32_t pal[256]);
+/* Draw `ov` (w x h screen pixels, premultiplied alpha: 0xAARRGGBB, where
+ * the result is RGB + background * (255 - A) / 255) over the top-right
+ * corner of the image on every following blit, or nothing with NULL. The
+ * pixels are in the player's frame (rotated panels rotate it too) and are
+ * blended while each row is built in cached memory: the screen is never
+ * read back (except on rotated panels with whole-number scaling). The
+ * caller keeps `ov` alive while it is set. */
+void rs_set_overlay(rs_scaler *s, const uint32_t *ov, int w, int h);
+
 /* Same for a true-colour source (XRGB8888 pixels, src_w * src_h). */
 void rs_blit32(const rs_scaler *s, uint32_t *dst, size_t dst_pitch_bytes,
                const uint32_t *src);

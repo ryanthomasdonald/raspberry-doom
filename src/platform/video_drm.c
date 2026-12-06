@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <drm_fourcc.h>
@@ -350,10 +351,32 @@ static void wait_flip(void)
     }
 }
 
+static rv_timing T;
+
+static double now_s(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec + t.tv_nsec * 1e-9;
+}
+
+void rv_get_timing(rv_timing *t)
+{
+    *t = T;
+}
+
+void rv_set_overlay(const uint32_t *ov, int w, int h)
+{
+    rs_set_overlay(&V.sc, ov, w, h);
+}
+
 void rv_wait_ready(void)
 {
-    if (V.fd >= 0)
+    if (V.fd >= 0) {
+        double t0 = now_s();
         wait_flip();
+        T.wait_ready += now_s() - t0;
+    }
 }
 
 static void flip(dumb_buf *b);
@@ -364,9 +387,13 @@ void rv_present(const uint8_t *src)
         return;
     /* The back buffer may still be on screen until the previous flip
      * completes, so wait for it before drawing. */
+    double t0 = now_s();
     wait_flip();
+    double t1 = now_s();
     dumb_buf *b = &V.buf[V.back];
     rs_blit(&V.sc, b->map, b->pitch, src, V.pal);
+    T.wait_present += t1 - t0;
+    T.scale += now_s() - t1;
     flip(b);
 }
 

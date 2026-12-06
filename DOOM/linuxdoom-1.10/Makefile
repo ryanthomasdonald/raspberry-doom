@@ -133,7 +133,8 @@ OBJS =					\
 		$(O)/platform_mixer.o	\
 		$(O)/platform_audio.o	\
 		$(O)/platform_mus.o	\
-		$(O)/platform_music.o
+		$(O)/platform_music.o	\
+		$(O)/platform_stats.o
 
 all: $(O)/rdoom
 
@@ -156,6 +157,8 @@ $(O)/platform_audio.o: $(PLATFORM_DIR)/audio_$(AUDIO).c | $(O)
 $(O)/platform_mus.o: $(PLATFORM_DIR)/mus.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_music.o: $(PLATFORM_DIR)/music.c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(O)/platform_stats.o: $(PLATFORM_DIR)/stats.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(O):

@@ -63,6 +63,7 @@ static const char rcsid[] = "$Id: d_main.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include "m_argv.h"
 #include "m_misc.h"
 #include "m_menu.h"
+#include "stats.h"	// src/platform
 
 #include "i_system.h"
 #include "i_sound.h"
@@ -197,24 +198,19 @@ void R_ExecuteSetViewSize (void);
 
 //
 // RDOOM: optional frames-per-second counter in the top right corner
-// (RDOOM_SHOW_FPS=1), to check the uncapped framerate on real hardware.
+// (RDOOM_STATS=simple, or the older RDOOM_SHOW_FPS=1).
 //
 void M_WriteText (int x, int y, char* string);	// m_menu.c
 int  M_StringWidth (char* string);
 
 static void D_DrawFPS (void)
 {
-    static int		showfps = -1;
     static int		frames, fps, lastsecond = -1;
     int			now;
     char		buf[16];
 
-    if (showfps < 0)
-    {
-	char* e = getenv ("RDOOM_SHOW_FPS");
-	showfps = e && atoi (e);
-    }
-    if (!showfps)
+    // "simple" stats; "verbose" draws its own panel (src/platform/stats.c)
+    if (rst_level () != RST_SIMPLE)
 	return;
 
     frames++;
@@ -451,13 +447,19 @@ void D_DoomLoop (void)
 	}
 	else
 	{
+	    double t0 = rst_now ();
 	    TryRunTics (); // will run at least one tic
+	    rst_add_logic (rst_now () - t0);	// RDOOM: stats
 	}
 		
 	S_UpdateSounds (players[consoleplayer].mo);// move positional sounds
 
 	// Update display, next frame, with current state.
-	D_Display ();
+	{
+	    double t0 = rst_now ();
+	    D_Display ();
+	    rst_add_display (rst_now () - t0);	// RDOOM: stats
+	}
 
 #ifndef SNDSERV
 	// Sound mixing for the buffer is snychronous.

@@ -29,6 +29,8 @@
  * -1 if there is no usable output (the game then runs silently). */
 int  ra_init(void);
 void ra_shutdown(void);
+/* Output underruns (and other recovered write errors) so far (stats). */
+int  ra_underruns(void);
 
 /* Start a sound. samples: unsigned 8-bit mono, len bytes, at `rate` Hz.
  * The data must stay valid while it plays. lvol/rvol: 0..127.

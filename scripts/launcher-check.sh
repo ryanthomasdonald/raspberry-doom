@@ -3,9 +3,9 @@
 #
 # Runs rdoom-launch on a PC with stand-ins: the boot menu is the host build
 # (src/tests/loader-ppm) driven by a script that sets Video > classic 35 FPS
-# and FPS counter on, backs out and starts doom1.wad; "DOOM" records the
+# and stats simple, backs out and starts doom1.wad; "DOOM" records the
 # settings and arguments it was started with, then stops the launcher.
-# Prints what DOOM saw: "<RDOOM_UNCAPPED>/<RDOOM_SHOW_FPS>/<args>".
+# Prints what DOOM saw: "<RDOOM_UNCAPPED>/<RDOOM_STATS>/<args>".
 # LC_SCRIPT and LC_WADS replace the menu script and the WADs folder (e.g.
 # to start an add-on); LC_SETTINGS is written to rdoom/settings.env first
 # (e.g. a broken one). With no IWAD, the "no game" screen prints NO_GAME.
@@ -21,7 +21,7 @@ mkdir -p "$L/boot/rdoom"
 
 cat > "$L/doom" <<DOOM
 #!/bin/sh
-echo "\$RDOOM_UNCAPPED/\$RDOOM_SHOW_FPS/\$*" > "$L/seen"
+echo "\$RDOOM_UNCAPPED/\$RDOOM_STATS/\$*" > "$L/seen"
 kill \$PPID
 DOOM
 
