@@ -13,6 +13,7 @@
 /src/tests/test_addon
 /src/tests/test_modepick
 /src/tests/test_strip
+/src/tests/test_stats
 /src/musrender
 /src/tests/display-test-ppm
 /src/tests/out/

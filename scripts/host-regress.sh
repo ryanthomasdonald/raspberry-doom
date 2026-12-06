@@ -69,10 +69,13 @@ fi
 
 echo ">>> Launcher: Options changes apply to the very next game"
 seen=$("${ROOT}/scripts/launcher-check.sh" "${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch")
-if [ "$seen" = "0/1/-iwad ${ROOT}/WADs/doom1.wad" ]; then
-	ok "launcher: the first game after the menu gets its settings (classic, FPS counter)"
+if [ "$seen" = "0/simple/-iwad ${ROOT}/WADs/doom1.wad" ]; then
+	ok "launcher: the first game after the menu gets its settings (classic, stats simple)"
+	[ "$(cat "${WORK}/launch/governor" 2>/dev/null)" = performance ] \
+		&& ok "launcher: DOOM runs with the performance CPU governor" \
+		|| bad "launcher: governor while DOOM ran: '$(cat "${WORK}/launch/governor" 2>/dev/null)'"
 else
-	bad "launcher: the first game got '$seen' (UNCAPPED/SHOW_FPS/args), want 0/1/-iwad .../doom1.wad"
+	bad "launcher: the first game got '$seen' (UNCAPPED/STATS/args), want 0/simple/-iwad .../doom1.wad"
 fi
 
 echo ">>> Launcher: an add-on starts on the IWAD it needs"
@@ -101,7 +104,7 @@ echo ">>> Launcher: a broken settings file is skipped, not fatal"
 # an unclosed quote: sourcing it would stop the launcher's shell
 seen=$(LC_SETTINGS="RDOOM_UNCAPPED='oops" "${ROOT}/scripts/launcher-check.sh" \
 	"${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch-broken")
-if [ "$seen" = "0/1/-iwad ${ROOT}/WADs/doom1.wad" ]; then
+if [ "$seen" = "0/simple/-iwad ${ROOT}/WADs/doom1.wad" ]; then
 	ok "launcher: survives a settings file with a syntax error"
 else
 	bad "launcher: with a broken settings file, DOOM got '$seen'"
@@ -121,18 +124,19 @@ echo ">>> Loader Options pages: changes are saved for the launcher"
 # Options > Video: frame rate to classic; Audio: reverb amount 50 -> 60;
 # Bindings: always run off; back out (saves), the launcher's sh reads it.
 rm -f "${WORK}/settings.env"
-RDOOM_UNCAPPED=1 RDOOM_ALWAYS_RUN=1 DOOMWADDIR="${ROOT}/WADs" \
+RDOOM_UNCAPPED=1 RDOOM_ALWAYS_RUN=1 RDOOM_SHOW_FPS=1 DOOMWADDIR="${ROOT}/WADs" \
 	RDOOM_SOUNDFONT_DIR="${ROOT}/SoundFonts" RDOOM_LOADER_SETTINGS="${WORK}/settings.env" \
 	RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \
 	RDOOM_LOADER_SCRIPT="wait,down,enter,enter,right,back,down,enter,up,right,back,down,enter,left,back,back" \
 	timeout 60 "${ROOT}/src/tests/loader-ppm" > "${WORK}/options.txt" 2>&1 || true
 # Only the options changed in the menu are saved (scaling was not touched,
-# so it stays with rdoom.env: unset here).
-got=$(sh -c ". '${WORK}/settings.env' 2>/dev/null; echo \$RDOOM_UNCAPPED/\$RDOOM_MUSIC_REVERB_LEVEL/\$RDOOM_ALWAYS_RUN/\${RDOOM_FIT-unset}")
-if [ "$got" = "0/60/0/unset" ]; then
+# so it stays with rdoom.env: unset here); an FPS counter switched on
+# before v1.2.0 (RDOOM_SHOW_FPS=1) is kept, as STATS=simple.
+got=$(sh -c ". '${WORK}/settings.env' 2>/dev/null; echo \$RDOOM_UNCAPPED/\$RDOOM_MUSIC_REVERB_LEVEL/\$RDOOM_ALWAYS_RUN/\${RDOOM_FIT-unset}/\${RDOOM_STATS-unset}")
+if [ "$got" = "0/60/0/unset/simple" ]; then
 	ok "loader options: changed options saved, untouched ones left to rdoom.env ($got)"
 else
-	bad "loader options: got '$got', want 0/60/0/unset"
+	bad "loader options: got '$got', want 0/60/0/unset/simple"
 fi
 
 echo ">>> Demo sync (-timedemo): tic counts must match the original"
@@ -181,6 +185,36 @@ if [ "${FULL}" = 1 ]; then
 		> "${WORK}/asan_rt.txt" 2>&1 || true
 	grep -E "ERROR|runtime error" "${WORK}/asan_rt.txt" | grep -vE "${filter}" | grep -q . \
 		&& bad "sanitizers: uncapped real time" || ok "sanitizers: uncapped real time"
+
+	echo ">>> Stats overlay (verbose) under ASan/UBSan, and demos still in sync"
+	# the panel at 1080p (filtered) and 1920x1200 (integer): drawn in the
+	# image's top-right corner, sanitizer clean; and demo1 still times
+	# 5026 tics with it on (it only draws)
+	st_ok=1
+	for p in 1920x1080:1680 1920x1200:1760; do
+		res=${p%%:*}; x1=${p#*:}
+		RDOOM_STATS=verbose RDOOM_UNCAPPED=1 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_PANEL=$res \
+		RDOOM_FAKE_OUT="${WORK}/stats-$res.ppm" RDOOM_FAKE_FRAME=200 \
+			run_doom "${WORK}/asan/rdoom" -playdemo demo1 > "${WORK}/stats-$res.txt" 2>&1 || true
+		if grep -E "ERROR|runtime error" "${WORK}/stats-$res.txt" | grep -qvE "${filter}" ||
+		   ! python3 -I - "${WORK}/stats-$res.ppm" "$x1" <<'PY'
+import sys
+d = open(sys.argv[1], 'rb').read()
+hdr = d.split(b'\n', 3); w, h = map(int, hdr[1].split()); px = hdr[3]
+x1 = int(sys.argv[2])
+# the panel's text (pure white/grey 3x3 squares) near the image's top-right corner
+def rgb(x, y):
+    i = (y * w + x) * 3
+    return px[i], px[i + 1], px[i + 2]
+grey = sum(1 for y in range(0, 60) for x in range(x1 - 260, x1) if rgb(x, y) in ((255, 255, 255), (170, 170, 170)))
+sys.exit(0 if grey > 300 else 1)
+PY
+		then st_ok=0; fi
+	done
+	got=$( { RDOOM_STATS=verbose run_doom "${DOOM}" -timedemo demo1 || true; } | sed -n 's/.*timed \([0-9]*\) gametics.*/\1/p')
+	[ "$got" = 5026 ] || st_ok=0
+	[ $st_ok = 1 ] && ok "stats overlay: drawn at 1080p and 1920x1200, ASan clean, demo1 in sync ($got tics)" \
+		|| bad "stats overlay: drawing, sanitizer or demo sync failed (demo1: $got tics)"
 
 	echo ">>> Loader under AddressSanitizer + UBSan"
 	gcc -O1 -g -std=gnu11 -fsanitize=address,undefined -fno-sanitize-recover=undefined \

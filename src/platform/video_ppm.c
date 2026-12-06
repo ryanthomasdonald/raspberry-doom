@@ -193,3 +193,15 @@ void rv_shutdown(void)
     P.fb = NULL;
     P.prev = NULL;
 }
+
+static rv_timing PT;
+
+void rv_set_overlay(const uint32_t *ov, int w, int h)
+{
+    rs_set_overlay(&P.sc, ov, w, h);
+}
+
+void rv_get_timing(rv_timing *t)
+{
+    *t = PT;    /* (the fake panel doesn't time anything) */
+}

@@ -13,9 +13,10 @@
 #include <unistd.h>
 
 static const char *ON_OFF_V[] = { "1", "0" }, *ON_OFF_N[] = { "ON", "OFF" };
-static const char *OFF_ON_V[] = { "0", "1" }, *OFF_ON_N[] = { "OFF", "ON" };
 static const char *FPS_V[] = { "1", "0" };
 static const char *FPS_N[] = { "SMOOTH 60 FPS", "CLASSIC 35 FPS" };
+static const char *STATS_V[] = { "off", "simple", "verbose" };
+static const char *STATS_N[] = { "OFF", "SIMPLE", "VERBOSE" };
 static const char *FIT_V[] = { "aspect", "square" };
 static const char *FIT_N[] = { "4:3 (ORIGINAL)", "SQUARE PIXELS" };
 
@@ -27,7 +28,7 @@ static int nsf;
 static setting VIDEO[] = {
     { "FRAME RATE", "RDOOM_UNCAPPED", OPT_CHOICE, 2, FPS_V, FPS_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
     { "MOUSE NOVERT", "RDOOM_NOVERT", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
-    { "FPS COUNTER", "RDOOM_SHOW_FPS", OPT_CHOICE, 2, OFF_ON_V, OFF_ON_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
+    { "STATS", "RDOOM_STATS", OPT_CHOICE, 3, STATS_V, STATS_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
     { "SCALING", "RDOOM_FIT", OPT_CHOICE, 2, FIT_V, FIT_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
 };
 
@@ -127,6 +128,18 @@ static void load(setting *s)
 {
     const char *v = getenv(s->env);
     s->cur = s->dflt;
+    /* before v1.2.0 the stats were an on/off FPS counter: the game still
+     * reads RDOOM_SHOW_FPS=1 as "simple", so show that too */
+    if (!v && strcmp(s->env, "RDOOM_STATS") == 0) {
+        const char *old = getenv("RDOOM_SHOW_FPS");
+        if (old && atoi(old)) {
+            s->cur = 1;
+            /* and keep it: settings.env is rewritten with only the saved
+             * options, which would drop the old RDOOM_SHOW_FPS line */
+            s->saved = 1;
+        }
+        return;
+    }
     if (!v)
         return;
     if (s->kind == OPT_CHOICE) {

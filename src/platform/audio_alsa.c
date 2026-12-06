@@ -128,7 +128,7 @@ static void *audio_thread(void *arg)
             snd_pcm_sframes_t n = snd_pcm_writei(A.pcm, p, left);
             if (n < 0) {
                 /* underrun (EPIPE) or suspend: recover and carry on */
-                if (A.errors++ < 5)
+                if (__atomic_fetch_add(&A.errors, 1, __ATOMIC_RELAXED) < 5)
                     fprintf(stderr, "audio: %s\n", snd_strerror((int)n));
                 if (snd_pcm_recover(A.pcm, (int)n, 1) < 0)
                     break;
@@ -224,4 +224,9 @@ void ra_shutdown(void)
     snd_pcm_drop(A.pcm);
     snd_pcm_close(A.pcm);
     A.pcm = NULL;
+}
+
+int ra_underruns(void)
+{
+    return __atomic_load_n(&A.errors, __ATOMIC_RELAXED);
 }

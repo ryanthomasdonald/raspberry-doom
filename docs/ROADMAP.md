@@ -1,0 +1,389 @@
+# Raspberry DOOM: roadmap to v2.0.0
+
+Planned with the user after v1.1.0. Each minor release is one vetted
+feature group; patches fix bugs and small things; v2.0.0 is LAN
+multiplayer. Every release follows the same finish (see "Every release"
+at the end).
+
+Versioning: **x.y.Z** bug fixes and small changes, **x.Y.0** a feature
+group, **X.0.0** a milestone.
+
+| Version | Theme |
+|---|---|
+| v1.2.0 | Stats overlay |
+| v1.3.0 | Smooth motion at 60 Hz (+ multi-core scaler) |
+| v1.4.0 | Launcher upgrades |
+| v1.5.0 | Hi-res rendering |
+| v1.6.0 | Sigil II + UMAPINFO |
+| **v2.0.0** | **LAN multiplayer** |
+
+After v2.0.0: gamepad support; two keys per action; multiplayer
+improvements (see v2.0.0). Back burner: Pi 5 + Touch Display 2. Patches
+whenever convenient: see "v1.x.y" below.
+
+---
+
+## v1.2.0: Stats overlay
+
+*Built on `claude/v1.2-stats-*`: the panel in the user's own 5x5 font
+(+ a degree sign, a rebuilt %), 3x square screen pixels, top right of the
+image, 62.5% black backdrop, grey labels / white values / yellow and red
+warnings; GAME (DOOM's thread's exact CPU share) and CORES; "simple" is
+FPS / FRAME / GAME / TEMP in DOOM's HUD font. The launcher runs DOOM with
+the "performance" CPU governor. Throttle flags via /dev/vcio; core load
+from measured idle time (tick-sampled busy time aliased with vsync).*
+
+*Measured on the Pi 4 at 1080p, SIGIL E5M1's first big room (user):
+RENDER 1.4 ms; SCALE 7.9 ms in 4:3 (filtered 1440x1080), 4.7 ms in square
+(integer 1600x1000); GAME 56% / 37%. So writing ~1.5 M pixels into the
+(uncached, write-combined) scanout buffer costs ~4.5 ms and the area
+filter ~3.3 ms; rendering is cheap. The verbose panel's blend cost ~1.8 ms
+(divisions per pixel): replaced by a 3/8 SWAR fast path (~4-5x faster).*
+
+**Goal**: see how the game and the Pi are doing while playing, at three
+levels. It also gives the hard numbers that v1.5.0 (hi-res) depends on.
+
+**Work**
+1. *Timing inside the engine*: frame time (average, worst of the last
+   second), split into game logic, rendering, scaling and waiting for
+   vsync (monotonic clock around each stage; no cost when off).
+2. *System readings* (Linux files, read about once a second, never per
+   frame):
+   - CPU temperature: `/sys/class/thermal/thermal_zone0/temp`
+   - throttling and under-voltage, now and since boot: the firmware's
+     `get_throttled` (sysfs on the Pi kernel: path to verify on the Pi;
+     fallback: the firmware mailbox via `/dev/vcio`)
+   - CPU clock: `/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq`
+   - CPU load per core: `/proc/stat` deltas
+   - RAM: `/proc/meminfo` (MemTotal, MemAvailable)
+3. *Audio*: FluidSynth's load as the audio thread's CPU time per second
+   of audio (`CLOCK_THREAD_CPUTIME_ID` around the synth call), the
+   mixer's underrun count.
+4. *Drawing*: a small panel in the HUD font, top right (where the FPS
+   counter is), drawn after the game frame so it never affects the
+   game; colour cues (yellow/red) for warm CPU, throttling, dropped
+   frames.
+5. *Settings*: Options > Video "FPS counter: on/off" becomes "Stats:
+   off / simple / verbose" (`RDOOM_STATS`; the old `RDOOM_SHOW_FPS=1`
+   maps to simple).
+6. *Logging (verbose only)*: one summary line every 10 s to
+   `/tmp/rdoom.log`, for comparing builds over SSH on development images.
+
+**Proposed levels** (to confirm):
+- *Simple*, one line: `60 FPS  16.7 ms  52°C` plus a warning sign when
+  throttled or under-voltage.
+- *Verbose*, a small panel: FPS and frame time (avg / worst), time per
+  stage (logic / render / scale / vsync wait), CPU clock, load per core,
+  temperature, throttle flags, RAM used, music synth load, audio
+  underruns.
+
+**Decided**: top right, where the FPS counter is (in-game messages use
+the top left: the two balance each other).
+In-game only: the boot menu doesn't show stats (the numbers matter when
+the engine is pushed, not in the menu).
+
+**Risks**: very small. Reading sysfs once a second is cheap; the panel
+is a few hundred pixels.
+
+**Tests**: unit tests for the parsers (`/proc/stat`, `meminfo`,
+throttle bits) on captured samples; host-regress renders a frame with
+each level (PPM) and checks the demos still sync. On the Pi: readings
+make sense under load (warm it up with SIGIL).
+
+**Done when**: all three levels work on the Pi, numbers check out
+against `vcgencmd`/`top` on a development image, the docs list what
+each number means.
+
+---
+
+## v1.3.0: Smooth motion at 60 Hz
+
+**Goal**: everything that still moves at DOOM's 35 steps per second
+moves at the display's 60.
+
+**Work**
+1. *Mouse turning every frame*. Today mouse movement is folded into
+   the next tic's command (`G_BuildTiccmd`), so turning updates 35
+   times a second. New: the view angle the renderer uses includes the
+   mouse movement collected since the last tic, so the picture turns at
+   60 Hz; the tic still gets exactly the same total turn as before.
+   *Netplay-safe by design*: the game state (and lockstep in v2.0.0)
+   only ever sees the per-tic command; the extra turning is drawing
+   only, like the existing interpolation. Demos: unchanged.
+2. *The screen melt at 60 FPS* (the stats show FPS dipping to 35 during
+   every melt today). `wipe_ScreenWipe` advances once per tic
+   (d_main.c); run it per frame with the column offsets interpolated
+   between tic steps, keeping its timing (the same melt, just smooth).
+3. *Scrolling walls* (line special 48: +1 texel per tic in
+   `P_UpdateSpecials`). Draw them at the interpolated offset between
+   the last two tics, like moving floors and things today.
+4. *Multi-core scaler* (moved here from v1.2.0, the user's call: it's
+   "60 Hz compliance" work, and it clears the way for hi-res). SCALE is
+   7.9 ms a frame at 1080p on the Pi, on the game's core, while three
+   cores sit near idle. Split each frame's scaling into horizontal bands
+   done at once by the game thread and persistent helper threads (woken
+   per frame, no thread start-up); measure 2/3/4 bands (the filter maths
+   splits perfectly, the uncached memory writes may be bus-limited); the
+   stats keep counting helper time honestly. Target: SCALE ~2.5-4 ms,
+   GAME ~25-30% in SIGIL E5M1's big room.
+5. While there: check every other per-tic visual for judder at 60 Hz
+   (light flickers stay stepped on purpose: they're meant to flicker;
+   the automap's movement and zoom; weapon bob; menu skull).
+
+**Decided**: no new option. The existing frame-rate setting stays the
+one switch: "Classic" is vanilla through and through (35 FPS, nothing
+smoothed); "Smooth" turns on every 60 Hz improvement together (frame
+interpolation, mouse turning, the melt, scrolling walls), keeping the
+menu first-timer friendly.
+
+**Risks**: mouse turning must never leak into game state (desync).
+Covered by demo sync and the world-state fingerprint tests, plus a new
+test that plays a recorded input sequence with smoothing on and off and
+compares the game state.
+
+**Tests**: demos sync; world state identical with and without
+smoothing; frame captures of the melt (60 distinct frames per second);
+a scrolling-wall test map frame by frame.
+
+**Done when**: on the Pi, turning with the mouse, the melt and E1M1's
+scrolling walls are visibly smooth; classic 35 FPS mode is unchanged; the
+stats show the scaler spread over the cores (SCALE and GAME down).
+
+---
+
+## v1.4.0: Launcher upgrades
+
+**Goal**: the boot menu does the last things that still need a text
+editor.
+
+**Work**
+1. *Key rebinding* on the Bindings page:
+   - each action shows its key(s); Enter, then press the new key;
+     Backspace cancels; Delete clears; a "Reset to defaults" entry.
+   - conflicts: a key already used elsewhere is moved (the other action
+     shows "unbound") with a notice.
+   - mouse buttons bindable too (fire, strafe, forward).
+   - written to DOOM's own `rdoom/.doomrc` (only the key lines,
+     atomically; DOOM rewrites the file on quit, so the loader and the
+     game must agree: the loader reads it fresh each time).
+   - keys DOOM can't use (Escape, F-keys it reserves) are refused.
+2. *Music volume per soundfont*:
+   - the Audio page's Music level is remembered for each soundfont;
+     choosing a soundfont brings back its level.
+   - stored apart from `settings.env` (file names aren't shell
+     variable names): `rdoom/soundfont-levels.txt`, one
+     `<file name> <dB>` per line, written atomically. The launcher
+     passes the level for the chosen soundfont as `RDOOM_MUSIC_GAIN`.
+   - "Auto" (the first user soundfont) uses that soundfont's level.
+3. Small polish found on the way (to be listed when we get there).
+
+**Decided**: one key per action, as DOOM has it (two keys per action:
+after v2.0.0).
+Scope: every gameplay input is rebindable, so unconventional layouts
+and non-standard keyboards are fully supported. Vanilla's `.doomrc` only
+covers movement, turning, strafing, fire, use, run, the strafe modifier
+and mouse buttons; the engine also hard-codes some gameplay keys, which
+v1.4.0 turns into `.doomrc` settings (today's key as the default):
+the weapon keys 1-7, the automap key (Tab) and the automap's own keys
+(follow, zoom in/out, full map, marks, grid), the screen-size keys
+(- / =). Menu navigation keys
+(the boot menu's and DOOM's own menu keys: arrows, Enter, Backspace,
+Escape) and the F-key shortcuts (help, save, load, quit...) stay fixed,
+so nobody can lock themselves out of the menus.
+
+**Risks**: `.doomrc` ownership (game vs. loader) — must not lose a
+binding when DOOM rewrites the file at quit. Tests cover the round trip.
+
+**Tests**: scripted loader sessions (rebind, conflict, reset); the
+`.doomrc` round trip through a real DOOM run (launcher-check style); a
+per-soundfont level survives a soundfont switch and a reboot.
+
+**Done when**: on the Pi, a rebind takes effect in the next game and
+survives reboots; switching soundfonts brings back each one's level.
+
+---
+
+## v1.5.0: Hi-res rendering
+
+**Goal**: the 3D view at 640x400 (twice the detail each way), with the
+status bar, menus and text at 320x200 as now, like Crispy Doom's hi-res
+mode; an Options toggle (classic / high).
+
+**Work**
+1. *Measure first* (with v1.2.0): render time per frame at 320x200 on
+   the Pi in busy maps (SIGIL E5M1). Drawing scales with pixels: expect
+   ~2.5-4x the render time at 640x400. Go / no-go and how far to go
+   (e.g. 640x400 only, or also a 640x200 "horizontal only" middle step)
+   decided on those numbers.
+2. *Engine*: a separate view buffer size from the 320x200 screen:
+   `SCREENWIDTH`/`SCREENHEIGHT` appear ~130 times, many of them meaning
+   "the view" and others "the 320x200 screen"; split them. Renderer
+   tables sized by the view (`viewangletox`, `xtoviewangle`,
+   `screenheightarray`, `negonearray`, clipping arrays, `ylookup`,
+   `columnofs`), the column and span drawers, sprite scaling and
+   clipping, the sky, fuzz (spectre) effect, the player's weapon.
+3. *Composition*: the 3D view drawn at 640x400, the status bar/HUD/
+   menus at 320x200 scaled 2x into the same frame (or the scaler taking
+   two layers). The scaler already takes any source size (640x400 on
+   1920x1200 is 2.5x3, area-filtered; 1080p: 2.25x2.7).
+4. *Interpolation and smoothing* (v1.3.0) keep working at the new size.
+5. Option: Video > Detail: classic / high (`RDOOM_HIRES`), default
+   decided from the measurements.
+
+**Decided**: off by default ("classic" detail), the user's choice in
+Options. The automap in hi-res: looked at while building this step, done
+if it isn't much extra effort. (The boot menu's art stays 320x200: it's
+id's 320x200 artwork.)
+
+**Risks**: the biggest engine change on the roadmap. Demo sync must
+hold (rendering only); every visual mode needs checking (automap,
+intermission, finale, low detail mode, screen size steps).
+
+**Tests**: demo sync at both resolutions; world fingerprint; frame
+captures compared at 320x200 (bit-identical to v1.4.0 in classic
+detail); ASan runs at 640x400; the limits stress map at 640x400.
+
+**Done when**: hi-res holds 60 FPS on the Pi 4 in busy maps (or the
+toggle's default and docs say honestly where it doesn't).
+
+---
+
+## v1.6.0: Sigil II + UMAPINFO
+
+**Goal**: add-ons that describe themselves with UMAPINFO (episodes,
+level names, music, skies, intermission and ending screens) play as
+their authors intended; SIGIL II becomes episode 6 of The Ultimate Doom.
+
+**Work**
+1. *UMAPINFO parser* (the format modern ports share): per map
+   `levelname`, `label`, `author`, `music`, `skytexture`, `next`,
+   `nextsecret`, `partime`, `levelpic`, `enterpic`, `exitpic`,
+   `interbackdrop`, `intertext`, `intertextsecret`, `intermusic`,
+   `endpic`, `endgame`, `endbunny`, `endcast`, `nointermission`,
+   `episode` (menu entries: picture, name, key), `bossaction`.
+   Unknown keys ignored with a log line.
+2. *Engine plumbing*: replace the hard-coded episode-5 data (names,
+   pars, secret exits, sky, music, intermission, ending) with UMAPINFO
+   lookups; Sigil's built-in data becomes an internal UMAPINFO used
+   when SIGIL.WAD has none (or kept as Sigil's own lump if it has one).
+3. *Episodes*: up to 6+ in the episode menu (menu layout for 6 entries
+   on the 320x200 screen), more than 9 maps per episode if UMAPINFO
+   says so.
+4. *Loader*: an add-on with UMAPINFO goes to the IWAD its maps need;
+   episode 6 accepted; SIGIL II (and its compat version) on The
+   Ultimate Doom; both Sigils at once (episode 5 and 6 together).
+5. *Sigil II specifics*: its music lumps (MIDI) and any engine features
+   it relies on (to check against the WAD: the user will supply it,
+   kept only in the scratchpad like SIGIL.WAD).
+
+**Decided (goal)**: both Sigils together as episodes 5 and 6 of one
+game: they're "unofficially official" episodes. The final call once the
+lift is known (the loader then starts one game with several add-ons:
+`-file SIGIL.WAD SIGIL_II.WAD`, and needs a way to show and pick that
+pair).
+
+**Risks**: UMAPINFO features that need engine features we don't have
+(bossaction variants, custom intermission animations). Scope: support
+what SIGIL / SIGIL II and other popular vanilla-compatible add-ons use.
+
+**Tests**: parser unit tests (the spec's examples, malformed input);
+the episode-5 walk rewritten on UMAPINFO (same results as today);
+stand-in episode-6 walk; ASan.
+
+**Done when**: SIGIL and SIGIL II both play start to finish on the Pi
+with their own names, music, skies, intermissions and endings.
+
+---
+
+## v2.0.0: LAN multiplayer
+
+**Goal**: two Pis connected by Ethernet (to each other or through a
+switch/router) play DOOM together: deathmatch or co-op, chosen in the
+menu, no typing.
+
+**Work**
+1. *Networking on the image*: the release image has no network today.
+   Bring Ethernet up only for multiplayer (or at boot, quietly): a
+   direct cable works (the Pi 4's Gigabit port auto-crosses); addresses
+   by DHCP when a router is there, else link-local (`169.254.x.x`,
+   BusyBox `zcip`). No other services, nothing listening except DOOM.
+2. *The engine's network code* (`i_net.c`, id's UDP lockstep, 348
+   lines from 1993): 64-bit and endian clean-up, modern sockets, bind
+   to the Ethernet interface, timeouts instead of hangs, readable
+   errors.
+3. *Finding each other*: a small LAN "lobby": the host broadcasts a
+   beacon (game, WADs, mode, skill, map); the menu lists hosts found;
+   join with Enter. No IP addresses for the user to type.
+4. *Agreeing on the game*: lockstep needs identical WADs and settings
+   on both boards: compare WAD hashes (IWAD + add-on) before starting
+   and say clearly what's missing ("the other Pi doesn't have
+   SIGIL.WAD"); the host's options win (mode, skill, map, monsters,
+   respawn, time/frag limit).
+5. *Menu flow*: Multiplayer > Host (choose WAD, mode, skill, map) /
+   Join (list of hosts); a waiting screen with the other player's
+   name/board; cancel at any time.
+6. *In the game*: what happens when a player quits or the cable is
+   pulled (back to the menu with a message, not a hang); saving
+   disabled or handled as vanilla does; chat keys; per-player colours.
+7. *Interaction with earlier work*: interpolation and the v1.3.0 mouse
+   smoothing are drawing-only (no desync by design); hi-res is per
+   board (rendering isn't shared); stats overlay shows ping and
+   retransmits.
+
+**Decided**: up to 4 players (DOOM's maximum). v2.0.0 does the simplest
+safe network setup (Ethernet up only for multiplayer); player names and
+network options come in a later "multiplayer improvements" minor release
+after v2.0.0.
+
+**Risks**: lockstep desyncs (any non-deterministic code path: the
+interpolation and smoothing must stay out of game state; tests compare
+two instances' state every tic); packet loss on Wi-Fi isn't an issue
+(Ethernet only).
+
+**Tests**: two instances on one machine over loopback, scripted inputs,
+game state compared every tic; packet loss and delay injected (`tc
+netem` on the host); a full match on two Pis.
+
+**Done when**: two Pis find each other, start a deathmatch and a co-op
+game from the menu, play a full level without desync, and both get back
+to the menu cleanly when one quits or the cable is pulled.
+
+---
+
+## v1.x.y patches (whenever convenient)
+
+- The menu's credit band covers 9 rows of another IWAD's title art when
+  `doom1.wad` has been deleted: draw the band only on titles that have
+  one, or shift it.
+- The two `-Wformat-truncation` warnings (`d_main.c`, `art.c`).
+- Restructure the repo README: practical and fun first (what it is,
+  screenshots, quick start, features), technical later.
+
+## After v2.0.0
+
+- Gamepad support.
+- Two keys per action (rebinding).
+- Multiplayer improvements: player names, network options (always on,
+  static addresses), and whatever v2.0.0's use shows.
+
+## Settled
+
+- Boot time: fast enough, no further work.
+- Reverb amount: checked on the Pi at several levels; 50% stays the
+  default.
+- The music synth's load: measured by v1.2.0's stats instead of a
+  one-off test.
+- 1920x1200 monitor (arriving): re-check the exact 5x6 path, no release
+  needed.
+
+## Every release
+
+1. Feature branch from `main`; work; unit tests and
+   `scripts/host-regress.sh --full` green; checked on the Pi by the
+   user.
+2. A fine-toothed review before merging (the user's preference).
+3. Squash-merge; tag locally; `scripts/release.sh vX.Y.Z`.
+4. Release notes: title art, fun first, technical deep dive, screenshots
+   for visual changes (dragged in by the user; never committed),
+   upgrade steps; the user publishes (cloud sessions can't create
+   releases).

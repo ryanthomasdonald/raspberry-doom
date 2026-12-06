@@ -37,5 +37,8 @@ void rm_pause(int paused);
 void rm_set_volume(int volume);
 /* Is a song playing (started, not stopped, not finished)? */
 int  rm_playing(void);
+/* The synth's load so far (stats): CPU seconds spent rendering, and
+ * seconds of audio rendered. Their ratio is the share of one core. */
+void rm_load(double *cpu_seconds, double *audio_seconds);
 
 #endif

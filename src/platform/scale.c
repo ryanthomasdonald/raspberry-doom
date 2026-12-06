@@ -181,7 +181,8 @@ int rs_setup(rs_scaler *s, int src_w, int src_h, int phys_w, int phys_h,
     s->row_off = malloc(sizeof(int32_t) * (size_t)phys_h);
     s->col_off = malloc(sizeof(int32_t) * (size_t)phys_w);
     s->line = malloc(sizeof(uint32_t) * (size_t)phys_w);
-    if (!s->row_off || !s->col_off || !s->line) {
+    s->line2 = malloc(sizeof(uint32_t) * (size_t)phys_w);
+    if (!s->row_off || !s->col_off || !s->line || !s->line2) {
         rs_free(s);
         return -1;
     }
@@ -249,6 +250,7 @@ void rs_free(rs_scaler *s)
     free(s->row_off);
     free(s->col_off);
     free(s->line);
+    free(s->line2);
     free(s->fx_src);
     free(s->fy_src);
     free(s->fx_w);
@@ -263,8 +265,131 @@ void rs_free(rs_scaler *s)
     s->seam_w = NULL;
     s->tmp = NULL;
     s->row_off = s->col_off = s->fx_src = s->fy_src = NULL;
-    s->line = s->srgb = s->frame = NULL;
+    s->line = s->line2 = s->srgb = s->frame = NULL;
+    s->ov = NULL;
     s->fx_w = s->fy_w = NULL;
+}
+
+/* ---------------------------------------------------------------- overlay */
+
+void rs_set_overlay(rs_scaler *s, const uint32_t *ov, int w, int h)
+{
+    if (!ov || w <= 0 || h <= 0) {
+        s->ov = NULL;
+        return;
+    }
+    s->ov_stride = w;
+    if (w > s->img_w)
+        w = s->img_w;
+    if (h > s->img_h)
+        h = s->img_h;
+    s->ov = ov;
+    s->ov_w = w;
+    s->ov_h = h;
+}
+
+/* The overlay's top-left corner in the player's frame. */
+static inline int ov_x0(const rs_scaler *s) { return s->off_x + s->img_w - s->ov_w; }
+static inline int ov_y0(const rs_scaler *s) { return s->off_y; }
+
+/* Premultiplied "over": overlay RGB plus the background scaled by 1 - A.
+ * The background's scaling comes from a table per alpha (built once, the
+ * first time an alpha is seen): exact (x * (255 - A) / 255) without three
+ * divisions per pixel, which cost the Pi ~1.8 ms a frame for the stats
+ * panel. Opaque and transparent pixels skip it altogether. */
+static uint8_t dim_tab[256][256];
+static uint8_t dim_built[256];
+
+static const uint8_t *dim_for(unsigned a)
+{
+    if (!dim_built[a]) {
+        for (unsigned v = 0; v < 256; v++)
+            dim_tab[a][v] = (uint8_t)(v * (255 - a) / 255);
+        dim_built[a] = 1;
+    }
+    return dim_tab[a];
+}
+
+static inline uint32_t ov_over(uint32_t bg, uint32_t o, const uint8_t *dim)
+{
+    unsigned r = ((o >> 16) & 255) + dim[(bg >> 16) & 255];
+    unsigned g = ((o >> 8) & 255) + dim[(bg >> 8) & 255];
+    unsigned b = (o & 255) + dim[bg & 255];
+    return (bg & 0xff000000u) | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 |
+           (b > 255 ? 255 : b);
+}
+
+/* The stats panel's backdrop: 3/8 of the background, all three channels
+ * at once (two shifts, two masks, an add). */
+static inline uint32_t ov_backdrop(uint32_t b)
+{
+    return (b & 0xff000000u) | (((b >> 2) & 0x3f3f3fu) + ((b >> 3) & 0x1f1f1fu));
+}
+
+static inline uint32_t ov_blend(uint32_t bg, uint32_t o)
+{
+    unsigned a = o >> 24;
+    if (a == 0)
+        return bg;
+    if (a == 255)
+        return (bg & 0xff000000u) | (o & 0xffffffu);
+    if (o == RS_OV_BACKDROP)
+        return ov_backdrop(bg);
+    const uint8_t *dim = dim_for(a);
+    if (!dim)
+        return bg;
+    return ov_over(bg, o, dim);
+}
+
+/* Blend the overlay's row for logical row ly into `line`, whose element 0
+ * is logical column lx0. */
+static void ov_row(const rs_scaler *s, int ly, uint32_t *line, int lx0)
+{
+    int oy = ly - ov_y0(s);
+    if (!s->ov || oy < 0 || oy >= s->ov_h)
+        return;
+    const uint32_t *o = s->ov + (size_t)oy * s->ov_stride;
+    uint32_t *d = line + (ov_x0(s) - lx0);
+    unsigned last_a = 256;
+    const uint8_t *dim = NULL;
+    for (int x = 0; x < s->ov_w; x++) {
+        uint32_t ox = o[x];
+        unsigned a = ox >> 24;
+        if (a == 255)
+            d[x] = (d[x] & 0xff000000u) | (ox & 0xffffffu);
+        else if (ox == RS_OV_BACKDROP)
+            d[x] = ov_backdrop(d[x]);
+        else if (a) {
+            if (a != last_a) {          /* (the panel uses one alpha) */
+                dim = dim_for(a);
+                last_a = a;
+            }
+            if (dim)
+                d[x] = ov_over(d[x], ox, dim);
+        }
+    }
+}
+
+/* Rotated panels with whole-number scaling write straight to the screen:
+ * blend the overlay there afterwards (reads back the panel's pixels). */
+static void ov_post(const rs_scaler *s, uint32_t *dst, size_t pitch)
+{
+    if (!s->ov || s->rotation == RS_ROTATE_0)
+        return;
+    for (int oy = 0; oy < s->ov_h; oy++)
+        for (int ox = 0; ox < s->ov_w; ox++) {
+            uint32_t o = s->ov[(size_t)oy * s->ov_stride + ox];
+            if (!(o >> 24))
+                continue;
+            int lx = ov_x0(s) + ox, ly = ov_y0(s) + oy, px, py;
+            switch (s->rotation) {
+            case RS_ROTATE_90:  px = s->log_h - 1 - ly; py = lx; break;
+            case RS_ROTATE_180: px = s->log_w - 1 - lx; py = s->log_h - 1 - ly; break;
+            default:            px = ly; py = s->log_w - 1 - lx; break;   /* 270 */
+            }
+            uint32_t *p = (uint32_t *)((uint8_t *)dst + (size_t)py * pitch) + px;
+            *p = ov_blend(*p, o);
+        }
 }
 
 /* ------------------------------------------------------- filtered blits */
@@ -348,12 +473,15 @@ static void filtered_out(const rs_scaler *s, uint32_t *dst, size_t pitch,
             /* build in cached RAM, then one sequential copy: the
              * destination is usually write-combined GPU memory */
             vpass_row(s, y, s->line, src8, pal, src32);
+            ov_row(s, s->off_y + y, s->line, s->off_x);
             memcpy(row + s->off_x, s->line, sizeof(uint32_t) * (size_t)s->img_w);
         }
         return;
     }
-    for (int y = 0; y < s->img_h; y++)
+    for (int y = 0; y < s->img_h; y++) {
         vpass_row(s, y, s->frame + (size_t)y * s->img_w, src8, pal, src32);
+        ov_row(s, s->off_y + y, s->frame + (size_t)y * s->img_w, s->off_x);
+    }
     /* physical -> logical as in rs_setup; only the image's pixels */
     for (int py = 0; py < s->phys_h; py++) {
         uint32_t *row = (uint32_t *)((uint8_t *)dst + (size_t)py * pitch);
@@ -406,8 +534,16 @@ void rs_blit32(const rs_scaler *s, uint32_t *dst, size_t pitch,
             built = ro;
         }
         uint32_t *row = (uint32_t *)((uint8_t *)dst + (size_t)py * pitch);
-        memcpy(row + x0, s->line + x0, span_bytes);
+        const uint32_t *out = s->line;
+        if (s->ov && s->rotation == RS_ROTATE_0 && py >= ov_y0(s) &&
+            py < ov_y0(s) + s->ov_h) {
+            memcpy(s->line2 + x0, s->line + x0, span_bytes);   /* s->line is reused */
+            ov_row(s, py, s->line2, 0);
+            out = s->line2;
+        }
+        memcpy(row + x0, out + x0, span_bytes);
     }
+    ov_post(s, dst, pitch);
 }
 
 void rs_blit(const rs_scaler *s, uint32_t *dst, size_t pitch,
@@ -438,6 +574,14 @@ void rs_blit(const rs_scaler *s, uint32_t *dst, size_t pitch,
         /* The destination is usually write-combined GPU memory: write it
          * strictly sequentially and never read it back. */
         uint32_t *row = (uint32_t *)((uint8_t *)dst + (size_t)py * pitch);
-        memcpy(row + x0, s->line + x0, span_bytes);
+        const uint32_t *out = s->line;
+        if (s->ov && s->rotation == RS_ROTATE_0 && py >= ov_y0(s) &&
+            py < ov_y0(s) + s->ov_h) {
+            memcpy(s->line2 + x0, s->line + x0, span_bytes);   /* s->line is reused */
+            ov_row(s, py, s->line2, 0);
+            out = s->line2;
+        }
+        memcpy(row + x0, out + x0, span_bytes);
     }
+    ov_post(s, dst, pitch);
 }

@@ -46,4 +46,16 @@ void rv_present32(const uint32_t *src);
 void rv_wait_ready(void);
 void rv_shutdown(void);
 
+/* Draw `ov` (w x h screen pixels, premultiplied 0xAARRGGBB) over the top
+ * right corner of the image on every following present, or nothing with
+ * NULL (see rs_set_overlay). Used by the stats panel. */
+void rv_set_overlay(const uint32_t *ov, int w, int h);
+
+/* Time spent so far (seconds, cumulative) scaling frames, and waiting for
+ * the screen: in rv_wait_ready, and inside rv_present. */
+typedef struct {
+    double scale, wait_ready, wait_present;
+} rv_timing;
+void rv_get_timing(rv_timing *t);
+
 #endif

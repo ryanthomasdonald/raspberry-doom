@@ -90,3 +90,8 @@ void ra_shutdown(void)
     fclose(W.f);
     W.f = NULL;
 }
+
+int ra_underruns(void)
+{
+    return 0;   /* a file never underruns */
+}

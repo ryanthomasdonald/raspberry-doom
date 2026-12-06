@@ -374,6 +374,63 @@ static void test_filtered_rotations(void)
     rs_free(&s0);
 }
 
+/* The stats overlay: over the image's top-right corner (in the player's
+ * frame), a premultiplied "over" of the plain frame, nothing else touched;
+ * integer and filtered paths, every rotation. */
+static void test_overlay(const char *name, int pw, int ph, rs_rotation rot)
+{
+    enum { SW = 320, SH = 200, OW = 37, OH = 23 };
+    static uint8_t src[SW * SH];
+    uint32_t pal[256];
+    for (int i = 0; i < 256; i++)
+        pal[i] = 0xff000000u | (uint32_t)(i * 2654435761u >> 8);
+    for (int i = 0; i < SW * SH; i++)
+        src[i] = (uint8_t)(i * 7 + i / SW * 13);
+    static uint32_t ov[OW * OH];
+    for (int i = 0; i < OW * OH; i++)    /* transparent, translucent, opaque, the panel's backdrop */
+        ov[i] = i % 4 == 0 ? 0 : i % 4 == 1 ? 0x99000000u : i % 4 == 2 ? 0xff40c080u : RS_OV_BACKDROP;
+    rs_scaler s;
+    CHECK(rs_setup(&s, SW, SH, pw, ph, rot, RS_FIT_ASPECT_4_3) == 0, "%s: setup", name);
+    uint32_t *a = calloc((size_t)pw * ph, 4), *b = calloc((size_t)pw * ph, 4);
+    rs_blit(&s, a, (size_t)pw * 4, src, pal);
+    rs_set_overlay(&s, ov, OW, OH);
+    rs_blit(&s, b, (size_t)pw * 4, src, pal);
+    int bad = 0, changed = 0;
+    for (int py = 0; py < ph; py++)
+        for (int px = 0; px < pw; px++) {
+            int lx, ly;
+            switch (rot) {
+            case RS_ROTATE_0:   lx = px; ly = py; break;
+            case RS_ROTATE_90:  lx = py; ly = s.log_h - 1 - px; break;
+            case RS_ROTATE_180: lx = s.log_w - 1 - px; ly = s.log_h - 1 - py; break;
+            default:            lx = s.log_w - 1 - py; ly = px; break;
+            }
+            int ox = lx - (s.off_x + s.img_w - OW), oy = ly - s.off_y;
+            uint32_t bg = a[(size_t)py * pw + px], got = b[(size_t)py * pw + px], want = bg;
+            if (ox >= 0 && ox < OW && oy >= 0 && oy < OH) {
+                uint32_t o = ov[oy * OW + ox];
+                unsigned al = o >> 24;
+                if (al == 255)
+                    want = (bg & 0xff000000u) | (o & 0xffffffu);
+                else if (o == RS_OV_BACKDROP)
+                    want = (bg & 0xff000000u) | (((bg >> 2) & 0x3f3f3fu) + ((bg >> 3) & 0x1f1f1fu));
+                else if (al) {
+                    unsigned k = 255 - al;
+                    want = (bg & 0xff000000u) | (((bg >> 16) & 255) * k / 255) << 16 |
+                           (((bg >> 8) & 255) * k / 255) << 8 | ((bg & 255) * k / 255);
+                }
+            }
+            bad += got != want;
+            changed += got != bg;
+        }
+    CHECK(bad == 0 && changed > 0, "%s: overlay: %d pixels wrong (%d changed)", name, bad, changed);
+    printf("overlay %-22s %s: %d pixels changed, all as expected\n", name,
+           s.filtered ? "filtered" : "integer ", changed);
+    free(a);
+    free(b);
+    rs_free(&s);
+}
+
 int main(void)
 {
     test_blit32(RS_ROTATE_0);
@@ -398,6 +455,11 @@ int main(void)
     test_filtered("hdmi_4k", 3840, 2160, 2880, 2160, 480, 0);
     test_filtered("sxga_5_4", 1280, 1024, 1280, 960, 0, 32);  /* narrower: fills the width */
     test_shimmer(1920, 1080);
+    test_overlay("1920x1200", 1920, 1200, RS_ROTATE_0);
+    test_overlay("1920x1080", 1920, 1080, RS_ROTATE_0);
+    test_overlay("td2 rot90", 1200, 1920, RS_ROTATE_90);
+    test_overlay("1080 rot270", 1080, 1920, RS_ROTATE_270);
+    test_overlay("1920x1080 rot180", 1920, 1080, RS_ROTATE_180);
     test_filtered_rotations();
     /* square pixels stay integer: 1080p -> 5x5 */
     test_case("hdmi_1080p_square", 1920, 1080, RS_ROTATE_0, RS_FIT_SQUARE,

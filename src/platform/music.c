@@ -181,8 +181,35 @@ static void stop_locked(void)
     R.idle_frames = 0;
 }
 
-/* Mixer source: render the synth into the mix (audio thread). */
+/* The synth's load (stats): thread CPU time spent in render, and frames
+ * rendered; read from the game thread. */
+static uint64_t load_cpu_ns, load_frames;
+
+static uint64_t thread_ns(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return (uint64_t)t.tv_sec * 1000000000u + (uint64_t)t.tv_nsec;
+}
+
+void rm_load(double *cpu_seconds, double *audio_seconds)
+{
+    *cpu_seconds = __atomic_load_n(&load_cpu_ns, __ATOMIC_RELAXED) / 1e9;
+    *audio_seconds = (double)__atomic_load_n(&load_frames, __ATOMIC_RELAXED) / RA_OUT_RATE;
+}
+
+static void render_synth(int32_t *acc, int frames);
+
+/* Mixer source: render the synth into the mix (audio thread), timed. */
 static void render(int32_t *acc, int frames)
+{
+    uint64_t t0 = thread_ns();
+    render_synth(acc, frames);
+    __atomic_add_fetch(&load_cpu_ns, thread_ns() - t0, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&load_frames, (uint64_t)frames, __ATOMIC_RELAXED);
+}
+
+static void render_synth(int32_t *acc, int frames)
 {
     static float l[MAX_RENDER], r[MAX_RENDER];
     pthread_mutex_lock(&R.lock);
