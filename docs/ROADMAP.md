@@ -107,8 +107,13 @@ and while recording); mouse motion accumulated per ticcmd (it kept only
 the last report); the melt drawn per frame with each column's drop
 interpolated (classic: sleeps while waiting); scrolling walls drawn part
 of the way through their texel; the automap follows the drawn player.
-Host: 1080p 4:3 scaling 0.80 -> 0.41 ms with 4 bands. Pi numbers: to
-measure. Stays stepped on purpose: light flicker, the automap's zoom
+Host: 1080p 4:3 scaling 0.80 -> 0.41 ms with 4 bands. Pi 4 (user, 1080p
+4:3, SIGIL E5M1's big room): SCALE 6.6 -> 3.2 ms, GAME 49% -> 28%,
+HELPERS 3x 51% (of one core, spread over three), FRAME 16.7 / WORST
+17.0 ms. Mouse tuned on the Pi: RDOOM_MOUSE_SHIFT 2 -> 1, sensitivity
+default 6 -> 7. Also: sfx_stnmov one at a time (the loudest of a tic's
+starts), as id's Linux i_sound.c did: stairs no longer start loud and
+fade step by step. Stays stepped on purpose: light flicker, the automap's zoom
 (per-tic multiply), the menu skull, the status bar face.*
 
 **Goal**: everything that still moves at DOOM's 35 steps per second

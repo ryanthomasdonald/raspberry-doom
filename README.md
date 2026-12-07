@@ -414,10 +414,13 @@ frames bit-identical to the x86-64 build.
   the next tic will turn the player. The screen melt, scrolling walls and
   the automap's scrolling are smooth too. Classic (`RDOOM_UNCAPPED=0`) is
   vanilla throughout: 35 FPS, nothing smoothed.
+* **Moving floors** (stairs, lifts, crushers) grind one at a time, as in
+  id's own Linux release: a long staircase no longer starts loud and fades
+  step by step as the steps stop (the nearest step still moving plays).
 * **Mouse**: movement adds up until the next tic, as with DOS DOOM's mouse
   driver. (Until v1.3.0 only the last report before each tic counted, which
-  lost much of a fast mouse's movement: mouse turning is now faster and
-  steadier, so you may want a lower mouse sensitivity.)
+  lost much of a fast mouse's movement.) The defaults were retuned to
+  match, on a Pi 4: `RDOOM_MOUSE_SHIFT=1` (x2) with Mouse Sensitivity 7.
 * After changing `DOOM/` or `src/`, rebuild those packages with
   `scripts/build.sh rdoom-doom-rebuild rdoom-display-test-rebuild all`.
   Buildroot copies local sources only once.
