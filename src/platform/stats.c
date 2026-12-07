@@ -342,7 +342,7 @@ static struct {
     /* the panel */
     uint32_t *panel;
     int pw, ph, min_w, dirty, have, nlines;
-    rst_line lines[14];
+    rst_line lines[15];
     double game_cpu;            /* DOOM's thread's CPU time at the window's start */
     char simple[4][24];         /* the simple level's lines */
     int have_simple;
@@ -452,6 +452,9 @@ static void second_done(double now)
     double render = F.display / n * 1000 - scale - wait_p;
     if (render < 0)
         render = 0;
+    /* the scaler's helper threads (bands 2..n), as a share of one core,
+     * so GAME (DOOM's own thread) plus HELPERS is everything DOOM uses */
+    double helpers = (t.helper_cpu - F.t0.helper_cpu) / span;
     F.t0 = t;
     /* DOOM's thread's share of one core: the game's headroom (frames
      * start dropping near 100%), whichever core it runs on */
@@ -469,6 +472,10 @@ static void second_done(double now)
     line(i++, "SCALE", WHITE, "%.1f MS", scale);
     line(i++, "VSYNC", WHITE, "%.1f MS", wait_r + wait_p);
     line(i++, "GAME", game >= 0.95 ? RED : game >= 0.8 ? YELLOW : WHITE, "%.0f%%", game * 100);
+    if (t.bands > 1)
+        line(i++, "HELPERS", WHITE, "%dX %.0f%%", t.bands - 1, helpers * 100);
+    else
+        line(i++, "HELPERS", LABEL, "OFF");
     /* current/maximum clock. Below the maximum is normal (the governor
      * saves power when there's little to do); yellow only when the
      * firmware caps or throttles it (as THROTTLE says) */

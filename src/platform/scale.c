@@ -15,6 +15,9 @@
 #include "scale.h"
 
 #include <math.h>
+#include <pthread.h>
+#include <time.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -156,8 +159,10 @@ int rs_setup(rs_scaler *s, int src_w, int src_h, int phys_w, int phys_h,
         s->run_x0 = calloc((size_t)src_w, sizeof(int32_t));
         s->run_n = calloc((size_t)src_w, sizeof(int32_t));
         s->seam_w = calloc((size_t)src_w, sizeof(uint16_t));
-        s->tmp = malloc(sizeof(uint32_t) * (size_t)src_w);
-        if (!s->run_x0 || !s->run_n || !s->seam_w || !s->tmp) {
+        int ok = s->run_x0 && s->run_n && s->seam_w;
+        for (int b = 0; b < RS_MAX_BANDS; b++)
+            ok &= (s->tmp[b] = malloc(sizeof(uint32_t) * (size_t)src_w)) != NULL;
+        if (!ok) {
             rs_free(s);
             return -1;
         }
@@ -180,9 +185,13 @@ int rs_setup(rs_scaler *s, int src_w, int src_h, int phys_w, int phys_h,
 
     s->row_off = malloc(sizeof(int32_t) * (size_t)phys_h);
     s->col_off = malloc(sizeof(int32_t) * (size_t)phys_w);
-    s->line = malloc(sizeof(uint32_t) * (size_t)phys_w);
-    s->line2 = malloc(sizeof(uint32_t) * (size_t)phys_w);
-    if (!s->row_off || !s->col_off || !s->line || !s->line2) {
+    int ok = s->row_off && s->col_off;
+    for (int b = 0; b < RS_MAX_BANDS; b++) {
+        ok &= (s->line[b] = malloc(sizeof(uint32_t) * (size_t)phys_w)) != NULL;
+        ok &= (s->line2[b] = malloc(sizeof(uint32_t) * (size_t)phys_w)) != NULL;
+    }
+    s->bands = 1;
+    if (!ok) {
         rs_free(s);
         return -1;
     }
@@ -249,8 +258,12 @@ void rs_free(rs_scaler *s)
 {
     free(s->row_off);
     free(s->col_off);
-    free(s->line);
-    free(s->line2);
+    for (int b = 0; b < RS_MAX_BANDS; b++) {
+        free(s->line[b]);
+        free(s->line2[b]);
+        free(s->tmp[b]);
+        s->line[b] = s->line2[b] = s->tmp[b] = NULL;
+    }
     free(s->fx_src);
     free(s->fy_src);
     free(s->fx_w);
@@ -260,17 +273,17 @@ void rs_free(rs_scaler *s)
     free(s->run_x0);
     free(s->run_n);
     free(s->seam_w);
-    free(s->tmp);
     s->run_x0 = s->run_n = NULL;
     s->seam_w = NULL;
-    s->tmp = NULL;
     s->row_off = s->col_off = s->fx_src = s->fy_src = NULL;
-    s->line = s->line2 = s->srgb = s->frame = NULL;
+    s->srgb = s->frame = NULL;
     s->ov = NULL;
     s->fx_w = s->fy_w = NULL;
 }
 
 /* ---------------------------------------------------------------- overlay */
+
+static void dim_build(void);
 
 void rs_set_overlay(rs_scaler *s, const uint32_t *ov, int w, int h)
 {
@@ -278,6 +291,7 @@ void rs_set_overlay(rs_scaler *s, const uint32_t *ov, int w, int h)
         s->ov = NULL;
         return;
     }
+    dim_build();
     s->ov_stride = w;
     if (w > s->img_w)
         w = s->img_w;
@@ -293,20 +307,26 @@ static inline int ov_x0(const rs_scaler *s) { return s->off_x + s->img_w - s->ov
 static inline int ov_y0(const rs_scaler *s) { return s->off_y; }
 
 /* Premultiplied "over": overlay RGB plus the background scaled by 1 - A.
- * The background's scaling comes from a table per alpha (built once, the
- * first time an alpha is seen): exact (x * (255 - A) / 255) without three
- * divisions per pixel, which cost the Pi ~1.8 ms a frame for the stats
- * panel. Opaque and transparent pixels skip it altogether. */
+ * The background's scaling comes from a table per alpha: exact
+ * (x * (255 - A) / 255) without three divisions per pixel, which cost the
+ * Pi ~1.8 ms a frame for the stats panel. Opaque and transparent pixels
+ * skip it altogether. Built whole when the first overlay is set (on the
+ * caller's thread: the bands only read it). */
 static uint8_t dim_tab[256][256];
-static uint8_t dim_built[256];
+static int dim_built;
 
-static const uint8_t *dim_for(unsigned a)
+static void dim_build(void)
 {
-    if (!dim_built[a]) {
+    if (dim_built)
+        return;
+    for (unsigned a = 0; a < 256; a++)
         for (unsigned v = 0; v < 256; v++)
             dim_tab[a][v] = (uint8_t)(v * (255 - a) / 255);
-        dim_built[a] = 1;
-    }
+    dim_built = 1;
+}
+
+static inline const uint8_t *dim_for(unsigned a)
+{
     return dim_tab[a];
 }
 
@@ -335,10 +355,7 @@ static inline uint32_t ov_blend(uint32_t bg, uint32_t o)
         return (bg & 0xff000000u) | (o & 0xffffffu);
     if (o == RS_OV_BACKDROP)
         return ov_backdrop(bg);
-    const uint8_t *dim = dim_for(a);
-    if (!dim)
-        return bg;
-    return ov_over(bg, o, dim);
+    return ov_over(bg, o, dim_for(a));
 }
 
 /* Blend the overlay's row for logical row ly into `line`, whose element 0
@@ -364,8 +381,7 @@ static void ov_row(const rs_scaler *s, int ly, uint32_t *line, int lx0)
                 dim = dim_for(a);
                 last_a = a;
             }
-            if (dim)
-                d[x] = ov_over(d[x], ox, dim);
+            d[x] = ov_over(d[x], ox, dim);
         }
     }
 }
@@ -390,6 +406,142 @@ static void ov_post(const rs_scaler *s, uint32_t *dst, size_t pitch)
             uint32_t *p = (uint32_t *)((uint8_t *)dst + (size_t)py * pitch) + px;
             *p = ov_blend(*p, o);
         }
+}
+
+/* ------------------------------------------------------------ the bands */
+
+/* Scaling writes ~1.5-2 million screen pixels a frame (the Pi spends most
+ * of its time on the stores into the uncached scanout buffer and on the
+ * area filter) while three of the Pi's four cores sit idle. So each frame
+ * is cut into horizontal bands done at once: band 0 on the caller's
+ * thread, the others on helper threads that live for the whole run and
+ * sleep between frames. Every band has its own row buffers; a band only
+ * reads shared tables and writes its own rows, so the result is the same
+ * whatever the band count. */
+
+typedef struct {
+    uint32_t *dst;
+    size_t pitch;
+    const uint8_t *src8;
+    const uint32_t *pal;
+    const uint32_t *src32;
+} blit_args;
+
+typedef void (*band_fn)(const rs_scaler *s, int b, int nb, const blit_args *a);
+
+static struct {
+    pthread_mutex_t m;
+    pthread_cond_t go, done;
+    int helpers;                /* started */
+    unsigned gen;               /* bumped per job */
+    int pending;                /* helper bands still running */
+    band_fn fn;
+    const rs_scaler *s;
+    const blit_args *a;
+    int nb;
+    pthread_t th[RS_MAX_BANDS - 1];
+    clockid_t clk[RS_MAX_BANDS - 1];
+    unsigned start_gen[RS_MAX_BANDS - 1];   /* the job count when started */
+} P = { .m = PTHREAD_MUTEX_INITIALIZER, .go = PTHREAD_COND_INITIALIZER,
+        .done = PTHREAD_COND_INITIALIZER };
+
+static void *helper(void *arg)
+{
+    int me = (int)(intptr_t)arg + 1;    /* the band this helper draws */
+    pthread_mutex_lock(&P.m);
+    /* (not P.gen now: a job may have been posted before this thread ran) */
+    unsigned seen = P.start_gen[me - 1];
+    for (;;) {
+        while (P.gen == seen)
+            pthread_cond_wait(&P.go, &P.m);
+        seen = P.gen;
+        if (me >= P.nb)
+            continue;                   /* not needed for this job */
+        band_fn fn = P.fn;
+        const rs_scaler *s = P.s;
+        const blit_args *a = P.a;
+        int nb = P.nb;
+        pthread_mutex_unlock(&P.m);
+        fn(s, me, nb, a);
+        pthread_mutex_lock(&P.m);
+        if (--P.pending == 0)
+            pthread_cond_signal(&P.done);
+    }
+    return NULL;
+}
+
+int rs_set_bands(rs_scaler *s, int n)
+{
+    if (n < 1)
+        n = 1;
+    if (n > RS_MAX_BANDS)
+        n = RS_MAX_BANDS;
+    pthread_mutex_lock(&P.m);
+    while (P.helpers < n - 1) {
+        int k = P.helpers;
+        P.start_gen[k] = P.gen;
+        if (pthread_create(&P.th[k], NULL, helper, (void *)(intptr_t)k) != 0)
+            break;
+        if (pthread_getcpuclockid(P.th[k], &P.clk[k]) != 0)
+            P.clk[k] = (clockid_t)-1;
+        P.helpers++;
+    }
+    if (n > P.helpers + 1)
+        n = P.helpers + 1;
+    pthread_mutex_unlock(&P.m);
+    s->bands = n;
+    return n;
+}
+
+int rs_bands_from_env(void)
+{
+    const char *e = getenv("RDOOM_SCALE_BANDS");
+    int n = e && *e ? atoi(e) : (int)sysconf(_SC_NPROCESSORS_ONLN);
+    return n < 1 ? 1 : n > RS_MAX_BANDS ? RS_MAX_BANDS : n;
+}
+
+double rs_helper_cpu(void)
+{
+    double t = 0;
+    pthread_mutex_lock(&P.m);
+    for (int k = 0; k < P.helpers; k++) {
+        struct timespec ts;
+        if (P.clk[k] != (clockid_t)-1 && clock_gettime(P.clk[k], &ts) == 0)
+            t += ts.tv_sec + ts.tv_nsec * 1e-9;
+    }
+    pthread_mutex_unlock(&P.m);
+    return t;
+}
+
+/* Run fn over every band; returns when all are done. */
+static void run_bands(const rs_scaler *s, band_fn fn, const blit_args *a)
+{
+    int nb = s->bands;
+    if (nb <= 1) {
+        fn(s, 0, 1, a);
+        return;
+    }
+    pthread_mutex_lock(&P.m);
+    P.fn = fn;
+    P.s = s;
+    P.a = a;
+    P.nb = nb;
+    P.pending = nb - 1;
+    P.gen++;
+    pthread_cond_broadcast(&P.go);
+    pthread_mutex_unlock(&P.m);
+    fn(s, 0, nb, a);
+    pthread_mutex_lock(&P.m);
+    while (P.pending > 0)
+        pthread_cond_wait(&P.done, &P.m);
+    pthread_mutex_unlock(&P.m);
+}
+
+/* Band b of nb over n items: [*lo, *hi). */
+static inline void band(int n, int b, int nb, int *lo, int *hi)
+{
+    *lo = (int)((long)n * b / nb);
+    *hi = (int)((long)n * (b + 1) / nb);
 }
 
 /* ------------------------------------------------------- filtered blits */
@@ -418,29 +570,28 @@ static void hexpand(const rs_scaler *s, const uint32_t *row, uint32_t *out)
     }
 }
 
-/* Every source row, expanded (palette or true colour). */
-static void hpass8(const rs_scaler *s, const uint8_t *src, const uint32_t pal[256])
+/* Pass 1: source rows, expanded (palette or true colour), this band's. */
+static void hpass_band(const rs_scaler *s, int b, int nb, const blit_args *a)
 {
-    uint32_t *tmp = s->tmp;
-    for (int r = 0; r < s->src_h; r++) {
-        const uint8_t *row = src + (size_t)r * s->src_w;
-        for (int x = 0; x < s->src_w; x++)
-            tmp[x] = pal[row[x]];
-        hexpand(s, tmp, s->srgb + (size_t)r * s->img_w);
+    int r0, r1;
+    band(s->src_h, b, nb, &r0, &r1);
+    for (int r = r0; r < r1; r++) {
+        uint32_t *out = s->srgb + (size_t)r * s->img_w;
+        if (a->src8) {
+            const uint8_t *row = a->src8 + (size_t)r * s->src_w;
+            uint32_t *tmp = s->tmp[b];
+            for (int x = 0; x < s->src_w; x++)
+                tmp[x] = a->pal[row[x]];
+            hexpand(s, tmp, out);
+        } else
+            hexpand(s, a->src32 + (size_t)r * s->src_w, out);
     }
-}
-
-static void hpass32(const rs_scaler *s, const uint32_t *src)
-{
-    for (int r = 0; r < s->src_h; r++)
-        hexpand(s, src + (size_t)r * s->src_w, s->srgb + (size_t)r * s->img_w);
 }
 
 /* Image row y into out (img_w pixels). Rows with no seam are a copy of
  * their expanded source row. Seam rows mix the two source rows first, at
  * source width (320 mixes, not 1440), then expand like any other row. */
-static void vpass_row(const rs_scaler *s, int y, uint32_t *out,
-                      const uint8_t *src8, const uint32_t *pal, const uint32_t *src32)
+static void vpass_row(const rs_scaler *s, int b, int y, uint32_t *out, const blit_args *a)
 {
     int r = s->fy_src[y];
     unsigned w = s->fy_w[y];
@@ -448,43 +599,55 @@ static void vpass_row(const rs_scaler *s, int y, uint32_t *out,
         memcpy(out, s->srgb + (size_t)r * s->img_w, sizeof(uint32_t) * (size_t)s->img_w);
         return;
     }
-    uint32_t *tmp = s->tmp;
+    uint32_t *tmp = s->tmp[b];
     for (int x = 0; x < s->src_w; x++) {
         uint32_t c0, c1;
-        if (src8) {
-            c0 = pal[src8[(size_t)r * s->src_w + x]];
-            c1 = pal[src8[(size_t)(r + 1) * s->src_w + x]];
+        if (a->src8) {
+            c0 = a->pal[a->src8[(size_t)r * s->src_w + x]];
+            c1 = a->pal[a->src8[(size_t)(r + 1) * s->src_w + x]];
         } else {
-            c0 = src32[(size_t)r * s->src_w + x];
-            c1 = src32[(size_t)(r + 1) * s->src_w + x];
+            c0 = a->src32[(size_t)r * s->src_w + x];
+            c1 = a->src32[(size_t)(r + 1) * s->src_w + x];
         }
         tmp[x] = c0 == c1 ? c0 : mix(c0, c1, w);
     }
     hexpand(s, tmp, out);
 }
 
-/* The image, both passes done, into dst (rotated when the panel is). */
-static void filtered_out(const rs_scaler *s, uint32_t *dst, size_t pitch,
-                         const uint8_t *src8, const uint32_t *pal, const uint32_t *src32)
+/* Pass 2, unrotated: this band's image rows, straight to the screen. */
+static void vpass_band(const rs_scaler *s, int b, int nb, const blit_args *a)
 {
-    if (s->rotation == RS_ROTATE_0) {
-        for (int y = 0; y < s->img_h; y++) {
-            uint32_t *row = (uint32_t *)((uint8_t *)dst + (size_t)(s->off_y + y) * pitch);
-            /* build in cached RAM, then one sequential copy: the
-             * destination is usually write-combined GPU memory */
-            vpass_row(s, y, s->line, src8, pal, src32);
-            ov_row(s, s->off_y + y, s->line, s->off_x);
-            memcpy(row + s->off_x, s->line, sizeof(uint32_t) * (size_t)s->img_w);
-        }
-        return;
+    int y0, y1;
+    band(s->img_h, b, nb, &y0, &y1);
+    for (int y = y0; y < y1; y++) {
+        uint32_t *row = (uint32_t *)((uint8_t *)a->dst + (size_t)(s->off_y + y) * a->pitch);
+        /* build in cached RAM, then one sequential copy: the
+         * destination is usually write-combined GPU memory */
+        vpass_row(s, b, y, s->line[b], a);
+        ov_row(s, s->off_y + y, s->line[b], s->off_x);
+        memcpy(row + s->off_x, s->line[b], sizeof(uint32_t) * (size_t)s->img_w);
     }
-    for (int y = 0; y < s->img_h; y++) {
-        vpass_row(s, y, s->frame + (size_t)y * s->img_w, src8, pal, src32);
+}
+
+/* Pass 2, rotated panels: this band's image rows into the frame... */
+static void vframe_band(const rs_scaler *s, int b, int nb, const blit_args *a)
+{
+    int y0, y1;
+    band(s->img_h, b, nb, &y0, &y1);
+    for (int y = y0; y < y1; y++) {
+        vpass_row(s, b, y, s->frame + (size_t)y * s->img_w, a);
         ov_row(s, s->off_y + y, s->frame + (size_t)y * s->img_w, s->off_x);
     }
-    /* physical -> logical as in rs_setup; only the image's pixels */
-    for (int py = 0; py < s->phys_h; py++) {
-        uint32_t *row = (uint32_t *)((uint8_t *)dst + (size_t)py * pitch);
+}
+
+/* ...pass 3: this band's screen rows, from the frame (physical ->
+ * logical as in rs_setup; only the image's pixels). */
+static void rotate_band(const rs_scaler *s, int b, int nb, const blit_args *a)
+{
+    int p0, p1;
+    band(s->phys_h, b, nb, &p0, &p1);
+    for (int py = p0; py < p1; py++) {
+        uint32_t *row = (uint32_t *)((uint8_t *)a->dst + (size_t)py * a->pitch);
         for (int px = 0; px < s->phys_w; px++) {
             int lx, ly;
             switch (s->rotation) {
@@ -499,6 +662,71 @@ static void filtered_out(const rs_scaler *s, uint32_t *dst, size_t pitch,
     }
 }
 
+static void filtered_out(const rs_scaler *s, const blit_args *a)
+{
+    run_bands(s, hpass_band, a);
+    if (s->rotation == RS_ROTATE_0) {
+        run_bands(s, vpass_band, a);
+        return;
+    }
+    run_bands(s, vframe_band, a);
+    run_bands(s, rotate_band, a);
+}
+
+/* --------------------------------------------------------- integer blits */
+
+/* This band's screen rows. Rows that repeat (the same source row) are
+ * built once in the band's cached row, then copied. */
+static void int_band(const rs_scaler *s, int b, int nb, const blit_args *a)
+{
+    const int x0 = s->span_x0, x1 = s->span_x1;
+    const size_t span_bytes = sizeof(uint32_t) * (size_t)(x1 - x0);
+    uint32_t *line = s->line[b], *line2 = s->line2[b];
+    int32_t built = -1;             /* row_off value currently held in line */
+    int p0, p1;
+    band(s->phys_h, b, nb, &p0, &p1);
+    for (int py = p0; py < p1; py++) {
+        int32_t ro = s->row_off[py];
+        if (ro < 0)
+            continue;
+        if (ro != built) {
+            if (a->src8) {
+                const uint8_t *base = a->src8 + ro;
+                for (int px = x0; px < x1; px++)
+                    line[px] = a->pal[base[s->col_off[px]]];
+            } else {
+                const uint32_t *base = a->src32 + ro;
+                for (int px = x0; px < x1; px++)
+                    line[px] = base[s->col_off[px]];
+            }
+            built = ro;
+        }
+        /* The destination is usually write-combined GPU memory: write it
+         * strictly sequentially and never read it back. */
+        uint32_t *row = (uint32_t *)((uint8_t *)a->dst + (size_t)py * a->pitch);
+        const uint32_t *out = line;
+        if (s->ov && s->rotation == RS_ROTATE_0 && py >= ov_y0(s) &&
+            py < ov_y0(s) + s->ov_h) {
+            memcpy(line2 + x0, line + x0, span_bytes);   /* line is reused */
+            ov_row(s, py, line2, 0);
+            out = line2;
+        }
+        memcpy(row + x0, out + x0, span_bytes);
+    }
+}
+
+static void blit(const rs_scaler *s, const blit_args *a)
+{
+    if (s->filtered) {
+        filtered_out(s, a);
+        return;
+    }
+    if (s->span_x1 <= s->span_x0)
+        return;
+    run_bands(s, int_band, a);
+    ov_post(s, a->dst, a->pitch);
+}
+
 void rs_clear(const rs_scaler *s, uint32_t *dst, size_t pitch, uint32_t color)
 {
     for (int y = 0; y < s->phys_h; y++) {
@@ -508,80 +736,15 @@ void rs_clear(const rs_scaler *s, uint32_t *dst, size_t pitch, uint32_t color)
     }
 }
 
-void rs_blit32(const rs_scaler *s, uint32_t *dst, size_t pitch,
-               const uint32_t *src)
+void rs_blit32(const rs_scaler *s, uint32_t *dst, size_t pitch, const uint32_t *src)
 {
-    if (s->filtered) {
-        hpass32(s, src);
-        filtered_out(s, dst, pitch, NULL, NULL, src);
-        return;
-    }
-    const int x0 = s->span_x0, x1 = s->span_x1;
-    if (x1 <= x0)
-        return;
-    const size_t span_bytes = sizeof(uint32_t) * (size_t)(x1 - x0);
-    int32_t built = -1;
-
-    for (int py = 0; py < s->phys_h; py++) {
-        int32_t ro = s->row_off[py];
-        if (ro < 0)
-            continue;
-        if (ro != built) {
-            const uint32_t *base = src + ro;
-            uint32_t *out = s->line;
-            for (int px = x0; px < x1; px++)
-                out[px] = base[s->col_off[px]];
-            built = ro;
-        }
-        uint32_t *row = (uint32_t *)((uint8_t *)dst + (size_t)py * pitch);
-        const uint32_t *out = s->line;
-        if (s->ov && s->rotation == RS_ROTATE_0 && py >= ov_y0(s) &&
-            py < ov_y0(s) + s->ov_h) {
-            memcpy(s->line2 + x0, s->line + x0, span_bytes);   /* s->line is reused */
-            ov_row(s, py, s->line2, 0);
-            out = s->line2;
-        }
-        memcpy(row + x0, out + x0, span_bytes);
-    }
-    ov_post(s, dst, pitch);
+    blit_args a = { dst, pitch, NULL, NULL, src };
+    blit(s, &a);
 }
 
 void rs_blit(const rs_scaler *s, uint32_t *dst, size_t pitch,
              const uint8_t *src, const uint32_t pal[256])
 {
-    if (s->filtered) {
-        hpass8(s, src, pal);
-        filtered_out(s, dst, pitch, src, pal, NULL);
-        return;
-    }
-    const int x0 = s->span_x0, x1 = s->span_x1;
-    if (x1 <= x0)
-        return;
-    const size_t span_bytes = sizeof(uint32_t) * (size_t)(x1 - x0);
-    int32_t built = -1; /* row_off value currently held in s->line */
-
-    for (int py = 0; py < s->phys_h; py++) {
-        int32_t ro = s->row_off[py];
-        if (ro < 0)
-            continue;
-        if (ro != built) {
-            const uint8_t *base = src + ro;
-            uint32_t *out = s->line;
-            for (int px = x0; px < x1; px++)
-                out[px] = pal[base[s->col_off[px]]];
-            built = ro;
-        }
-        /* The destination is usually write-combined GPU memory: write it
-         * strictly sequentially and never read it back. */
-        uint32_t *row = (uint32_t *)((uint8_t *)dst + (size_t)py * pitch);
-        const uint32_t *out = s->line;
-        if (s->ov && s->rotation == RS_ROTATE_0 && py >= ov_y0(s) &&
-            py < ov_y0(s) + s->ov_h) {
-            memcpy(s->line2 + x0, s->line + x0, span_bytes);   /* s->line is reused */
-            ov_row(s, py, s->line2, 0);
-            out = s->line2;
-        }
-        memcpy(row + x0, out + x0, span_bytes);
-    }
-    ov_post(s, dst, pitch);
+    blit_args a = { dst, pitch, src, pal, NULL };
+    blit(s, &a);
 }

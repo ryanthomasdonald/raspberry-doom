@@ -32,6 +32,7 @@ rcsid[] = "$Id: p_user.c,v 1.3 1997/01/28 22:08:29 b1 Exp $";
 #include "d_event.h"
 
 #include "p_local.h"
+#include "r_interp.h"
 
 #include "doomstat.h"
 
@@ -152,6 +153,9 @@ void P_MovePlayer (player_t* player)
     cmd = &player->cmd;
 	
     player->mo->angle += (cmd->angleturn<<16);
+    // RDOOM: drawing only (R_InterpBegin): the mouse's part of that turn
+    if (player == &players[consoleplayer])
+	r_mouseapplied = mouseturn[gametic % BACKUPTICS];
 
     // Do not let the player control movement
     //  if not onground.

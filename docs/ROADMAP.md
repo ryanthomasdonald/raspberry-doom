@@ -98,6 +98,24 @@ each number means.
 
 ## v1.3.0: Smooth motion at 60 Hz
 
+*Built on `claude/v1.3-smooth`: scaling in up to 4 bands (game thread +
+persistent helpers, output identical for any count, `RDOOM_SCALE_BANDS`,
+HELPERS line in the stats); input read every frame and the view turned
+by the mouse turning not yet run (last tic's mouse part shown whole,
+pending ticcmds and the mouse still being collected added; off in demos
+and while recording); mouse motion accumulated per ticcmd (it kept only
+the last report); the melt drawn per frame with each column's drop
+interpolated (classic: sleeps while waiting); scrolling walls drawn part
+of the way through their texel; the automap follows the drawn player.
+Host: 1080p 4:3 scaling 0.80 -> 0.41 ms with 4 bands. Pi 4 (user, 1080p
+4:3, SIGIL E5M1's big room): SCALE 6.6 -> 3.2 ms, GAME 49% -> 28%,
+HELPERS 3x 51% (of one core, spread over three), FRAME 16.7 / WORST
+17.0 ms. Mouse tuned on the Pi: RDOOM_MOUSE_SHIFT 2 -> 1, sensitivity
+default 6 -> 7. Also: sfx_stnmov one at a time (the loudest of a tic's
+starts), as id's Linux i_sound.c did: stairs no longer start loud and
+fade step by step. Stays stepped on purpose: light flicker, the automap's zoom
+(per-tic multiply), the menu skull, the status bar face.*
+
 **Goal**: everything that still moves at DOOM's 35 steps per second
 moves at the display's 60.
 
@@ -334,6 +352,15 @@ menu, no typing.
 safe network setup (Ethernet up only for multiplayer); player names and
 network options come in a later "multiplayer improvements" minor release
 after v2.0.0.
+
+**Decided** (fairness): three lobby styles, the host's choice: *Free*
+(each player picks Classic or Smooth), *All Classic*, *All Smooth*. The
+lobby shows each player's mode; a locked style is part of the game's
+setup, like skill. Input is already identical either way: lockstep runs
+35 ticcmds a second for everyone, Smooth's extra frames are drawing only,
+and the mouse adds up to the same turn per tic in both modes. What
+differs is only feedback (Smooth shows your own turning sooner; it draws
+the world ~half a tic behind).
 
 **Risks**: lockstep desyncs (any non-deterministic code path: the
 interpolation and smoothing must stay out of game state; tests compare

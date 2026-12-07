@@ -223,6 +223,51 @@ wipe_doMelt
 
 }
 
+//
+// RDOOM: the melt between two tics, for drawing at the display's rate.
+// Each column of the picture is the end screen's top rows over the start
+// screen pushed down (what wipe_doMelt builds a step at a time); here a
+// column's drop is interpolated between where it is after the last tic and
+// where the next tic will put it. Drawing only: the melt itself (its
+// random start, its speed, when it ends) is unchanged.
+//
+void
+wipe_MeltFrame
+( int		width,
+  int		height,
+  fixed_t	frac )
+{
+    int		i, r, y0, y1, yy, dy;
+    short*	d;
+    short*	e;
+    short*	s;
+
+    if (!go || !y)
+	return;
+    width /= 2;
+    for (i = 0 ; i < width ; i++)
+    {
+	y0 = y[i] < 0 ? 0 : y[i];
+	if (y[i] < 0)
+	    y1 = 0;			// still waiting to start
+	else if (y[i] < height)
+	{
+	    dy = (y[i] < 16) ? y[i]+1 : 8;
+	    y1 = y[i] + dy < height ? y[i] + dy : height;
+	}
+	else
+	    y1 = height;
+	yy = y0 + (int)(((long long)(y1 - y0) * frac) >> FRACBITS);
+	d = &((short *)wipe_scr)[i];
+	e = &((short *)wipe_scr_end)[i*height];
+	s = &((short *)wipe_scr_start)[i*height];
+	for (r = 0 ; r < yy ; r++)
+	    d[r*width] = e[r];
+	for ( ; r < height ; r++)
+	    d[r*width] = s[r-yy];
+    }
+}
+
 int
 wipe_exitMelt
 ( int	width,
@@ -230,6 +275,7 @@ wipe_exitMelt
   int	ticks )
 {
     Z_Free(y);
+    y = NULL;
     return 0;
 }
 

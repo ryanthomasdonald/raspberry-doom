@@ -1333,6 +1333,11 @@ void AM_Drawer (void)
 {
     if (!automapactive) return;
 
+    // RDOOM: follow the player as drawn (interpolated between tics when
+    // uncapped), so the map scrolls as smoothly as the arrow moves
+    if (followplayer)
+	AM_doFollowPlayer();
+
     AM_clearFB(BACKGROUND);
     if (grid)
 	AM_drawGrid(GRIDCOLORS);

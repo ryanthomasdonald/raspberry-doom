@@ -277,6 +277,11 @@ void D_Display (void)
 	if (uncapped && !singletics && gamestate == GS_LEVEL && !paused
 	    && !(!netgame && menuactive && !demoplayback))
 	    frac = I_GetFracTic ();
+	// RDOOM: and the view turns with the mouse in every frame, not just
+	// once a tic (r_interp.c). Not in demos: their turns come from the
+	// demo (and recording rounds the turn to what a demo can hold).
+	r_mouseturn = frac < FRACUNIT && !demoplayback && !demorecording
+		      && ticdup == 1;
 	R_InterpBegin (frac);
     }
     
@@ -382,14 +387,27 @@ void D_Display (void)
 
     do
     {
+	// RDOOM: uncapped, the melt is drawn every frame, part of the way
+	// to its next step; classic, once a tic as before (sleeping, not
+	// spinning, while waiting for it).
+	if (uncapped)
+	    I_StartFrame ();		// (waits for the last frame to show)
 	do
 	{
 	    nowtime = I_GetTime ();
 	    tics = nowtime - wipestart;
-	} while (!tics);
-	wipestart = nowtime;
-	done = wipe_ScreenWipe(wipe_Melt
-			       , 0, 0, SCREENWIDTH, SCREENHEIGHT, tics);
+	    if (!tics && !uncapped)
+		I_Sleep ();
+	} while (!tics && !uncapped);
+	done = false;
+	if (tics)
+	{
+	    wipestart = nowtime;
+	    done = wipe_ScreenWipe(wipe_Melt
+				   , 0, 0, SCREENWIDTH, SCREENHEIGHT, tics);
+	}
+	if (uncapped && !done)
+	    wipe_MeltFrame (SCREENWIDTH, SCREENHEIGHT, I_GetFracTic ());
 	I_UpdateNoBlit ();
 	M_Drawer ();                            // menu is drawn even on top of wipes
 	I_FinishUpdate ();                      // page flip or blit buffer
@@ -442,6 +460,15 @@ void D_DoomLoop (void)
 	{
 	    double t0 = rst_now ();
 	    TryRunTics (); // will run at least one tic
+	    // RDOOM: uncapped, read the input every frame (not just when a
+	    // tic is due), so the view can turn with the mouse every frame
+	    // and keys and menus respond at once; ticcmds are built from it
+	    // when their time comes, as before.
+	    if (uncapped)
+	    {
+		I_StartTic ();
+		D_ProcessEvents ();
+	    }
 	    rst_add_logic (rst_now () - t0);	// RDOOM: stats
 	}
 		

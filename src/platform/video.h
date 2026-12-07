@@ -55,6 +55,8 @@ void rv_set_overlay(const uint32_t *ov, int w, int h);
  * the screen: in rv_wait_ready, and inside rv_present. */
 typedef struct {
     double scale, wait_ready, wait_present;
+    double helper_cpu;          /* CPU time of the scaler's helper threads */
+    int bands;                  /* the scaler's bands (1: no helpers) */
 } rv_timing;
 void rv_get_timing(rv_timing *t);
 

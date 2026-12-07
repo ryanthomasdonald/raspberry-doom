@@ -18,11 +18,14 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 ### Next session: start here
 
-State: **v1.1.0 is released**
-(https://github.com/ryanthomasdonald/raspberry-doom/releases/tag/v1.1.0,
-tag on `d191a8c`, #10): 4:3 at full height on every screen, area-filtered
-where the scale isn't a whole number (see "v1.1.0" below). v1.0.0 (tag on
-`9f74a2f`) was the MVP. Both verified on a Pi 4 by the user.
+State: **v1.3.0 is released** (Smooth motion: mouse turning, the melt,
+scrolling walls and the automap at the display's rate; scaling in bands
+on up to four cores; the mouse adds up every report (x2, sensitivity 7
+by default); stair/lift grinding one at a time). v1.2.0 (tag on
+`8667ff6`, #11): the stats overlay. v1.1.0 (tag on `d191a8c`, #10): 4:3
+at full height everywhere. v1.0.0 (tag on `9f74a2f`): the MVP. All
+verified on a Pi 4 by the user. Next: **v1.4.0, launcher upgrades** (see
+`docs/ROADMAP.md`; items 1-2 below are done).
 
 **Roadmap to v2.0.0** (planned with the user after v1.1.0; the detailed
 plan per release, with work items, open questions, risks and tests, is

@@ -45,6 +45,10 @@ typedef enum {
     RS_FIT_SQUARE     = 1,
 } rs_fit;
 
+/* At most this many bands of a frame are scaled at once: one on the
+ * calling thread, the rest on persistent helper threads. */
+#define RS_MAX_BANDS 4
+
 typedef struct {
     /* inputs */
     int src_w, src_h;          /* source image size, e.g. 320x200 */
@@ -66,7 +70,7 @@ typedef struct {
     uint32_t *srgb;            /* src_h rows x img_w pixels: the horizontal pass */
     int32_t *run_x0, *run_n;   /* per source column: its run of copies */
     uint16_t *seam_w;          /* ... then a seam pixel with this share of x+1 */
-    uint32_t *tmp;             /* one source-width row */
+    uint32_t *tmp[RS_MAX_BANDS];   /* per band: one source-width row */
     uint32_t *frame;           /* rotated screens: the image, then rotated */
 
     /* overlay (the stats panel): premultiplied 0xAARRGGBB, drawn over the
@@ -74,14 +78,16 @@ typedef struct {
     const uint32_t *ov;
     int ov_w, ov_h;            /* drawn size (clipped to the image) */
     int ov_stride;             /* the overlay's own row length */
-    uint32_t *line2;           /* a row with the overlay blended in */
+    uint32_t *line2[RS_MAX_BANDS]; /* per band: a row with the overlay blended in */
 
     /* internal lookup tables, phys_h and phys_w entries respectively.
      * A pixel is src[row_off[py] + col_off[px]]; -1 means border. */
     int32_t *row_off;
     int32_t *col_off;
     int span_x0, span_x1;      /* physical columns that hold the image */
-    uint32_t *line;            /* one cached-RAM scanline (phys_w pixels) */
+    uint32_t *line[RS_MAX_BANDS];  /* per band: one cached-RAM scanline (phys_w pixels) */
+
+    int bands;                 /* horizontal bands drawn at once (rs_set_bands) */
 } rs_scaler;
 
 /* Choose scale factors for `fit`, centre the image, build the lookup tables.
@@ -96,7 +102,7 @@ void rs_clear(const rs_scaler *s, uint32_t *dst, size_t dst_pitch_bytes,
               uint32_t color);
 
 /* Draw `src` into `dst`. Only the image area is written. Output rows that
- * repeat (same source line) are built once in s->line and then memcpy'd,
+ * repeat (same source line) are built once in a cached row and then memcpy'd,
  * so the cost is one palette lookup per *distinct* output row. */
 void rs_blit(const rs_scaler *s, uint32_t *dst, size_t dst_pitch_bytes,
              const uint8_t *src, const uint32_t pal[256]);
@@ -111,6 +117,18 @@ void rs_set_overlay(rs_scaler *s, const uint32_t *ov, int w, int h);
 /* A translucent black overlay pixel with a fast path: the background is
  * kept at 3/8 (62.5% black; channel-wise (c >> 2) + (c >> 3)). */
 #define RS_OV_BACKDROP 0xa0000000u
+
+/* Scale each frame in n horizontal bands at once (1..RS_MAX_BANDS): the
+ * calling thread draws one, persistent helper threads (started the first
+ * time, shared by every scaler, woken per frame) draw the others, and the
+ * blit returns when all are done. The output is identical for any n.
+ * Returns the number of bands in use (1 if the helpers can't start). */
+int rs_set_bands(rs_scaler *s, int n);
+/* The band count to use: RDOOM_SCALE_BANDS (1..RS_MAX_BANDS), else one
+ * per CPU core up to RS_MAX_BANDS. */
+int rs_bands_from_env(void);
+/* CPU time (seconds) the helper threads have used so far, for the stats. */
+double rs_helper_cpu(void);
 
 /* Same for a true-colour source (XRGB8888 pixels, src_w * src_h). */
 void rs_blit32(const rs_scaler *s, uint32_t *dst, size_t dst_pitch_bytes,

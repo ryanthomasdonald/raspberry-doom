@@ -264,6 +264,7 @@ when you quit DOOM).
 | `RDOOM_MODE` | display mode, e.g. `1920x1080`; empty = automatic: the screen's own, except 4K screens and modes below 50 Hz, which get the largest mode up to 2560x1600 at 60 Hz |
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
 | `RDOOM_UNCAPPED` | `1` (default) = smooth framerate: one frame per display refresh (60 FPS at 60 Hz), interpolated between DOOM's 35 Hz game tics; `0` = classic 35 FPS |
+| `RDOOM_SCALE_BANDS` | how many CPU cores scale each frame to the screen at once, `1`-`4` (default: all four; `1` = only DOOM's own core) |
 | `RDOOM_CPU_GOVERNOR` | the CPU clock policy while DOOM runs: `performance` (default: full clock, steadier frame times) or `ondemand` (drops the clock between frames; the menu always uses it) |
 | `RDOOM_STATS` | `off` (default); `simple` = FPS, frame time, GAME and temperature in DOOM's own font, top right; `verbose` = the stats panel (below). The older `RDOOM_SHOW_FPS=1` means `simple` |
 | `RDOOM_AUDIO` | `1` (default) = sound on; `0` = off |
@@ -279,7 +280,7 @@ when you quit DOOM).
 | `RDOOM_DISPLAY_WAIT` | seconds to wait for the display driver at startup (default 10) |
 | `RDOOM_ALWAYS_RUN` | `1` (default) = always run, `Shift` walks; `0` = original (`Shift` runs) |
 | `RDOOM_NOVERT` | `1` (default) = mouse only turns and never walks; `0` = original behaviour |
-| `RDOOM_MOUSE_SHIFT` | mouse speed as a power of two (default 2 = x4) |
+| `RDOOM_MOUSE_SHIFT` | mouse speed as a power of two (default 1 = x2; `0` halves it, `2` doubles it) |
 
 DOOM's own settings (`.doomrc`) and savegames are kept in `rdoom/` on the
 boot partition. Every game has its own savegame folder, named after its
@@ -303,6 +304,7 @@ turning yellow or red when something needs attention:
 | CPU | current / maximum clock in MHz (yellow only when the firmware caps or throttles it) |
 | TEMP | CPU temperature (yellow from 70°C, red from 80°C) |
 | GAME | DOOM's own thread's share of one core (exact): the game's headroom. DOOM runs on one core at a time, so near 100% frames start dropping (yellow from 80%, red from 95%) |
+| HELPERS | the helper threads that scale part of each frame on the other cores: how many, and their CPU use (as a share of one core) |
 | CORES | busy % of each of the four cores (the last `%` applies to all four); DOOM's core shows its load plus the system's, and can move between cores |
 | RAM | used / total |
 | MUSIC | the music synth's load, as a share of one core |
@@ -407,7 +409,18 @@ frames bit-identical to the x86-64 build.
   where classic 35 FPS judders (frames alternate between one and two
   refreshes). The interpolation is drawing-only, so gameplay, demos and
   savegames are identical to classic mode. It costs up to one tic (~28 ms)
-  of extra display latency. Wall-texture scrolling still steps at 35 Hz.
+  of extra display latency, except for turning with the mouse: the input
+  is read every frame and the view turns with it at once, by exactly what
+  the next tic will turn the player. The screen melt, scrolling walls and
+  the automap's scrolling are smooth too. Classic (`RDOOM_UNCAPPED=0`) is
+  vanilla throughout: 35 FPS, nothing smoothed.
+* **Moving floors** (stairs, lifts, crushers) grind one at a time, as in
+  id's own Linux release: a long staircase no longer starts loud and fades
+  step by step as the steps stop (the nearest step still moving plays).
+* **Mouse**: movement adds up until the next tic, as with DOS DOOM's mouse
+  driver. (Until v1.3.0 only the last report before each tic counted, which
+  lost much of a fast mouse's movement.) The defaults were retuned to
+  match, on a Pi 4: `RDOOM_MOUSE_SHIFT=1` (x2) with Mouse Sensitivity 7.
 * After changing `DOOM/` or `src/`, rebuild those packages with
   `scripts/build.sh rdoom-doom-rebuild rdoom-display-test-rebuild all`.
   Buildroot copies local sources only once.
