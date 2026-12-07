@@ -98,7 +98,7 @@ each number means.
 
 ## v1.3.0: Smooth motion at 60 Hz
 
-*Built on `claude/v1.3-smooth`: scaling in up to 4 bands (game thread +
+*Released 2026-12-07 (tag on `49b724b`, #12). Built on `claude/v1.3-smooth`: scaling in up to 4 bands (game thread +
 persistent helpers, output identical for any count, `RDOOM_SCALE_BANDS`,
 HELPERS line in the stats); input read every frame and the view turned
 by the mouse turning not yet run (last tic's mouse part shown whole,

@@ -18,7 +18,9 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 ### Next session: start here
 
-State: **v1.3.0 is released** (Smooth motion: mouse turning, the melt,
+State: **v1.3.0 is released**
+(https://github.com/ryanthomasdonald/raspberry-doom/releases/tag/v1.3.0,
+tag on `49b724b`, #12) (Smooth motion: mouse turning, the melt,
 scrolling walls and the automap at the display's rate; scaling in bands
 on up to four cores; the mouse adds up every report (x2, sensitivity 7
 by default); stair/lift grinding one at a time). v1.2.0 (tag on
