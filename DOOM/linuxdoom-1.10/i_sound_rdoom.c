@@ -24,6 +24,7 @@
 #include "w_wad.h"
 #include "doomdef.h"
 #include "sounds.h"
+#include "doomstat.h"
 
 #include "audio.h"	// src/platform
 #include "music.h"
@@ -154,6 +155,27 @@ int I_StartSound (int id, int vol, int sep, int pitch, int priority)
     if (!s->samples)
 	return 0;
     StereoVolumes (vol, sep, &left, &right);
+
+    // The grinding of moving floors and ceilings (stairs, lifts, crushers)
+    // plays one at a time, as in id's own Linux sound code (i_sound.c):
+    // every moving sector starts it on the same tic, so a staircase of N
+    // steps played N copies at once, starting loud and fading step by
+    // step as they finished. The loudest of each tic's starts plays.
+    if (id == sfx_stnmov)
+    {
+	static int	handle, tic = -1, level;
+
+	if (handle && ra_playing (handle))
+	{
+	    if (tic == gametic && left + right <= level)
+		return 0;	// a louder one already started this tic
+	    ra_stop (handle);
+	}
+	handle = ra_play (s->samples, s->length, s->rate, left, right);
+	tic = gametic;
+	level = left + right;
+	return handle;
+    }
     return ra_play (s->samples, s->length, s->rate, left, right);
 }
 
