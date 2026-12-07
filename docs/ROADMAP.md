@@ -348,6 +348,15 @@ safe network setup (Ethernet up only for multiplayer); player names and
 network options come in a later "multiplayer improvements" minor release
 after v2.0.0.
 
+**Decided** (fairness): three lobby styles, the host's choice: *Free*
+(each player picks Classic or Smooth), *All Classic*, *All Smooth*. The
+lobby shows each player's mode; a locked style is part of the game's
+setup, like skill. Input is already identical either way: lockstep runs
+35 ticcmds a second for everyone, Smooth's extra frames are drawing only,
+and the mouse adds up to the same turn per tic in both modes. What
+differs is only feedback (Smooth shows your own turning sooner; it draws
+the world ~half a tic behind).
+
 **Risks**: lockstep desyncs (any non-deterministic code path: the
 interpolation and smoothing must stay out of game state; tests compare
 two instances' state every tic); packet loss on Wi-Fi isn't an issue
