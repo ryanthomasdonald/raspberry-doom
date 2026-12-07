@@ -270,7 +270,7 @@ typedef struct
 
 default_t	defaults[] =
 {
-    DEFAULT_INT("mouse_sensitivity", &mouseSensitivity, 6),	// RDOOM: was 5
+    DEFAULT_INT("mouse_sensitivity", &mouseSensitivity, 5),
     // RDOOM: both at the top (15; vanilla 8). The levels are set so that
     // full volume is clean, so the sliders can only turn things down.
     DEFAULT_INT("sfx_volume", &snd_SfxVolume, 15),

@@ -280,7 +280,7 @@ when you quit DOOM).
 | `RDOOM_DISPLAY_WAIT` | seconds to wait for the display driver at startup (default 10) |
 | `RDOOM_ALWAYS_RUN` | `1` (default) = always run, `Shift` walks; `0` = original (`Shift` runs) |
 | `RDOOM_NOVERT` | `1` (default) = mouse only turns and never walks; `0` = original behaviour |
-| `RDOOM_MOUSE_SHIFT` | mouse speed as a power of two (default 2 = x4) |
+| `RDOOM_MOUSE_SHIFT` | mouse speed as a power of two (default 1 = x2; `0` halves it, `2` doubles it) |
 
 DOOM's own settings (`.doomrc`) and savegames are kept in `rdoom/` on the
 boot partition. Every game has its own savegame folder, named after its

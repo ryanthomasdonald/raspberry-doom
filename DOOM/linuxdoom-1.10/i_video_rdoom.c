@@ -30,7 +30,8 @@
 static boolean	graphics_up;
 static int	mouse_buttons;		// DOOM bitmask: 1 left, 2 right, 4 middle
 static boolean	novert;			// ignore vertical mouse motion
-static int	mouse_shift = 2;	// same <<2 the X11 version applied
+static int	mouse_shift = 1;	// x2 (linuxdoom: <<2, which with only the last
+					// motion report per tic counting felt right)
 static volatile sig_atomic_t quit_requested;
 
 static void on_signal (int sig)
