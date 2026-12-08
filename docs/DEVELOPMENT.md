@@ -26,8 +26,9 @@ on up to four cores; the mouse adds up every report (x2, sensitivity 7
 by default); stair/lift grinding one at a time). v1.2.0 (tag on
 `8667ff6`, #11): the stats overlay. v1.1.0 (tag on `d191a8c`, #10): 4:3
 at full height everywhere. v1.0.0 (tag on `9f74a2f`): the MVP. All
-verified on a Pi 4 by the user. Next: **v1.4.0, launcher upgrades** (see
-`docs/ROADMAP.md`; items 1-2 below are done).
+verified on a Pi 4 by the user. Next: **v1.4.0, hi-res rendering** (see
+`docs/ROADMAP.md`; items 1-2 below are done; v1.4.0 and v1.5.0 were
+swapped on 2026-12-08 so every feature is in before the menu revamp).
 
 **Roadmap to v2.0.0** (planned with the user after v1.1.0; the detailed
 plan per release, with work items, open questions, risks and tests, is
@@ -44,18 +45,20 @@ feature group; major (X.0.0) = "wow" milestones.
    (`cpufreq/scaling_cur_freq`); CPU load per core (`/proc/stat`); RAM
    (`/proc/meminfo`); FluidSynth's load (thread CPU time of the audio
    thread: replaces the old "measure music CPU" to-do); audio underruns.
-   First, because hi-res (v1.5.0) needs its numbers.
+   First, because hi-res (now v1.4.0) needs its numbers.
 2. **v1.3.0: Smooth motion at 60 Hz.** Mouse turning every frame
    (cosmetic only: the real turn still lands on the tic, so lockstep
    netplay in v2.0.0 isn't affected); the screen melt at 60 FPS;
    interpolated wall-texture scrolling.
-3. **v1.4.0: Launcher upgrades.** Key rebinding in the menu (the
-   Bindings page only shows keys today); music volume remembered per
-   soundfont (soundfonts differ wildly in loudness: set each once).
-4. **v1.5.0: Hi-res rendering.** The game view at 640x400, HUD and
+3. **v1.4.0: Hi-res rendering.** The game view at 640x400, HUD and
    menus at 320x200 (as Crispy Doom does), as an Options toggle. Cost
    ~2.5-4x the drawing time; decide using v1.2.0's measurements. (The
    scaler takes any source size: 640x400 is 2.5x3 on 1920x1200.)
+4. **v1.5.0: Launcher upgrades (menu revamp).** Key rebinding in the
+   menu (the Bindings page only shows keys today); music volume
+   remembered per soundfont (soundfonts differ wildly in loudness: set
+   each once); the options arranged by mode (e.g. hi-res not offered in
+   Classic).
 5. **v1.6.0: Sigil II + UMAPINFO.** Read UMAPINFO (episodes, names,
    music, skies, intermissions; Sigil's built-in episode 5 becomes
    bundled UMAPINFO); allow episode 6.

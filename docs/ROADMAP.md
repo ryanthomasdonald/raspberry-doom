@@ -12,8 +12,8 @@ group, **X.0.0** a milestone.
 |---|---|
 | v1.2.0 | Stats overlay |
 | v1.3.0 | Smooth motion at 60 Hz (+ multi-core scaler) |
-| v1.4.0 | Launcher upgrades |
-| v1.5.0 | Hi-res rendering |
+| v1.4.0 | Hi-res rendering |
+| v1.5.0 | Launcher upgrades (menu revamp) |
 | v1.6.0 | Sigil II + UMAPINFO |
 | **v2.0.0** | **LAN multiplayer** |
 
@@ -41,7 +41,7 @@ filter ~3.3 ms; rendering is cheap. The verbose panel's blend cost ~1.8 ms
 (divisions per pixel): replaced by a 3/8 SWAR fast path (~4-5x faster).*
 
 **Goal**: see how the game and the Pi are doing while playing, at three
-levels. It also gives the hard numbers that v1.5.0 (hi-res) depends on.
+levels. It also gives the hard numbers that hi-res (now v1.4.0) depends on.
 
 **Work**
 1. *Timing inside the engine*: frame time (average, worst of the last
@@ -169,59 +169,11 @@ stats show the scaler spread over the cores (SCALE and GAME down).
 
 ---
 
-## v1.4.0: Launcher upgrades
+## v1.4.0: Hi-res rendering
 
-**Goal**: the boot menu does the last things that still need a text
-editor.
-
-**Work**
-1. *Key rebinding* on the Bindings page:
-   - each action shows its key(s); Enter, then press the new key;
-     Backspace cancels; Delete clears; a "Reset to defaults" entry.
-   - conflicts: a key already used elsewhere is moved (the other action
-     shows "unbound") with a notice.
-   - mouse buttons bindable too (fire, strafe, forward).
-   - written to DOOM's own `rdoom/.doomrc` (only the key lines,
-     atomically; DOOM rewrites the file on quit, so the loader and the
-     game must agree: the loader reads it fresh each time).
-   - keys DOOM can't use (Escape, F-keys it reserves) are refused.
-2. *Music volume per soundfont*:
-   - the Audio page's Music level is remembered for each soundfont;
-     choosing a soundfont brings back its level.
-   - stored apart from `settings.env` (file names aren't shell
-     variable names): `rdoom/soundfont-levels.txt`, one
-     `<file name> <dB>` per line, written atomically. The launcher
-     passes the level for the chosen soundfont as `RDOOM_MUSIC_GAIN`.
-   - "Auto" (the first user soundfont) uses that soundfont's level.
-3. Small polish found on the way (to be listed when we get there).
-
-**Decided**: one key per action, as DOOM has it (two keys per action:
-after v2.0.0).
-Scope: every gameplay input is rebindable, so unconventional layouts
-and non-standard keyboards are fully supported. Vanilla's `.doomrc` only
-covers movement, turning, strafing, fire, use, run, the strafe modifier
-and mouse buttons; the engine also hard-codes some gameplay keys, which
-v1.4.0 turns into `.doomrc` settings (today's key as the default):
-the weapon keys 1-7, the automap key (Tab) and the automap's own keys
-(follow, zoom in/out, full map, marks, grid), the screen-size keys
-(- / =). Menu navigation keys
-(the boot menu's and DOOM's own menu keys: arrows, Enter, Backspace,
-Escape) and the F-key shortcuts (help, save, load, quit...) stay fixed,
-so nobody can lock themselves out of the menus.
-
-**Risks**: `.doomrc` ownership (game vs. loader) — must not lose a
-binding when DOOM rewrites the file at quit. Tests cover the round trip.
-
-**Tests**: scripted loader sessions (rebind, conflict, reset); the
-`.doomrc` round trip through a real DOOM run (launcher-check style); a
-per-soundfont level survives a soundfont switch and a reboot.
-
-**Done when**: on the Pi, a rebind takes effect in the next game and
-survives reboots; switching soundfonts brings back each one's level.
-
----
-
-## v1.5.0: Hi-res rendering
+*Moved ahead of the launcher upgrades (the user's call, 2026-12-08): all
+the functionality goes in first, so the menu revamp (now v1.5.0) can
+arrange every option at once, knowing which ones apply in which mode.*
 
 **Goal**: the 3D view at 640x400 (twice the detail each way), with the
 status bar, menus and text at 320x200 as now, like Crispy Doom's hi-res
@@ -246,7 +198,9 @@ mode; an Options toggle (classic / high).
    1920x1200 is 2.5x3, area-filtered; 1080p: 2.25x2.7).
 4. *Interpolation and smoothing* (v1.3.0) keep working at the new size.
 5. Option: Video > Detail: classic / high (`RDOOM_HIRES`), default
-   decided from the measurements.
+   decided from the measurements. Added to today's Options page as a
+   plain entry; where it finally lives, and in which modes it's offered
+   (e.g. not in Classic), is settled by the v1.5.0 menu revamp.
 
 **Decided**: off by default ("classic" detail), the user's choice in
 Options. The automap in hi-res: looked at while building this step, done
@@ -258,11 +212,68 @@ hold (rendering only); every visual mode needs checking (automap,
 intermission, finale, low detail mode, screen size steps).
 
 **Tests**: demo sync at both resolutions; world fingerprint; frame
-captures compared at 320x200 (bit-identical to v1.4.0 in classic
+captures compared at 320x200 (bit-identical to v1.3.0 in classic
 detail); ASan runs at 640x400; the limits stress map at 640x400.
 
 **Done when**: hi-res holds 60 FPS on the Pi 4 in busy maps (or the
 toggle's default and docs say honestly where it doesn't).
+
+---
+
+## v1.5.0: Launcher upgrades
+
+**Goal**: the boot menu does the last things that still need a text
+editor.
+
+**Work**
+1. *Key rebinding* on the Bindings page:
+   - each action shows its key(s); Enter, then press the new key;
+     Backspace cancels; Delete clears; a "Reset to defaults" entry.
+   - conflicts: a key already used elsewhere is moved (the other action
+     shows "unbound") with a notice.
+   - mouse buttons bindable too (fire, strafe, forward).
+   - written to DOOM's own `rdoom/.doomrc` (only the key lines,
+     atomically; DOOM rewrites the file on quit, so the loader and the
+     game must agree: the loader reads it fresh each time).
+   - keys DOOM can't use (Escape, F-keys it reserves) are refused.
+2. *Music volume per soundfont*:
+   - the Audio page's Music level is remembered for each soundfont;
+     choosing a soundfont brings back its level.
+   - stored apart from `settings.env` (file names aren't shell
+     variable names): `rdoom/soundfont-levels.txt`, one
+     `<file name> <dB>` per line, written atomically. The launcher
+     passes the level for the chosen soundfont as `RDOOM_MUSIC_GAIN`.
+   - "Auto" (the first user soundfont) uses that soundfont's level.
+3. *Arrange the menu by mode*: with every feature in place (hi-res
+   included), decide which options each mode offers and where they
+   live. Example to settle: hi-res not offered in Classic (vanilla
+   throughout). Options that don't apply are hidden or greyed with a
+   reason, never silently ignored.
+4. Small polish found on the way (to be listed when we get there).
+
+**Decided**: one key per action, as DOOM has it (two keys per action:
+after v2.0.0).
+Scope: every gameplay input is rebindable, so unconventional layouts
+and non-standard keyboards are fully supported. Vanilla's `.doomrc` only
+covers movement, turning, strafing, fire, use, run, the strafe modifier
+and mouse buttons; the engine also hard-codes some gameplay keys, which
+v1.5.0 turns into `.doomrc` settings (today's key as the default):
+the weapon keys 1-7, the automap key (Tab) and the automap's own keys
+(follow, zoom in/out, full map, marks, grid), the screen-size keys
+(- / =). Menu navigation keys
+(the boot menu's and DOOM's own menu keys: arrows, Enter, Backspace,
+Escape) and the F-key shortcuts (help, save, load, quit...) stay fixed,
+so nobody can lock themselves out of the menus.
+
+**Risks**: `.doomrc` ownership (game vs. loader) — must not lose a
+binding when DOOM rewrites the file at quit. Tests cover the round trip.
+
+**Tests**: scripted loader sessions (rebind, conflict, reset); the
+`.doomrc` round trip through a real DOOM run (launcher-check style); a
+per-soundfont level survives a soundfont switch and a reboot.
+
+**Done when**: on the Pi, a rebind takes effect in the next game and
+survives reboots; switching soundfonts brings back each one's level.
 
 ---
 

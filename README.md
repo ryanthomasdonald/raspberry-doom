@@ -450,8 +450,9 @@ frames bit-identical to the x86-64 build.
    temperature, clock, load and throttling, RAM, the music synth's load.
 9. **v1.3.0**: smooth motion at 60 Hz: mouse turning every frame, the
    screen melt and scrolling walls.
-10. **v1.4.0**: menu upgrades: key rebinding, music volume per soundfont.
-11. **v1.5.0**: high-resolution rendering (640x400 game view).
+10. **v1.4.0**: high-resolution rendering (640x400 game view).
+11. **v1.5.0**: menu upgrades: key rebinding, music volume per soundfont,
+    options arranged by mode.
 12. **v1.6.0**: Sigil II and UMAPINFO add-ons.
 13. **v2.0.0**: LAN multiplayer between two Pis.
 
