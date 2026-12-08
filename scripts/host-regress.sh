@@ -260,6 +260,8 @@ PY
 		RDOOM_FAKE_FRAME=999999 "${WORK}/tsan/rdoom" > "${WORK}/tsan.txt" 2>&1 || true
 	if grep -q "ThreadSanitizer" "${WORK}/tsan.txt"; then
 		bad "ThreadSanitizer: $(grep -m1 'WARNING: ThreadSanitizer' "${WORK}/tsan.txt")"
+		# the first report's stacks, so an intermittent race can be read
+		grep -m1 -A40 'WARNING: ThreadSanitizer' "${WORK}/tsan.txt" | sed 's/^/        /'
 	else
 		ok "ThreadSanitizer: no data races in game + audio threads"
 	fi
