@@ -167,6 +167,12 @@ void W_AddFile (char *filename)
     }
 
     printf (" adding %s\n",filename);
+
+    // RDOOM: have the kernel read the whole file into its cache in the
+    // background, so that loading a level or the intermission later reads
+    // RAM, not the SD card (a level start could take long enough to miss
+    // a frame or two just before the melt)
+    (void) posix_fadvise (handle, 0, 0, POSIX_FADV_WILLNEED);
     startlump = numlumps;
 	
     if (strcmpi (filename+strlen(filename)-3 , "wad" ) )
