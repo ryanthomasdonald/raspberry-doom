@@ -311,7 +311,9 @@ turning yellow or red when something needs attention:
 | AUDIO | `OK`, or underruns (red: in the last second; yellow: earlier) |
 | THROTTLE | the Pi firmware's flags: under-voltage, throttled, capped (now: red; earlier: yellow) |
 
-Every 10 seconds the same numbers go to `/tmp/rdoom.log` as one line. The
+The frame that carries a level start (or the intermission's start) is left
+out of FPS and WORST: it does about 10 ms of one-off loading on a Pi 4 while
+the picture stands still, so it isn't stutter you can see. Every 10 seconds the same numbers go to `/tmp/rdoom.log` as one line. The
 panel's font is the project author's own 5x5 design.
 
 ### The display test (`RDOOM_APP=test`)

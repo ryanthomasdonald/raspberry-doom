@@ -28,6 +28,7 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include <stdlib.h>
 
 #include "doomdef.h" 
+#include "stats.h"	// RDOOM (src/platform)
 #include "doomstat.h"
 
 #include "z_zone.h"
@@ -528,6 +529,8 @@ extern  gamestate_t     wipegamestate;
 void G_DoLoadLevel (void) 
 { 
     int             i; 
+
+    rst_loading ();	// RDOOM: stats: the next frame carries the load
 
     // Set the sky map.
     // First thing, we have a dummy sky texture name,

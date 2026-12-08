@@ -40,6 +40,7 @@ rcsid[] = "$Id: wi_stuff.c,v 1.7 1997/02/03 22:45:13 b1 Exp $";
 #include "r_local.h"
 #include "s_sound.h"
 
+#include "stats.h"	// RDOOM (src/platform)
 #include "doomstat.h"
 
 // Data.
@@ -1841,6 +1842,7 @@ void WI_initVariables(wbstartstruct_t* wbstartstruct)
 
 void WI_Start(wbstartstruct_t* wbstartstruct)
 {
+    rst_loading ();	// RDOOM: stats: the next frame carries the load
 
     WI_initVariables(wbstartstruct);
     WI_loadData();
