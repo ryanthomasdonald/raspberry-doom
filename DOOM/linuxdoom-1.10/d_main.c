@@ -215,7 +215,7 @@ static void D_DrawFPS (void)
 	return;
     n = rst_simple_lines (lines);
     for (i = 0; i < n; i++)
-	M_WriteText (SCREENWIDTH - M_StringWidth ((char*)lines[i]) - 2, 2 + i * 9,
+	M_WriteText (ORIGWIDTH - M_StringWidth ((char*)lines[i]) - 2, 2 + i * 9,
 		     (char*)lines[i]);
 }
 
@@ -293,12 +293,12 @@ void D_Display (void)
 	    break;
 	if (automapactive)
 	    AM_Drawer ();
-	if (wipe || (viewheight != 200 && fullscreen) )
+	if (wipe || (viewheight != SCREENHEIGHT && fullscreen) )
 	    redrawsbar = true;
 	if (inhelpscreensstate && !inhelpscreens)
 	    redrawsbar = true;              // just put away the help screen
-	ST_Drawer (viewheight == 200, redrawsbar );
-	fullscreen = viewheight == 200;
+	ST_Drawer (viewheight == SCREENHEIGHT, redrawsbar );
+	fullscreen = viewheight == SCREENHEIGHT;
 	break;
 
       case GS_INTERMISSION:
@@ -338,7 +338,7 @@ void D_Display (void)
     }
 
     // see if the border needs to be updated to the screen
-    if (gamestate == GS_LEVEL && !automapactive && scaledviewwidth != 320)
+    if (gamestate == GS_LEVEL && !automapactive && scaledviewwidth != SCREENWIDTH)
     {
 	if (menuactive || menuactivestate || !viewactivestate)
 	    borderdrawcount = 3;
@@ -1253,11 +1253,21 @@ void D_DoomMain (void)
     }
     
     // init subsystems
-    printf ("V_Init: allocate screens.\n");
-    V_Init ();
-
     printf ("M_LoadDefaults: Load system defaults.\n");
     M_LoadDefaults ();              // load before initing other systems
+
+    // RDOOM: hi-res (the 3D view and automap at 640x400) is a Smooth
+    // feature: Classic stays vanilla. Decided before the screens are
+    // allocated (their size depends on it).
+    {
+	char* e = getenv ("RDOOM_HIRES");
+	hires = uncapped && e && atoi (e) ? 1 : 0;
+	if (hires)
+	    printf ("D_DoomMain: hi-res (%dx%d)\n", SCREENWIDTH, SCREENHEIGHT);
+    }
+
+    printf ("V_Init: allocate screens.\n");
+    V_Init ();
 
     printf ("Z_Init: Init zone memory allocation daemon. \n");
     Z_Init ();

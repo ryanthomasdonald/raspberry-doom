@@ -148,10 +148,18 @@ wipe_initMelt
     // copy start screen to main screen
     memcpy(wipe_scr, wipe_scr_start, width*height);
     
+    // RDOOM: hi-res runs the melt on DOOM's own 320x200 grid (the same
+    // columns, speed and random start) and draws it scaled, row-major
+    // (wipe_MeltFrame); the screens stay as they are
+    if (hires)
+	width = ORIGWIDTH;
+    else
+    {
     // makes this wipe faster (in theory)
     // to have stuff in column-major format
     wipe_shittyColMajorXform((short*)wipe_scr_start, width/2, height);
     wipe_shittyColMajorXform((short*)wipe_scr_end, width/2, height);
+    }
     
     // setup initial column positions
     // (y<0 => not ready to scroll yet)
@@ -182,6 +190,30 @@ wipe_doMelt
     short*	s;
     short*	d;
     boolean	done = true;
+
+    // RDOOM: hi-res: the melt's steps only, on the 320x200 grid (drawn by
+    // wipe_MeltFrame)
+    if (hires)
+    {
+	width = ORIGWIDTH/2;
+	height = ORIGHEIGHT;
+	while (ticks--)
+	    for (i=0;i<width;i++)
+	    {
+		if (y[i]<0)
+		{
+		    y[i]++; done = false;
+		}
+		else if (y[i] < height)
+		{
+		    dy = (y[i] < 16) ? y[i]+1 : 8;
+		    if (y[i]+dy >= height) dy = height - y[i];
+		    y[i] += dy;
+		    done = false;
+		}
+	    }
+	return done;
+    }
 
     width/=2;
 
@@ -224,6 +256,37 @@ wipe_doMelt
 }
 
 //
+// RDOOM: hi-res: the 320x200 melt drawn into the 640x400 buffer. Each of
+// its 160 columns is 4 pixels wide here, and its drop (in 320x200 rows,
+// interpolated to the frame) counts twice.
+//
+static void MeltFrameHires (int width, fixed_t frac)
+{
+    int		i, r, x, y0, y1, yy, dy;
+    const int	h = ORIGHEIGHT, rows = ORIGHEIGHT << 1;
+
+    for (i = 0 ; i < ORIGWIDTH/2 ; i++)
+    {
+	y0 = y[i] < 0 ? 0 : y[i];
+	if (y[i] < 0)
+	    y1 = 0;
+	else if (y[i] < h)
+	{
+	    dy = (y[i] < 16) ? y[i]+1 : 8;
+	    y1 = y[i] + dy < h ? y[i] + dy : h;
+	}
+	else
+	    y1 = h;
+	yy = (y0 << 1) + (int)(((long long)((y1 - y0) << 1) * frac) >> FRACBITS);
+	x = i * 4;
+	for (r = 0 ; r < yy ; r++)
+	    memcpy (wipe_scr + r*width + x, wipe_scr_end + r*width + x, 4);
+	for ( ; r < rows ; r++)
+	    memcpy (wipe_scr + r*width + x, wipe_scr_start + (r-yy)*width + x, 4);
+    }
+}
+
+//
 // RDOOM: the melt between two tics, for drawing at the display's rate.
 // Each column of the picture is the end screen's top rows over the start
 // screen pushed down (what wipe_doMelt builds a step at a time); here a
@@ -244,6 +307,11 @@ wipe_MeltFrame
 
     if (!go || !y)
 	return;
+    if (hires)
+    {
+	MeltFrameHires (width, frac);
+	return;
+    }
     width /= 2;
     for (i = 0 ; i < width ; i++)
     {
@@ -276,6 +344,8 @@ wipe_exitMelt
 {
     Z_Free(y);
     y = NULL;
+    if (hires)		// RDOOM: (the hi-res melt only drew in-between frames)
+	memcpy (wipe_scr, wipe_scr_end, width*height);
     return 0;
 }
 

@@ -264,6 +264,10 @@ void R_RenderSegLoop (void)
 	{
 	    // calculate texture offset
 	    angle = (rw_centerangle + xtoviewangle[rw_x])>>ANGLETOFINESHIFT;
+	    // RDOOM: exactly 90 degrees (the view's edge) is one past the
+	    // table's end (linuxdoom read the next table): use its last entry
+	    if (angle >= FINEANGLES/2)
+		angle = FINEANGLES/2-1;
 	    texturecolumn = rw_offset-FixedMul(finetangent[angle],rw_distance);
 	    texturecolumn >>= FRACBITS;
 	    // calculate lighting

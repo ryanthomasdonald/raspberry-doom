@@ -48,7 +48,7 @@ rcsid[] = "$Id: r_draw.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 #define MAXHEIGHT			832
 
 // status bar height at bottom of screen
-#define SBARHEIGHT		32
+#define SBARHEIGHT		(32 << hires)
 
 //
 // All drawing to the view buffer is accomplished in this file.
@@ -211,6 +211,7 @@ void R_DrawColumn (void)
 void R_DrawColumnLow (void) 
 { 
     int			count; 
+    int			x;
     byte*		dest; 
     byte*		dest2;
     fixed_t		frac;
@@ -233,10 +234,13 @@ void R_DrawColumnLow (void)
     //	dccount++; 
 #endif 
     // Blocky mode, need to multiply by 2.
-    dc_x <<= 1;
+    // RDOOM: into a local, not dc_x itself (as linuxdoom did): a sprite
+    // column drawn in several posts doubled it again for each one and
+    // wrote far outside the screen (low detail crashed in demo1)
+    x = dc_x << 1;
     
-    dest = ylookup[dc_yl] + columnofs[dc_x];
-    dest2 = ylookup[dc_yl] + columnofs[dc_x+1];
+    dest = ylookup[dc_yl] + columnofs[x];
+    dest2 = ylookup[dc_yl] + columnofs[x+1];
     
     fracstep = dc_iscale; 
     frac = dc_texturemid + (dc_yl-centery)*fracstep;
@@ -257,7 +261,7 @@ void R_DrawColumnLow (void)
 // Spectre/Invisibility.
 //
 #define FUZZTABLE		50 
-#define FUZZOFF	(SCREENWIDTH)
+#define FUZZOFF	1	// RDOOM: rows; times SCREENWIDTH where used (hi-res)
 
 
 int	fuzzoffset[FUZZTABLE] =
@@ -355,7 +359,7 @@ void R_DrawFuzzColumn (void)
 	//  a pixel that is either one column
 	//  left or right of the current one.
 	// Add index from colormap to index.
-	*dest = colormaps[6*256+dest[fuzzoffset[fuzzpos]]]; 
+	*dest = colormaps[6*256+dest[fuzzoffset[fuzzpos]*SCREENWIDTH]]; 
 
 	// Clamp table lookup index.
 	if (++fuzzpos == FUZZTABLE) 
@@ -731,9 +735,9 @@ R_InitBuffer
 void R_FillBackScreen (void) 
 { 
     byte*	src;
-    byte*	dest; 
     int		x;
     int		y; 
+    int		vx, vy, vw, vh;
     patch_t*	patch;
 
     // DOOM border patch.
@@ -744,7 +748,7 @@ void R_FillBackScreen (void)
 
     char*	name;
 	
-    if (scaledviewwidth == 320)
+    if (scaledviewwidth == SCREENWIDTH)
 	return;
 	
     if ( gamemode == commercial)
@@ -753,61 +757,33 @@ void R_FillBackScreen (void)
 	name = name1;
     
     src = W_CacheLumpName (name, PU_CACHE); 
-    dest = screens[1]; 
-	 
-    for (y=0 ; y<SCREENHEIGHT-SBARHEIGHT ; y++) 
-    { 
-	for (x=0 ; x<SCREENWIDTH/64 ; x++) 
-	{ 
-	    memcpy (dest, src+((y&63)<<6), 64); 
-	    dest += 64; 
-	} 
+    V_TileFlat (screens[1], SCREENHEIGHT-SBARHEIGHT, src);
 
-	if (SCREENWIDTH&63) 
-	{ 
-	    memcpy (dest, src+((y&63)<<6), SCREENWIDTH&63); 
-	    dest += (SCREENWIDTH&63); 
-	} 
-    } 
-	
+    // RDOOM: the bevel in 320x200 coordinates (V_DrawPatch's); the view
+    // window is in the buffer's (2x in hi-res)
+    vx = viewwindowx >> hires;
+    vy = viewwindowy >> hires;
+    vw = scaledviewwidth >> hires;
+    vh = viewheight >> hires;
+
     patch = W_CacheLumpName ("brdr_t",PU_CACHE);
-
-    for (x=0 ; x<scaledviewwidth ; x+=8)
-	V_DrawPatch (viewwindowx+x,viewwindowy-8,1,patch);
+    for (x=0 ; x<vw ; x+=8)
+	V_DrawPatch (vx+x,vy-8,1,patch);
     patch = W_CacheLumpName ("brdr_b",PU_CACHE);
-
-    for (x=0 ; x<scaledviewwidth ; x+=8)
-	V_DrawPatch (viewwindowx+x,viewwindowy+viewheight,1,patch);
+    for (x=0 ; x<vw ; x+=8)
+	V_DrawPatch (vx+x,vy+vh,1,patch);
     patch = W_CacheLumpName ("brdr_l",PU_CACHE);
-
-    for (y=0 ; y<viewheight ; y+=8)
-	V_DrawPatch (viewwindowx-8,viewwindowy+y,1,patch);
+    for (y=0 ; y<vh ; y+=8)
+	V_DrawPatch (vx-8,vy+y,1,patch);
     patch = W_CacheLumpName ("brdr_r",PU_CACHE);
-
-    for (y=0 ; y<viewheight ; y+=8)
-	V_DrawPatch (viewwindowx+scaledviewwidth,viewwindowy+y,1,patch);
-
+    for (y=0 ; y<vh ; y+=8)
+	V_DrawPatch (vx+vw,vy+y,1,patch);
 
     // Draw beveled edge. 
-    V_DrawPatch (viewwindowx-8,
-		 viewwindowy-8,
-		 1,
-		 W_CacheLumpName ("brdr_tl",PU_CACHE));
-    
-    V_DrawPatch (viewwindowx+scaledviewwidth,
-		 viewwindowy-8,
-		 1,
-		 W_CacheLumpName ("brdr_tr",PU_CACHE));
-    
-    V_DrawPatch (viewwindowx-8,
-		 viewwindowy+viewheight,
-		 1,
-		 W_CacheLumpName ("brdr_bl",PU_CACHE));
-    
-    V_DrawPatch (viewwindowx+scaledviewwidth,
-		 viewwindowy+viewheight,
-		 1,
-		 W_CacheLumpName ("brdr_br",PU_CACHE));
+    V_DrawPatch (vx-8, vy-8, 1, W_CacheLumpName ("brdr_tl",PU_CACHE));
+    V_DrawPatch (vx+vw, vy-8, 1, W_CacheLumpName ("brdr_tr",PU_CACHE));
+    V_DrawPatch (vx-8, vy+vh, 1, W_CacheLumpName ("brdr_bl",PU_CACHE));
+    V_DrawPatch (vx+vw, vy+vh, 1, W_CacheLumpName ("brdr_br",PU_CACHE));
 } 
  
 

@@ -36,7 +36,7 @@
 // VIDEO
 //
 
-#define CENTERY			(SCREENHEIGHT/2)
+#define CENTERY			(ORIGHEIGHT/2)
 
 
 // Screen 0 is the screen updated by I_Update screen.
@@ -54,6 +54,9 @@ extern	int	usegamma;
 
 
 // Allocates buffer screens, call before R_Init.
+// RDOOM: tile a 64x64 flat over a screen's top `rows` buffer rows
+void V_TileFlat (byte* dest, int rows, byte* flat);
+
 void V_Init (void);
 
 

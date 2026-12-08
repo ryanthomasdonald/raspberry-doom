@@ -92,7 +92,7 @@ typedef	struct
 // RDOOM: was 32, unchecked. The list holds disjoint column ranges with gaps
 // between them, plus two sentinels and one being inserted: it can never
 // need more than this.
-#define MAXSEGS		(SCREENWIDTH/2 + 4)
+#define MAXSEGS		(MAXSCREENWIDTH/2 + 4)
 
 // newend is one past the last valid seg
 cliprange_t*	newend;
