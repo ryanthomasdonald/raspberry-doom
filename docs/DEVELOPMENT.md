@@ -18,17 +18,19 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 ### Next session: start here
 
-State: **v1.3.0 is released**
-(https://github.com/ryanthomasdonald/raspberry-doom/releases/tag/v1.3.0,
-tag on `49b724b`, #12) (Smooth motion: mouse turning, the melt,
-scrolling walls and the automap at the display's rate; scaling in bands
-on up to four cores; the mouse adds up every report (x2, sensitivity 7
-by default); stair/lift grinding one at a time). v1.2.0 (tag on
-`8667ff6`, #11): the stats overlay. v1.1.0 (tag on `d191a8c`, #10): 4:3
-at full height everywhere. v1.0.0 (tag on `9f74a2f`): the MVP. All
-verified on a Pi 4 by the user. Next: **v1.4.0, hi-res rendering** (see
-`docs/ROADMAP.md`; items 1-2 below are done; v1.4.0 and v1.5.0 were
-swapped on 2026-12-08 so every feature is in before the menu revamp).
+State: **v1.4.0 is released**
+(https://github.com/ryanthomasdonald/raspberry-doom/releases/tag/v1.4.0,
+tag on `8eb200c`, #13): high detail (the 3D view and automap at 640x400,
+Smooth only, Video > DETAIL), slime trails removed (every mode), the
+RDOOMBOOT partition read-only except while a file is written, level-load
+frames left out of FPS/WORST, WADs read into the page cache. v1.3.0
+(tag on `49b724b`, #12): Smooth motion, multi-core scaling. v1.2.0
+(`8667ff6`, #11): stats. v1.1.0 (`d191a8c`, #10): 4:3 everywhere.
+v1.0.0 (`9f74a2f`): the MVP. All verified on a Pi 4 by the user. Next:
+**v1.5.0, launcher upgrades (menu revamp)**: key rebinding, music volume
+per soundfont, the options arranged by mode (see `docs/ROADMAP.md`).
+Then v1.6.0 (Sigil II + UMAPINFO), v1.7.0 (hardening), v2.0.0 (LAN).
+RAM budget: the whole system under 1 GB (every Pi 4).
 
 **Roadmap to v2.0.0** (planned with the user after v1.1.0; the detailed
 plan per release, with work items, open questions, risks and tests, is

@@ -172,7 +172,7 @@ stats show the scaler spread over the cores (SCALE and GAME down).
 
 ## v1.4.0: Hi-res rendering
 
-*Moved ahead of the launcher upgrades (the user's call, 2026-12-08): all
+*Released 2026-12-08 (tag on `8eb200c`, #13). Moved ahead of the launcher upgrades (the user's call, 2026-12-08): all
 the functionality goes in first, so the menu revamp (now v1.5.0) can
 arrange every option at once, knowing which ones apply in which mode.*
 
