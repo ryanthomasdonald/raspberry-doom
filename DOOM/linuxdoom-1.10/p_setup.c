@@ -532,9 +532,11 @@ static void P_RemoveSlimeTrails (void)
 	for (k = 0 ; k < 2 ; k++)
 	{
 	    vertex_t*	v = k ? segs[i].v2 : segs[i].v1;
-	    long long	dx = l->dx >> FRACBITS, dy = l->dy >> FRACBITS;
-	    long long	dx2 = dx * dx, dy2 = dy * dy, dxy = dx * dy, s = dx2 + dy2;
-	    long long	x0 = v->x, y0 = v->y, x1 = l->v1->x, y1 = l->v1->y;
+	    // (128-bit: squared lengths times fixed-point coordinates can
+	    // pass 2^63 on a line spanning most of the map)
+	    __int128	dx = l->dx >> FRACBITS, dy = l->dy >> FRACBITS;
+	    __int128	dx2 = dx * dx, dy2 = dy * dy, dxy = dx * dy, s = dx2 + dy2;
+	    __int128	x0 = v->x, y0 = v->y, x1 = l->v1->x, y1 = l->v1->y;
 
 	    if (fixed[v - vertexes] || !s)
 		continue;

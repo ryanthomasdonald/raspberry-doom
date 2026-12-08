@@ -23,18 +23,23 @@
 /* the options of /etc/fstab's line, kept across remounts */
 #define RB_OPTIONS "flush,umask=022"
 
+/* one counter for the whole program (weak: every file that includes this
+ * shares the same one), so calls nest across files */
+int rb_depth __attribute__((weak));
+
 static inline void rb_writable(int on)
 {
-    static int depth;
+    int depth;
     const char *m = getenv("RDOOM_BOOT_MOUNT");
     if (!m || !*m)
         return;
     unsigned long ro = 0;
     if (on) {
-        if (depth++ != 0)
+        depth = rb_depth++;
+        if (depth != 0)
             return;
     } else {
-        if (depth == 0 || --depth != 0)
+        if (rb_depth == 0 || --rb_depth != 0)
             return;
         ro = MS_RDONLY;
     }

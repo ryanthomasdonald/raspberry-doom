@@ -296,7 +296,6 @@ extern	patch_t *hu_font[HU_FONTSIZE];
 void F_TextWrite (void)
 {
     byte*	src;
-    byte*	dest;
     
     int		x,y,w;
     int		count;
