@@ -344,6 +344,7 @@ static struct {
     int pw, ph, min_w, dirty, have, nlines;
     rst_line lines[15];
     double game_cpu;            /* DOOM's thread's CPU time at the window's start */
+    int skip;                   /* rst_loading: leave the next frame out */
     char simple[4][24];         /* the simple level's lines */
     int have_simple;
     double log_at;
@@ -561,12 +562,23 @@ static void second_done(double now)
     F.sum_interval = F.worst = F.logic = F.display = 0;
 }
 
+void rst_loading(void)
+{
+    F.skip = 1;
+}
+
 void rst_frame(void)
 {
     if (F.level == RST_OFF)
         return;
     double now = rst_now(), dt = now - F.last_frame;
     F.last_frame = now;
+    if (F.skip) {
+        /* the frame after a level load: left out, time and all */
+        F.skip = 0;
+        F.win_start += dt;
+        return;
+    }
     F.frames++;
     F.sum_interval += dt;
     if (dt > F.worst)

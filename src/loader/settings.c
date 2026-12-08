@@ -3,6 +3,7 @@
  */
 #define _GNU_SOURCE
 #include "settings.h"
+#include "../platform/bootrw.h"
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -19,6 +20,8 @@ static const char *STATS_V[] = { "off", "simple", "verbose" };
 static const char *STATS_N[] = { "OFF", "SIMPLE", "VERBOSE" };
 static const char *FIT_V[] = { "aspect", "square" };
 static const char *FIT_N[] = { "4:3 (ORIGINAL)", "SQUARE PIXELS" };
+static const char *HIRES_V[] = { "0", "1" };
+static const char *HIRES_N[] = { "CLASSIC", "HIGH 640X400" };
 
 /* soundfont choice: "" = automatic, then every .sf2 in the folder */
 static const char **sf_values, **sf_names;
@@ -30,6 +33,8 @@ static setting VIDEO[] = {
     { "MOUSE NOVERT", "RDOOM_NOVERT", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
     { "STATS", "RDOOM_STATS", OPT_CHOICE, 3, STATS_V, STATS_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
     { "SCALING", "RDOOM_FIT", OPT_CHOICE, 2, FIT_V, FIT_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
+    /* hi-res: Smooth only (needs FRAME RATE, entry 0, on smooth) */
+    { "DETAIL", "RDOOM_HIRES", OPT_CHOICE, 2, HIRES_V, HIRES_N, 0, 0, 0, 0, NULL, 0, 0, 0, 0 },
 };
 
 static setting AUDIO[] = {
@@ -220,6 +225,8 @@ static void put_quoted(FILE *f, const char *v)
     fputc('\'', f);
 }
 
+static int settings_write(const char *path, const char *tmp);
+
 int settings_save(void)
 {
     if (!dirty)
@@ -227,6 +234,14 @@ int settings_save(void)
     const char *path = settings_path();
     char tmp[1024];
     snprintf(tmp, sizeof(tmp), "%s.new", path);
+    rb_writable(1);         /* the card is read-only otherwise (bootrw.h) */
+    int r = settings_write(path, tmp);
+    rb_writable(0);         /* read-only again: flushed, the card clean */
+    return r;
+}
+
+static int settings_write(const char *path, const char *tmp)
+{
     FILE *f = fopen(tmp, "w");
     if (!f) {
         perror(tmp);

@@ -37,6 +37,7 @@ rcsid[] = "$Id: m_misc.c,v 1.6 1997/02/03 22:45:10 b1 Exp $";
 #include <string.h>
 
 
+#include "bootrw.h"	// RDOOM (src/platform)
 #include "doomdef.h"
 
 #include "z_zone.h"
@@ -88,7 +89,7 @@ M_DrawText
 	}
 		
 	w = SHORT (hu_font[c]->width);
-	if (x+w > SCREENWIDTH)
+	if (x+w > ORIGWIDTH)
 	    break;
 	if (direct)
 	    V_DrawPatchDirect(x, y, 0, hu_font[c]);
@@ -131,9 +132,14 @@ M_WriteFile
     if (snprintf (tmp, sizeof(tmp), "%s.tmp", name) >= (int)sizeof(tmp))
 	return false;
 
+    // RDOOM: the card is read-only except while writing (bootrw.h)
+    rb_writable (1);
     handle = open (tmp, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0666);
     if (handle == -1)
+    {
+	rb_writable (0);
 	return false;
+    }
 
     count = write (handle, source, length);
     ok = count == length && fsync (handle) == 0;
@@ -142,6 +148,7 @@ M_WriteFile
     if (!ok || rename (tmp, name) != 0)
     {
 	unlink (tmp);
+	rb_writable (0);
 	return false;
     }
 
@@ -158,6 +165,7 @@ M_WriteFile
 	fsync (handle);
 	close (handle);
     }
+    rb_writable (0);	// read-only again: flushed, and the card is clean
     return true;
 }
 

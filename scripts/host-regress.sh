@@ -148,6 +148,17 @@ for d in demo1 demo2 demo3; do
 		|| bad "$d: got '${got}', expected ${expect[$d]}"
 done
 
+echo ">>> Hi-res (Smooth only): demos in sync at 640x400; Classic ignores it"
+hr_ok=1; hr_got=""
+for d in demo1 demo2 demo3; do
+	out=$( { RDOOM_HIRES=1 RDOOM_UNCAPPED=1 run_doom "${DOOM}" -timedemo "$d" || true; } )
+	got=$(echo "$out" | sed -n 's/.*timed \([0-9]*\) gametics.*/\1/p'); hr_got="$hr_got $got"
+	{ [ "$got" = "${expect[$d]}" ] && echo "$out" | grep -q "hi-res (640x400)"; } || hr_ok=0
+done
+{ RDOOM_HIRES=1 RDOOM_UNCAPPED=0 run_doom "${DOOM}" -timedemo demo1 || true; } | grep -q "hi-res" && hr_ok=0
+[ $hr_ok = 1 ] && ok "hi-res: demos in sync at 640x400 (${hr_got# } tics); classic stays 320x200" \
+	|| bad "hi-res: demo sync or the Smooth-only rule failed (${hr_got# })"
+
 echo ">>> Smooth framerate on a simulated 60 Hz panel"
 for mode in 1 0; do
 	RDOOM_UNCAPPED=$mode RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_STATS=1 \
@@ -173,12 +184,24 @@ if [ "${FULL}" = 1 ]; then
 		LDFLAGS="-fsanitize=address,undefined" >/dev/null
 	export ASAN_OPTIONS=detect_leaks=0
 	# Known, harmless vanilla UB: signed wraparound the game relies on, and
-	# visplane top[]/bottom[] accessed at [-1] and [320], which land on the
-	# pad bytes id put around those arrays (r_defs.h) for exactly that.
-	filter="left shift|signed integer overflow|index (-1|320) out of bounds for type 'byte \\[320\\]'"
+	# visplane top[]/bottom[] accessed at [-1] and [640] (hi-res), which
+	# land on the pads id put around those arrays (r_defs.h) for exactly
+	# that.
+	filter="left shift|signed integer overflow|index (-1|640) out of bounds for type 'short unsigned int \\[640\\]'"
 	for d in demo1 demo2 demo3; do
 		if { run_doom "${WORK}/asan/rdoom" -timedemo "$d" || true; } | grep -E "ERROR|runtime error" | grep -vE "${filter}" | grep -q .; then
 			bad "sanitizers: $d"; else ok "sanitizers: $d"; fi
+	done
+	# hi-res, at full, bordered (screenblocks 8) and low-detail views
+	for v in 10:0 8:0 9:1; do
+		mkdir -p "${WORK}/hr$v"
+		printf 'screenblocks\t%s\ndetaillevel\t%s\n' "${v%:*}" "${v#*:}" > "${WORK}/hr$v/.doomrc"
+		for d in demo1 demo2 demo3; do
+			if { RDOOM_HIRES=1 RDOOM_UNCAPPED=1 timeout 300 env HOME="${WORK}/hr$v" DOOMWADDIR="${ROOT}/WADs" \
+				RDOOM_FAKE_FRAME=999999 "${WORK}/asan/rdoom" -timedemo "$d" 2>&1 || true; } \
+				| grep -E "ERROR|runtime error" | grep -vE "${filter}" | grep -q .; then
+				bad "sanitizers: hi-res $d (view $v)"; else ok "sanitizers: hi-res $d (view $v)"; fi
+		done
 	done
 	RDOOM_UNCAPPED=1 RDOOM_FAKE_VSYNC_HZ=60 timeout -s INT 30 env HOME="${WORK}" \
 		DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=999999 "${WORK}/asan/rdoom" \
@@ -237,6 +260,8 @@ PY
 		RDOOM_FAKE_FRAME=999999 "${WORK}/tsan/rdoom" > "${WORK}/tsan.txt" 2>&1 || true
 	if grep -q "ThreadSanitizer" "${WORK}/tsan.txt"; then
 		bad "ThreadSanitizer: $(grep -m1 'WARNING: ThreadSanitizer' "${WORK}/tsan.txt")"
+		# the first report's stacks, so an intermittent race can be read
+		grep -m1 -A40 'WARNING: ThreadSanitizer' "${WORK}/tsan.txt" | sed 's/^/        /'
 	else
 		ok "ThreadSanitizer: no data races in game + audio threads"
 	fi

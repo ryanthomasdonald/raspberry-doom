@@ -79,8 +79,8 @@ lighttable_t**	spritelights;
 
 // constant arrays
 //  used for psprite clipping and initializing clipping
-short		negonearray[SCREENWIDTH];
-short		screenheightarray[SCREENWIDTH];
+short		negonearray[MAXSCREENWIDTH];
+short		screenheightarray[MAXSCREENWIDTH];
 
 
 //
@@ -853,8 +853,8 @@ void R_SortVisSprites (void)
 void R_DrawSprite (vissprite_t* spr)
 {
     drawseg_t*		ds;
-    short		clipbot[SCREENWIDTH];
-    short		cliptop[SCREENWIDTH];
+    short		clipbot[MAXSCREENWIDTH];
+    short		cliptop[MAXSCREENWIDTH];
     int			x;
     int			r1;
     int			r2;

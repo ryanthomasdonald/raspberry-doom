@@ -27,6 +27,7 @@ rcsid[] = "$Id: p_setup.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 
 
 #include <math.h>
+#include <stdlib.h>
 
 #include "z_zone.h"
 
@@ -499,6 +500,54 @@ void P_LoadBlockMap (int lump)
 // Builds sector line lists and subsector sector numbers.
 // Finds block bounding boxes for sectors.
 //
+//
+// RDOOM: slime trails. The node builder splits lines into segs, and the
+// split points it adds are stored rounded to whole map units, so they lie
+// up to a unit or two off their line. The renderer measures a seg's
+// distance from its first point and the line's angle: off the line, that
+// distance is wrong, most visibly when the player stands close to the
+// line (a sliver drawn as a full-height column), and from afar as the
+// classic "slime trails". As in PrBoom+ and Crispy Doom, every such
+// split point is moved back onto its line (projected, at full fixed-point
+// precision). Only points no linedef uses are moved: the game's own
+// geometry (collisions, sight, sounds) uses linedef endpoints only, so
+// gameplay and demos are unchanged.
+//
+static void P_RemoveSlimeTrails (void)
+{
+    byte*	fixed = calloc (numvertexes, 1);	// 1: a linedef's, 2: done
+    int		i, k;
+
+    if (!fixed)
+	return;
+    for (i = 0 ; i < numlines ; i++)
+	fixed[lines[i].v1 - vertexes] = fixed[lines[i].v2 - vertexes] = 1;
+
+    for (i = 0 ; i < numsegs ; i++)
+    {
+	line_t*	l = segs[i].linedef;
+
+	if (!l->dx || !l->dy)
+	    continue;			// axis-aligned: points are exact
+	for (k = 0 ; k < 2 ; k++)
+	{
+	    vertex_t*	v = k ? segs[i].v2 : segs[i].v1;
+	    // (128-bit: squared lengths times fixed-point coordinates can
+	    // pass 2^63 on a line spanning most of the map)
+	    __int128	dx = l->dx >> FRACBITS, dy = l->dy >> FRACBITS;
+	    __int128	dx2 = dx * dx, dy2 = dy * dy, dxy = dx * dy, s = dx2 + dy2;
+	    __int128	x0 = v->x, y0 = v->y, x1 = l->v1->x, y1 = l->v1->y;
+
+	    if (fixed[v - vertexes] || !s)
+		continue;
+	    fixed[v - vertexes] = 2;
+	    v->x = (fixed_t)((dx2 * x0 + dy2 * x1 + dxy * (y0 - y1)) / s);
+	    v->y = (fixed_t)((dy2 * y0 + dx2 * y1 + dxy * (x0 - x1)) / s);
+	}
+    }
+    free (fixed);
+}
+
 void P_GroupLines (void)
 {
     line_t**		linebuffer;
@@ -663,6 +712,7 @@ P_SetupLevel
 	
     rejectmatrix = W_CacheLumpNum (lumpnum+ML_REJECT,PU_LEVEL);
     P_GroupLines ();
+    P_RemoveSlimeTrails ();	// RDOOM
 
     bodyqueslot = 0;
     deathmatch_p = deathmatchstarts;

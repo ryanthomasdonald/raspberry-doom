@@ -210,7 +210,8 @@ badge takes the place of id's logo; both are drawn by the menu itself:
   works too. Add-ons with episode 6 or later are refused.
 * **Options**: three pages of settings, changed with Left/Right (or Enter)
   and saved when you leave the page:
-  * **Video**: frame rate (smooth 60 / classic 35), mouse novert, stats
+  * **Video**: frame rate (smooth 60 / classic 35), detail (classic /
+    high 640x400, Smooth only), mouse novert, stats
     (off / simple / verbose, see below), scaling (4:3 / square pixels)
   * **Audio**: music on/off, soundfont (Auto or any `.sf2` in
     `SoundFonts/`), music level, reverb on/off, reverb amount
@@ -264,6 +265,7 @@ when you quit DOOM).
 | `RDOOM_MODE` | display mode, e.g. `1920x1080`; empty = automatic: the screen's own, except 4K screens and modes below 50 Hz, which get the largest mode up to 2560x1600 at 60 Hz |
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
 | `RDOOM_UNCAPPED` | `1` (default) = smooth framerate: one frame per display refresh (60 FPS at 60 Hz), interpolated between DOOM's 35 Hz game tics; `0` = classic 35 FPS |
+| `RDOOM_HIRES` | `0` (default) = DOOM's 320x200; `1` = high detail: the 3D view and the automap at 640x400, status bar, menus and text as they were (Smooth only: ignored in Classic) |
 | `RDOOM_SCALE_BANDS` | how many CPU cores scale each frame to the screen at once, `1`-`4` (default: all four; `1` = only DOOM's own core) |
 | `RDOOM_CPU_GOVERNOR` | the CPU clock policy while DOOM runs: `performance` (default: full clock, steadier frame times) or `ondemand` (drops the clock between frames; the menu always uses it) |
 | `RDOOM_STATS` | `off` (default); `simple` = FPS, frame time, GAME and temperature in DOOM's own font, top right; `verbose` = the stats panel (below). The older `RDOOM_SHOW_FPS=1` means `simple` |
@@ -311,7 +313,9 @@ turning yellow or red when something needs attention:
 | AUDIO | `OK`, or underruns (red: in the last second; yellow: earlier) |
 | THROTTLE | the Pi firmware's flags: under-voltage, throttled, capped (now: red; earlier: yellow) |
 
-Every 10 seconds the same numbers go to `/tmp/rdoom.log` as one line. The
+The frame that carries a level start (or the intermission's start) is left
+out of FPS and WORST: it does about 10 ms of one-off loading on a Pi 4 while
+the picture stands still, so it isn't stutter you can see. Every 10 seconds the same numbers go to `/tmp/rdoom.log` as one line. The
 panel's font is the project author's own 5x5 design.
 
 ### The display test (`RDOOM_APP=test`)
@@ -399,9 +403,14 @@ frames bit-identical to the x86-64 build.
   level exactly (every object's position, health and state), and keeps
   running cleanly under AddressSanitizer.
 * **Power-off**: there is no shutdown step: just pull the plug. The system
-  partition is read-only, and savegames and settings are written to a
-  temporary file, flushed and renamed over the old one, so a cut mid-save
-  keeps the previous save.
+  partition is read-only, and so is the `RDOOMBOOT` partition except for
+  the moment a save or a setting is written: then it is made writable,
+  the file is written to a temporary file, flushed and renamed over the
+  old one, and the partition goes read-only again (which also clears
+  FAT's "in use" mark). So a cut mid-save keeps the previous save, and a
+  cut at any other time leaves a card any computer reads without
+  complaint. (Until v1.4.0 the partition stayed writable, and a card
+  unplugged that way could make macOS refuse to read a recent save.)
 * **Smooth framerate**: DOOM's game logic always runs at 35 tics per
   second. By default (`RDOOM_UNCAPPED=1`) a frame is drawn on every display
   refresh, showing things, floors, the view and the weapon part of the way
@@ -414,6 +423,14 @@ frames bit-identical to the x86-64 build.
   the next tic will turn the player. The screen melt, scrolling walls and
   the automap's scrolling are smooth too. Classic (`RDOOM_UNCAPPED=0`) is
   vanilla throughout: 35 FPS, nothing smoothed.
+* **Slime trails**: the points where the map's node builder split lines
+  are stored rounded to whole units, a unit or two off their lines; the
+  renderer then misjudged some wall pieces, drawing thin streaks ("slime
+  trails") and, standing right next to a line, full-height one-pixel
+  lines (SIGIL's first room shows one). As in PrBoom+ and Crispy Doom,
+  those points are moved back onto their lines when a level loads, in
+  every mode. Only points no line uses are moved, so gameplay and demos
+  are unchanged.
 * **Moving floors** (stairs, lifts, crushers) grind one at a time, as in
   id's own Linux release: a long staircase no longer starts loud and fades
   step by step as the steps stop (the nearest step still moving plays).
@@ -450,10 +467,15 @@ frames bit-identical to the x86-64 build.
    temperature, clock, load and throttling, RAM, the music synth's load.
 9. **v1.3.0**: smooth motion at 60 Hz: mouse turning every frame, the
    screen melt and scrolling walls.
-10. **v1.4.0**: menu upgrades: key rebinding, music volume per soundfont.
-11. **v1.5.0**: high-resolution rendering (640x400 game view).
+10. **v1.4.0**: high detail: the 3D view and the automap at 640x400
+    (Smooth only); slime trails removed; the SD card's boot partition kept
+    read-only except while saving (done; verified on a Pi 4).
+11. **v1.5.0**: menu upgrades: key rebinding, music volume per soundfont,
+    options arranged by mode.
 12. **v1.6.0**: Sigil II and UMAPINFO add-ons.
-13. **v2.0.0**: LAN multiplayer between two Pis.
+13. **v1.7.0**: hardening: every optimisation and loose end tied up
+    before LAN play.
+14. **v2.0.0**: LAN multiplayer between two Pis.
 
 Later: gamepad support; the Pi 5 + Touch Display 2. The detailed plan is
 in [`docs/ROADMAP.md`](docs/ROADMAP.md).

@@ -461,6 +461,8 @@ typedef struct
 //
 // Now what is a visplane, anyway?
 // 
+#define VP_NONE		0xffff
+
 typedef struct visplane_s
 {
   fixed_t		height;
@@ -471,15 +473,17 @@ typedef struct visplane_s
   
   // leave pads for [minx-1]/[maxx+1]
   
-  byte		pad1;
+  // RDOOM: rows as unsigned short (hi-res has 400 rows); VP_NONE (all
+  // bits set) marks an unused column, as 0xff did
+  unsigned short	pad1;
   // Here lies the rub for all
   //  dynamic resize/change of resolution.
-  byte		top[SCREENWIDTH];
-  byte		pad2;
-  byte		pad3;
+  unsigned short	top[MAXSCREENWIDTH];
+  unsigned short	pad2;
+  unsigned short	pad3;
   // See above.
-  byte		bottom[SCREENWIDTH];
-  byte		pad4;
+  unsigned short	bottom[MAXSCREENWIDTH];
+  unsigned short	pad4;
 
   // RDOOM: next plane with the same hash key (R_FindPlane), in the
   // order they were made

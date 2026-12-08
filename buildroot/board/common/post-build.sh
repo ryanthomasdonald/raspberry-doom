@@ -5,10 +5,12 @@ set -eu
 
 # Mount the FAT boot partition at /boot so WADs and rdoom.env are visible.
 mkdir -p "${TARGET_DIR}/boot"
-# "flush": vfat writes data out early instead of holding it in memory.
-# (inittab runs fsck.fat on it first.)
+# Read-only: DOOM, the menu and the launcher make it writable only while
+# they write a file (src/platform/bootrw.h), so pulling the power leaves a
+# clean card that other computers trust. "flush": vfat writes data out
+# early instead of holding it in memory. (inittab runs fsck.fat first.)
 sed -i '/^\/dev\/mmcblk0p1/d' "${TARGET_DIR}/etc/fstab"
-echo '/dev/mmcblk0p1	/boot	vfat	defaults,noatime,flush,umask=022	0	0' \
+echo '/dev/mmcblk0p1	/boot	vfat	ro,noatime,flush,umask=022	0	0' \
 	>> "${TARGET_DIR}/etc/fstab"
 # The root filesystem is never remounted read-write (see inittab).
 sed -i 's|^/dev/root\([[:space:]]*/[[:space:]]*ext2[[:space:]]*\)rw,|/dev/root\1ro,|' \

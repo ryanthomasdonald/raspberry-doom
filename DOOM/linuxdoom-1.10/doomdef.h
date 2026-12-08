@@ -109,10 +109,21 @@ typedef enum
 // Defines suck. C sucks.
 // C++ might sucks for OOP, but it sure is a better C.
 // So there.
-#define SCREENWIDTH  320
-//SCREEN_MUL*BASE_WIDTH //320
-#define SCREENHEIGHT 200
-//(int)(SCREEN_MUL*BASE_WIDTH*INV_ASPECT_RATIO) //200
+//
+// RDOOM: hi-res. The frame buffer is SCREENWIDTH x SCREENHEIGHT: DOOM's
+// 320x200, or 640x400 with hires (Smooth only: RDOOM_HIRES). The 3D view
+// and the automap draw at the buffer's size; everything 2D (status bar,
+// menus, text, intermission, finale) keeps working in 320x200 coordinates
+// (ORIGWIDTH x ORIGHEIGHT) and is drawn at 2x by v_video.c. Arrays sized
+// by the screen use the MAX sizes.
+//
+#define ORIGWIDTH	320
+#define ORIGHEIGHT	200
+#define MAXSCREENWIDTH	(ORIGWIDTH*2)
+#define MAXSCREENHEIGHT	(ORIGHEIGHT*2)
+extern int	hires;		// 0 or 1: buffer pixels per 320x200 pixel, as a shift
+#define SCREENWIDTH	(ORIGWIDTH << hires)
+#define SCREENHEIGHT	(ORIGHEIGHT << hires)
 
 
 

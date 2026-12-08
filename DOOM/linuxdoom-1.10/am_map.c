@@ -219,8 +219,10 @@ static int 	grid = 0;
 static int 	leveljuststarted = 1; 	// kluge until AM_LevelInit() is called
 
 boolean    	automapactive = false;
-static int 	finit_width = SCREENWIDTH;
-static int 	finit_height = SCREENHEIGHT - 32;
+// RDOOM: the map draws at the buffer's size (finer in hi-res); set in
+// AM_LevelInit, as the size is only known at run time
+static int 	finit_width;
+static int 	finit_height;
 
 // location of window on screen
 static int 	f_x;
@@ -539,6 +541,8 @@ void AM_LevelInit(void)
     leveljuststarted = 0;
 
     f_x = f_y = 0;
+    finit_width = SCREENWIDTH;
+    finit_height = SCREENHEIGHT - (32 << hires);
     f_w = finit_width;
     f_h = finit_height;
 
@@ -1312,12 +1316,12 @@ void AM_drawMarks(void)
 	{
 	    //      w = SHORT(marknums[i]->width);
 	    //      h = SHORT(marknums[i]->height);
-	    w = 5; // because something's wrong with the wad, i guess
-	    h = 6; // because something's wrong with the wad, i guess
+	    w = 5 << hires; // because something's wrong with the wad, i guess
+	    h = 6 << hires; // because something's wrong with the wad, i guess
 	    fx = CXMTOF(markpoints[i].x);
 	    fy = CYMTOF(markpoints[i].y);
 	    if (fx >= f_x && fx <= f_w - w && fy >= f_y && fy <= f_h - h)
-		V_DrawPatch(fx, fy, FB, marknums[i]);
+		V_DrawPatch(fx >> hires, fy >> hires, FB, marknums[i]);	// RDOOM: 320x200 coords
 	}
     }
 

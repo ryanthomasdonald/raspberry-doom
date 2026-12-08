@@ -40,6 +40,10 @@ double rst_now(void);               /* monotonic seconds */
 void rst_add_logic(double seconds);   /* game logic (tics) this frame */
 void rst_add_display(double seconds); /* drawing + presenting this frame */
 void rst_frame(void);               /* once per presented frame */
+/* A level (or the intermission) is loading: the next presented frame
+ * carries that one-off work, done while the picture stands still, so it
+ * isn't counted in FPS or WORST (they're for stutter you can see). */
+void rst_loading(void);
 
 /* The simple level's lines (FPS, frame time, GAME, temperature), for the
  * engine to draw in its HUD font; returns 4, or 0 before the first second
