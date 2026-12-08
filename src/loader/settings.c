@@ -3,6 +3,7 @@
  */
 #define _GNU_SOURCE
 #include "settings.h"
+#include "../platform/bootrw.h"
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -224,6 +225,8 @@ static void put_quoted(FILE *f, const char *v)
     fputc('\'', f);
 }
 
+static int settings_write(const char *path, const char *tmp);
+
 int settings_save(void)
 {
     if (!dirty)
@@ -231,6 +234,14 @@ int settings_save(void)
     const char *path = settings_path();
     char tmp[1024];
     snprintf(tmp, sizeof(tmp), "%s.new", path);
+    rb_writable(1);         /* the card is read-only otherwise (bootrw.h) */
+    int r = settings_write(path, tmp);
+    rb_writable(0);         /* read-only again: flushed, the card clean */
+    return r;
+}
+
+static int settings_write(const char *path, const char *tmp)
+{
     FILE *f = fopen(tmp, "w");
     if (!f) {
         perror(tmp);

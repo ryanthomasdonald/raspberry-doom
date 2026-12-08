@@ -61,7 +61,23 @@ export HOME=/boot/rdoom
 export DOOMWADDIR=/boot/WADs
 export RDOOM_SOUNDFONT_DIR=/boot/SoundFonts
 export RDOOM_SAVEDIR="$HOME/saves"
-mkdir -p "$RDOOM_SAVEDIR" 2>/dev/null
+
+# The boot partition is mounted read-only (fstab) and made writable only
+# while a file is written: DOOM and the menu do so themselves (bootrw.h,
+# given RDOOM_BOOT_MOUNT), this script with boot_rw. Only on the device
+# (never remount a PC's /boot while testing on one).
+if [ -e /etc/rdoom-version ]; then
+	export RDOOM_BOOT_MOUNT=/boot
+fi
+boot_rw() {	# boot_rw rw|ro
+	[ -n "${RDOOM_BOOT_MOUNT:-}" ] && mount -o "remount,$1" "$RDOOM_BOOT_MOUNT" 2>/dev/null
+	return 0
+}
+if [ ! -d "$RDOOM_SAVEDIR" ]; then
+	boot_rw rw
+	mkdir -p "$RDOOM_SAVEDIR" 2>/dev/null
+	boot_rw ro
+fi
 cd "$RDOOM_SAVEDIR" 2>/dev/null || cd /
 
 # Sound: the Pi 4 jack's driver sits on the GPU's vchiq bus, which only
@@ -111,6 +127,7 @@ run_doom() {
 	# shellcheck disable=SC2086 # RDOOM_ARGS is deliberately word-split
 	/usr/games/rdoom $RDOOM_ARGS "$@" > /tmp/rdoom.log 2>&1
 	st=$?
+	boot_rw ro	# (in case DOOM died mid-write)
 	cpu_governor ondemand
 	if [ $st -ne 0 ]; then
 		printf '\033[?25h' > /dev/tty1 2>/dev/null
@@ -158,8 +175,10 @@ if [ "$MODE" = loader ]; then
 			# written safely (the power can be pulled any time):
 			# a temporary file, flushed, renamed over the old one
 			if [ "$(cat "$LAST" 2>/dev/null)" != "$wad" ]; then
+				boot_rw rw
 				echo "$wad" > "$LAST.tmp" 2>/dev/null && sync \
 					&& mv -f "$LAST.tmp" "$LAST" && sync
+				boot_rw ro
 			fi
 			if [ "$kind" = PWAD ] && [ -n "$base" ]; then
 				run_doom -iwad "$base" -file "$wad"

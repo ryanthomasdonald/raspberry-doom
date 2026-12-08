@@ -63,6 +63,7 @@ static const char rcsid[] = "$Id: d_main.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include "m_argv.h"
 #include "m_misc.h"
 #include "m_menu.h"
+#include "bootrw.h"	// src/platform
 #include "stats.h"	// src/platform
 
 #include "i_system.h"
@@ -994,9 +995,14 @@ static void D_SetSaveDir (void)
     if (!n)
 	strcpy (name, "other");
 
-    mkdir (base, 0777);
     snprintf (dir, sizeof(dir), "%s/%s", base, name);
-    mkdir (dir, 0777);
+    if (access (dir, F_OK) != 0)	// RDOOM: the card is read-only otherwise
+    {
+	rb_writable (1);
+	mkdir (base, 0777);
+	mkdir (dir, 0777);
+	rb_writable (0);
+    }
     if (chdir (dir) == 0)
 	printf ("D_SetSaveDir: savegames in %s\n", dir);
     else

@@ -401,9 +401,14 @@ frames bit-identical to the x86-64 build.
   level exactly (every object's position, health and state), and keeps
   running cleanly under AddressSanitizer.
 * **Power-off**: there is no shutdown step: just pull the plug. The system
-  partition is read-only, and savegames and settings are written to a
-  temporary file, flushed and renamed over the old one, so a cut mid-save
-  keeps the previous save.
+  partition is read-only, and so is the `RDOOMBOOT` partition except for
+  the moment a save or a setting is written: then it is made writable,
+  the file is written to a temporary file, flushed and renamed over the
+  old one, and the partition goes read-only again (which also clears
+  FAT's "in use" mark). So a cut mid-save keeps the previous save, and a
+  cut at any other time leaves a card any computer reads without
+  complaint. (Until v1.4.0 the partition stayed writable, and a card
+  unplugged that way could make macOS refuse to read a recent save.)
 * **Smooth framerate**: DOOM's game logic always runs at 35 tics per
   second. By default (`RDOOM_UNCAPPED=1`) a frame is drawn on every display
   refresh, showing things, floors, the view and the weapon part of the way
