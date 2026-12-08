@@ -421,6 +421,14 @@ frames bit-identical to the x86-64 build.
   the next tic will turn the player. The screen melt, scrolling walls and
   the automap's scrolling are smooth too. Classic (`RDOOM_UNCAPPED=0`) is
   vanilla throughout: 35 FPS, nothing smoothed.
+* **Slime trails**: the points where the map's node builder split lines
+  are stored rounded to whole units, a unit or two off their lines; the
+  renderer then misjudged some wall pieces, drawing thin streaks ("slime
+  trails") and, standing right next to a line, full-height one-pixel
+  lines (SIGIL's first room shows one). As in PrBoom+ and Crispy Doom,
+  those points are moved back onto their lines when a level loads, in
+  every mode. Only points no line uses are moved, so gameplay and demos
+  are unchanged.
 * **Moving floors** (stairs, lifts, crushers) grind one at a time, as in
   id's own Linux release: a long staircase no longer starts loud and fades
   step by step as the steps stop (the nearest step still moving plays).
