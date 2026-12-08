@@ -15,6 +15,7 @@ group, **X.0.0** a milestone.
 | v1.4.0 | Hi-res rendering |
 | v1.5.0 | Launcher upgrades (menu revamp) |
 | v1.6.0 | Sigil II + UMAPINFO |
+| v1.7.0 | Hardening: optimisations, loose ends |
 | **v2.0.0** | **LAN multiplayer** |
 
 After v2.0.0: gamepad support; two keys per action; multiplayer
@@ -174,6 +175,23 @@ stats show the scaler spread over the cores (SCALE and GAME down).
 *Moved ahead of the launcher upgrades (the user's call, 2026-12-08): all
 the functionality goes in first, so the menu revamp (now v1.5.0) can
 arrange every option at once, knowing which ones apply in which mode.*
+
+*Built on `claude/v1.4-hires`: SCREENWIDTH/SCREENHEIGHT are run-time
+(320x200, or 640x400 with RDOOM_HIRES in Smooth only); 2D keeps 320x200
+coordinates and v_video.c draws it at 2x; visplanes 16-bit; light shift
++1 in hi-res; the weapon scales from 320; the melt runs on the 320x200
+grid. 320x200 frames bit-identical to v1.3.0 (408 frames, 3 demos x 4
+view sizes). Video > DETAIL: CLASSIC / HIGH 640X400 (greyed in Classic).
+Pi 4, 1080p 4:3, SIGIL E5M1's big room (user): RENDER 1.5 -> 2.8 ms,
+SCALE 3.4 -> 6.0 ms, GAME 29% -> 52%, HELPERS 3x 49% -> 94%, 60 FPS.
+Found and fixed on the way: low detail crashed (R_DrawColumnLow doubled
+dc_x per post), two table reads out of bounds (angles past 180 degrees,
+the view's edge column); a level start's ~10 ms (one refresh, every
+mode) left out of FPS/WORST; WADs read into the page cache at startup;
+slime trails (split points projected onto their lines, every mode, the
+user's call: the full-height lines in SIGIL); RDOOMBOOT read-only except
+while a file is written (a pulled plug had left macOS unable to read a
+fresh save). Hi-res scaling cost: left for v1.7.0.*
 
 **Goal**: the 3D view at 640x400 (twice the detail each way), with the
 status bar, menus and text at 320x200 as now, like Crispy Doom's hi-res
@@ -385,6 +403,24 @@ netem` on the host); a full match on two Pis.
 **Done when**: two Pis find each other, start a deathmatch and a co-op
 game from the menu, play a full level without desync, and both get back
 to the menu cleanly when one quits or the cable is pulled.
+
+---
+
+## v1.7.0: Hardening
+
+**Goal**: before LAN play, every optimisation and loose end tied up, so
+both Pis have the best chance (the user's plan, during v1.4.0).
+
+**Work** (collected as we go)
+1. Hi-res scaling cost: SCALE 3.4 -> 6.0 ms in hi-res at 1080p (the
+   640-wide source makes nearly every source pixel a filtered seam).
+   Candidates: precomputed seam mixes per weight, cheaper seams where
+   the 2x source makes the filter's edges invisible.
+2. The intermittent ThreadSanitizer report (once in ~40 full runs,
+   under load, during v1.4.0): stacks are printed now; chase it if seen.
+3. E1M1-style slime trails at linedef-shared points (v1.4.0's fix moves
+   only points no linedef uses; PrBoom+'s looser rule, with demo tests).
+4. Anything else the stats or testing turn up.
 
 ---
 

@@ -210,7 +210,8 @@ badge takes the place of id's logo; both are drawn by the menu itself:
   works too. Add-ons with episode 6 or later are refused.
 * **Options**: three pages of settings, changed with Left/Right (or Enter)
   and saved when you leave the page:
-  * **Video**: frame rate (smooth 60 / classic 35), mouse novert, stats
+  * **Video**: frame rate (smooth 60 / classic 35), detail (classic /
+    high 640x400, Smooth only), mouse novert, stats
     (off / simple / verbose, see below), scaling (4:3 / square pixels)
   * **Audio**: music on/off, soundfont (Auto or any `.sf2` in
     `SoundFonts/`), music level, reverb on/off, reverb amount
@@ -264,6 +265,7 @@ when you quit DOOM).
 | `RDOOM_MODE` | display mode, e.g. `1920x1080`; empty = automatic: the screen's own, except 4K screens and modes below 50 Hz, which get the largest mode up to 2560x1600 at 60 Hz |
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
 | `RDOOM_UNCAPPED` | `1` (default) = smooth framerate: one frame per display refresh (60 FPS at 60 Hz), interpolated between DOOM's 35 Hz game tics; `0` = classic 35 FPS |
+| `RDOOM_HIRES` | `0` (default) = DOOM's 320x200; `1` = high detail: the 3D view and the automap at 640x400, status bar, menus and text as they were (Smooth only: ignored in Classic) |
 | `RDOOM_SCALE_BANDS` | how many CPU cores scale each frame to the screen at once, `1`-`4` (default: all four; `1` = only DOOM's own core) |
 | `RDOOM_CPU_GOVERNOR` | the CPU clock policy while DOOM runs: `performance` (default: full clock, steadier frame times) or `ondemand` (drops the clock between frames; the menu always uses it) |
 | `RDOOM_STATS` | `off` (default); `simple` = FPS, frame time, GAME and temperature in DOOM's own font, top right; `verbose` = the stats panel (below). The older `RDOOM_SHOW_FPS=1` means `simple` |
@@ -465,11 +467,15 @@ frames bit-identical to the x86-64 build.
    temperature, clock, load and throttling, RAM, the music synth's load.
 9. **v1.3.0**: smooth motion at 60 Hz: mouse turning every frame, the
    screen melt and scrolling walls.
-10. **v1.4.0**: high-resolution rendering (640x400 game view).
+10. **v1.4.0**: high detail: the 3D view and the automap at 640x400
+    (Smooth only); slime trails removed; the SD card's boot partition kept
+    read-only except while saving (done; verified on a Pi 4).
 11. **v1.5.0**: menu upgrades: key rebinding, music volume per soundfont,
     options arranged by mode.
 12. **v1.6.0**: Sigil II and UMAPINFO add-ons.
-13. **v2.0.0**: LAN multiplayer between two Pis.
+13. **v1.7.0**: hardening: every optimisation and loose end tied up
+    before LAN play.
+14. **v2.0.0**: LAN multiplayer between two Pis.
 
 Later: gamepad support; the Pi 5 + Touch Display 2. The detailed plan is
 in [`docs/ROADMAP.md`](docs/ROADMAP.md).
