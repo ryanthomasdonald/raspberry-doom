@@ -413,6 +413,11 @@ to the menu cleanly when one quits or the cable is pulled.
   one-off test.
 - 1920x1200 monitor (arriving): re-check the exact 5x6 path, no release
   needed.
+- **RAM budget** (the user's call, during v1.4.0): spend RAM where it
+  buys smoothness (WADs read into the page cache at startup, caches,
+  precomputed tables), but keep the whole system under 1 GB, so every
+  Pi 4 (1 GB models included) runs every build. The verbose stats' RAM
+  line is the check: ~145 MB used in SIGIL with hi-res (v1.4.0 dev).
 
 ## Every release
 
