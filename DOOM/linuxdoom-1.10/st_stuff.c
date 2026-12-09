@@ -684,7 +684,9 @@ ST_Responder (event_t* ev)
       
       if (gamemode == commercial)
       {
-	epsd = 0;
+	// RDOOM: 1 (linuxdoom's 0 failed the check below: IDCLEV never
+	// worked in DOOM II; the DOS release had 1)
+	epsd = 1;
 	map = (buf[0] - '0')*10 + buf[1] - '0';
       }
       else
@@ -701,8 +703,9 @@ ST_Responder (event_t* ev)
 	return false;
       
       // Ohmygod - this is not going to work.
+      // RDOOM: and SIGIL's and SIGIL II's episodes (gameepisodes)
       if ((gamemode == retail)
-	  && ((epsd > 4) || (map > 9)))
+	  && ((epsd > gameepisodes) || (map > 9)))
 	return false;
 
       if ((gamemode == registered)
@@ -716,6 +719,18 @@ ST_Responder (event_t* ev)
       if ((gamemode == commercial)
 	&& (( epsd > 1) || (map > 34)))
 	return false;
+
+      // RDOOM: only to a map the WADs have (an add-on with five maps:
+      // IDCLEV06 would stop the game with "W_GetNumForName")
+      {
+	char lump[9];
+	if (gamemode == commercial)
+	  snprintf (lump, sizeof(lump), "MAP%02d", map);
+	else
+	  snprintf (lump, sizeof(lump), "E%dM%d", epsd, map);
+	if (W_CheckNumForName (lump) < 0)
+	  return false;
+      }
 
       // So be it.
       plyr->message = DEH_String (STSTR_CLEV);
