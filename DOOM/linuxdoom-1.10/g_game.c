@@ -30,6 +30,7 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include "doomdef.h" 
 #include "stats.h"	// RDOOM (src/platform)
 #include "doomstat.h"
+#include "deh.h"	// RDOOM
 
 #include "z_zone.h"
 #include "f_finale.h"
@@ -542,6 +543,8 @@ void G_DoLoadLevel (void)
     int             i; 
 
     rst_loading ();	// RDOOM: stats: the next frame carries the load
+    // RDOOM: an episode-only add-on's DEHACKED changes, or the base game's
+    DEH_SetEpisode (gamemode == commercial ? 0 : gameepisode);
 
     // Set the sky map.
     // First thing, we have a dummy sky texture name,
@@ -915,11 +918,11 @@ void G_PlayerReborn (int player)
  
     p->usedown = p->attackdown = true;	// don't do anything immediately 
     p->playerstate = PST_LIVE;       
-    p->health = MAXHEALTH; 
+    p->health = deh_initial_health;	// RDOOM: DEHACKED (100)
     p->readyweapon = p->pendingweapon = wp_pistol; 
     p->weaponowned[wp_fist] = true; 
     p->weaponowned[wp_pistol] = true; 
-    p->ammo[am_clip] = 50; 
+    p->ammo[am_clip] = deh_initial_bullets;	// RDOOM: DEHACKED (50)
 	 
     for (i=0 ; i<NUMAMMO ; i++) 
 	p->maxammo[i] = maxammo[i]; 
@@ -1072,14 +1075,15 @@ void G_ScreenShot (void)
 // RDOOM: [6]: episode 4 read past the end of the old [4] (unseen: the
 // intermission shows no par for it); episode 5 is SIGIL's, from its
 // DEHACKED lump.
-int pars[6][10] = 
+int pars[7][10] = 
 { 
     {0}, 
     {0,30,75,120,90,165,180,180,30,165}, 
     {0,90,90,90,120,90,360,240,30,170}, 
     {0,90,45,90,150,90,90,165,30,135},
     {0},
-    {0,90,150,360,420,780,420,780,300,660}
+    {0,90,150,360,420,780,420,780,300,660},
+    {0}		// episode 6 (SIGIL II): from its UMAPINFO / DEHACKED
 }; 
 
 // DOOM II Par Times
@@ -1219,6 +1223,10 @@ void G_DoCompleted (void)
 	wminfo.partime = 35*cpars[gamemap-1]; 
     else
 	wminfo.partime = 35*pars[gameepisode][gamemap]; 
+    // RDOOM: a DEHACKED [PARS] entry wins
+    i = DEH_Par (gamemode == commercial ? 0 : gameepisode, gamemap);
+    if (i >= 0)
+	wminfo.partime = 35*i;
     wminfo.pnum = consoleplayer; 
  
     for (i=0 ; i<MAXPLAYERS ; i++) 
@@ -1444,7 +1452,7 @@ void G_DoSaveGame (void)
     savedescription[0] = 0;		 
 	 
     // RDOOM: vanilla said "game saved" even when the write failed
-    players[consoleplayer].message = saved ? GGSAVED : (char*)"GAME NOT SAVED: CAN'T WRITE TO THE SD CARD";
+    players[consoleplayer].message = saved ? DEH_String (GGSAVED) : (char*)"GAME NOT SAVED: CAN'T WRITE TO THE SD CARD";
 
     // draw the pattern into the back screen
     R_FillBackScreen ();	

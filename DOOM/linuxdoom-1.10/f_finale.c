@@ -29,6 +29,7 @@ rcsid[] = "$Id: f_finale.c,v 1.5 1997/02/03 21:26:34 b1 Exp $";
 
 // Functions.
 #include "i_system.h"
+#include "deh.h"	// RDOOM
 #include "m_swap.h"
 #include "z_zone.h"
 #include "v_video.h"
@@ -219,6 +220,7 @@ void F_StartFinale (void)
 	finaletext = c1text;  // FIXME - other text, music?
 	break;
     }
+    finaletext = DEH_String (finaletext);	// RDOOM: DEHACKED text
     
     finalestage = 0;
     finalecount = 0;
@@ -607,7 +609,7 @@ void F_CastDrawer (void)
     // erase the entire screen to a background
     V_DrawPatch (0,0,0, W_CacheLumpName ("BOSSBACK", PU_CACHE));
 
-    F_CastPrint (castorder[castnum].name);
+    F_CastPrint (DEH_String (castorder[castnum].name));
     
     // draw the current frame in the middle of the screen
     sprdef = &sprites[caststate->sprite];

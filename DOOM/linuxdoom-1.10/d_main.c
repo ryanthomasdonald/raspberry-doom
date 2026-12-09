@@ -46,6 +46,7 @@ static const char rcsid[] = "$Id: d_main.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 
 #include "doomdef.h"
 #include "doomstat.h"
+#include "deh.h"	// RDOOM
 
 #include "dstrings.h"
 #include "sounds.h"
@@ -1281,6 +1282,7 @@ void D_DoomMain (void)
     printf ("W_Init: Init WADfiles.\n");
     W_InitMultipleFiles (wadfiles);
     D_SetSaveDir ();
+    DEH_Init ();	// RDOOM: DEHACKED lumps and -deh files
     
 
     // Check for -file in shareware

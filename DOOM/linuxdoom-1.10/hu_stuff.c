@@ -38,6 +38,7 @@ rcsid[] = "$Id: hu_stuff.c,v 1.4 1997/02/03 16:47:52 b1 Exp $";
 #include "s_sound.h"
 
 #include "doomstat.h"
+#include "deh.h"	// RDOOM
 
 // Data.
 #include "dstrings.h"
@@ -467,6 +468,7 @@ void HU_Start(void)
 	 break;
     }
     
+    s = DEH_String (s);		// RDOOM: DEHACKED level names
     while (*s)
 	HUlib_addCharToTextLine(&w_title, *(s++));
 
@@ -589,7 +591,7 @@ void HU_queueChatChar(char c)
 {
     if (((head + 1) & (QUEUESIZE-1)) == tail)
     {
-	plr->message = HUSTR_MSGU;
+	plr->message = DEH_String (HUSTR_MSGU);
     }
     else
     {
@@ -686,15 +688,15 @@ boolean HU_Responder(event_t *ev)
 		    {
 			num_nobrainers++;
 			if (num_nobrainers < 3)
-			    plr->message = HUSTR_TALKTOSELF1;
+			    plr->message = DEH_String (HUSTR_TALKTOSELF1);
 			else if (num_nobrainers < 6)
-			    plr->message = HUSTR_TALKTOSELF2;
+			    plr->message = DEH_String (HUSTR_TALKTOSELF2);
 			else if (num_nobrainers < 9)
-			    plr->message = HUSTR_TALKTOSELF3;
+			    plr->message = DEH_String (HUSTR_TALKTOSELF3);
 			else if (num_nobrainers < 32)
-			    plr->message = HUSTR_TALKTOSELF4;
+			    plr->message = DEH_String (HUSTR_TALKTOSELF4);
 			else
-			    plr->message = HUSTR_TALKTOSELF5;
+			    plr->message = DEH_String (HUSTR_TALKTOSELF5);
 		    }
 		}
 	    }

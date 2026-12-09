@@ -57,6 +57,7 @@ rcsid[] = "$Id: m_menu.c,v 1.7 1997/02/03 22:45:10 b1 Exp $";
 #include "s_sound.h"
 
 #include "doomstat.h"
+#include "deh.h"	// RDOOM
 
 // Data.
 #include "sounds.h"
@@ -597,7 +598,7 @@ void M_LoadGame (int choice)
 {
     if (netgame)
     {
-	M_StartMessage(LOADNET,NULL,false);
+	M_StartMessage(DEH_String (LOADNET),NULL,false);
 	return;
     }
 	
@@ -662,7 +663,7 @@ void M_SaveGame (int choice)
 {
     if (!usergame)
     {
-	M_StartMessage(SAVEDEAD,NULL,false);
+	M_StartMessage(DEH_String (SAVEDEAD),NULL,false);
 	return;
     }
 	
@@ -731,13 +732,13 @@ void M_QuickLoad(void)
 {
     if (netgame)
     {
-	M_StartMessage(QLOADNET,NULL,false);
+	M_StartMessage(DEH_String (QLOADNET),NULL,false);
 	return;
     }
 	
     if (quickSaveSlot < 0)
     {
-	M_StartMessage(QSAVESPOT,NULL,false);
+	M_StartMessage(DEH_String (QSAVESPOT),NULL,false);
 	return;
     }
     sprintf(tempstring,QLPROMPT,savegamestrings[quickSaveSlot]);
@@ -876,7 +877,7 @@ void M_NewGame(int choice)
 {
     if (netgame && !demoplayback)
     {
-	M_StartMessage(NEWGAME,NULL,false);
+	M_StartMessage(DEH_String (NEWGAME),NULL,false);
 	return;
     }
 	
@@ -910,7 +911,7 @@ void M_ChooseSkill(int choice)
 {
     if (choice == nightmare)
     {
-	M_StartMessage(NIGHTMARE,M_VerifyNightmare,true);
+	M_StartMessage(DEH_String (NIGHTMARE),M_VerifyNightmare,true);
 	return;
     }
 	
@@ -923,7 +924,7 @@ void M_Episode(int choice)
     if ( (gamemode == shareware)
 	 && choice)
     {
-	M_StartMessage(SWSTRING,NULL,false);
+	M_StartMessage(DEH_String (SWSTRING),NULL,false);
 	M_SetupNextMenu(&ReadDef1);
 	return;
     }
@@ -984,9 +985,9 @@ void M_ChangeMessages(int choice)
     showMessages = 1 - showMessages;
 	
     if (!showMessages)
-	players[consoleplayer].message = MSGOFF;
+	players[consoleplayer].message = DEH_String (MSGOFF);
     else
-	players[consoleplayer].message = MSGON ;
+	players[consoleplayer].message = DEH_String (MSGON);
 
     message_dontfuckwithme = true;
 }
@@ -1016,11 +1017,11 @@ void M_EndGame(int choice)
 	
     if (netgame)
     {
-	M_StartMessage(NETEND,NULL,false);
+	M_StartMessage(DEH_String (NETEND),NULL,false);
 	return;
     }
 	
-    M_StartMessage(ENDGAME,M_EndGameResponse,true);
+    M_StartMessage(DEH_String (ENDGAME),M_EndGameResponse,true);
 }
 
 
@@ -1108,11 +1109,11 @@ void M_QuitDOOM(int choice)
   // glued messages together into lines too long for M_Drawer (the cause of
   // a "buffer overflow detected" abort when quitting).
   if (language != english )
-    sprintf(endstring,"%s\n\n"DOSY, endmsg[0] );
+    sprintf(endstring,"%s\n\n"DOSY, DEH_String (endmsg[0]));
   else if (gamemode == commercial)
-    sprintf(endstring,"%s\n\n"DOSY, endmsg[8 + gametic % 7]);
+    sprintf(endstring,"%s\n\n"DOSY, DEH_String (endmsg[8 + gametic % 7]));
   else
-    sprintf(endstring,"%s\n\n"DOSY, endmsg[1 + gametic % 7]);
+    sprintf(endstring,"%s\n\n"DOSY, DEH_String (endmsg[1 + gametic % 7]));
   
   M_StartMessage(endstring,M_QuitResponse,true);
 }
@@ -1151,9 +1152,9 @@ void M_ChangeDetail(int choice)
     /*R_SetViewSize (screenblocks, detailLevel);
 
     if (!detailLevel)
-	players[consoleplayer].message = DETAILHI;
+	players[consoleplayer].message = DEH_String (DETAILHI);
     else
-	players[consoleplayer].message = DETAILLO;*/
+	players[consoleplayer].message = DEH_String (DETAILLO);*/
 }
 
 
