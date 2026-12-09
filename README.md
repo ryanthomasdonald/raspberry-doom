@@ -486,10 +486,12 @@ frames bit-identical to the x86-64 build.
     read-only except while saving (done; verified on a Pi 4).
 11. **v1.5.0**: menu upgrades: key rebinding, music volume per soundfont,
     options arranged by mode.
-12. **v1.6.0**: Sigil II and UMAPINFO add-ons.
-13. **v1.7.0**: hardening: every optimisation and loose end tied up
+12. **v1.6.0**: add-ons: SIGIL II as episode 6, community WADs dropped
+    in as folders (UMAPINFO, DEHACKED, limit-removing maps).
+13. **v1.7.0**: Boom compatibility (most of today's community maps).
+14. **v1.8.0**: hardening: every optimisation and loose end tied up
     before LAN play.
-14. **v2.0.0**: LAN multiplayer between two Pis.
+15. **v2.0.0**: LAN multiplayer between two Pis.
 
 Later: gamepad support; the Pi 5 + Touch Display 2. The detailed plan is
 in [`docs/ROADMAP.md`](docs/ROADMAP.md).

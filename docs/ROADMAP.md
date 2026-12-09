@@ -14,8 +14,9 @@ group, **X.0.0** a milestone.
 | v1.3.0 | Smooth motion at 60 Hz (+ multi-core scaler) |
 | v1.4.0 | Hi-res rendering |
 | v1.5.0 | Launcher upgrades (menu revamp) |
-| v1.6.0 | Sigil II + UMAPINFO |
-| v1.7.0 | Hardening: optimisations, loose ends |
+| v1.6.0 | Add-ons: Sigil II, UMAPINFO, DEHACKED, limit-removing maps, mod folders |
+| v1.7.0 | Boom compatibility |
+| v1.8.0 | Hardening: optimisations, loose ends |
 | **v2.0.0** | **LAN multiplayer** |
 
 After v2.0.0: gamepad support; two keys per action; multiplayer
@@ -191,7 +192,7 @@ mode) left out of FPS/WORST; WADs read into the page cache at startup;
 slime trails (split points projected onto their lines, every mode, the
 user's call: the full-height lines in SIGIL); RDOOMBOOT read-only except
 while a file is written (a pulled plug had left macOS unable to read a
-fresh save). Hi-res scaling cost: left for v1.7.0.*
+fresh save). Hi-res scaling cost: left for v1.8.0 (hardening).*
 
 **Goal**: the 3D view at 640x400 (twice the detail each way), with the
 status bar, menus and text at 320x200 as now, like Crispy Doom's hi-res
@@ -305,50 +306,90 @@ survives reboots; switching soundfonts brings back each one's level.
 
 ---
 
-## v1.6.0: Sigil II + UMAPINFO
+## v1.6.0: Add-ons (Sigil II, UMAPINFO, DEHACKED, limit-removing, mod folders)
 
-**Goal**: add-ons that describe themselves with UMAPINFO (episodes,
-level names, music, skies, intermission and ending screens) play as
-their authors intended; SIGIL II becomes episode 6 of The Ultimate Doom.
+**Goal**: community add-ons go on the card as downloaded (unzipped, one
+folder each) and play; SIGIL II becomes episode 6 of The Ultimate Doom.
+
+**Planning pass** (the user's "top-10 smattering" of Doomworld
+favourites, plus SIGIL II, analysed before coding; kept in the
+scratchpad only): no total conversions; every `.exe` was a DOS
+installer, launcher or patcher for the DOS game. What they need:
+
+| Add-on | Needs |
+|---|---|
+| SIGIL II | episode 6, UMAPINFO, DEHACKED lump, add-on flats |
+| Alien Vendetta (+ AV.DEH, AVMOVFIX.WAD) | limit-removing, .deh |
+| Eternal Doom | limit-removing |
+| Deus Vult | limit-removing (MAP05: 41,467 sidedefs, 188 KB blockmap) |
+| UAC Dead (E1M8), NUTS | vanilla / limit-removing |
+| Sky May Be | ships as a RAR self-extractor: unpack on a computer |
+| Speed of Doom, Community Chest 2, Ancient Aliens | Boom (v1.7.0) |
+| The Void | ZDoom only (Hexen-format map, DECORATE): not planned |
+
+**Decided** (user):
+1. Split: v1.6.0 is everything short of Boom; Boom compatibility is
+   v1.7.0. v1.6.0's release notes say which kinds of community WADs
+   won't work until then (Boom, MBF/MBF21) and which never will here
+   (ZDoom/GZDoom-only, Hexen/UDMF maps).
+2. No `.zip` reading: the user unzips on a computer, so they know what
+   they are putting on the card. RAR and self-extracting `.exe`
+   archives likewise.
+3. The base game plays exactly as before: an add-on that only adds
+   episodes (SIGIL II) has its DEHACKED changes apply in its own
+   episodes only (SIGIL II's 9000-HP Spider Mastermind is E6M8's, not
+   E3M8's).
+4. Both Sigils at once: "DOOM + SIGIL + SIGIL II" (episodes 5 and 6).
 
 **Work**
-1. *UMAPINFO parser* (the format modern ports share): per map
-   `levelname`, `label`, `author`, `music`, `skytexture`, `next`,
-   `nextsecret`, `partime`, `levelpic`, `enterpic`, `exitpic`,
-   `interbackdrop`, `intertext`, `intertextsecret`, `intermusic`,
-   `endpic`, `endgame`, `endbunny`, `endcast`, `nointermission`,
-   `episode` (menu entries: picture, name, key), `bossaction`.
-   Unknown keys ignored with a log line.
-2. *Engine plumbing*: replace the hard-coded episode-5 data (names,
-   pars, secret exits, sky, music, intermission, ending) with UMAPINFO
-   lookups; Sigil's built-in data becomes an internal UMAPINFO used
-   when SIGIL.WAD has none (or kept as Sigil's own lump if it has one).
-3. *Episodes*: up to 6+ in the episode menu (menu layout for 6 entries
-   on the 320x200 screen), more than 9 maps per episode if UMAPINFO
-   says so.
-4. *Loader*: an add-on with UMAPINFO goes to the IWAD its maps need;
-   episode 6 accepted; SIGIL II (and its compat version) on The
-   Ultimate Doom; both Sigils at once (episode 5 and 6 together).
-5. *Sigil II specifics*: its music lumps (MIDI) and any engine features
-   it relies on (to check against the WAD: the user will supply it,
-   kept only in the scratchpad like SIGIL.WAD).
+1. *Limit-removing maps*: map indices read unsigned (vertices,
+   sidedefs, sectors, segs; 0xFFFF = no sidedef); blockmap offsets
+   unsigned, and the blockmap rebuilt when it is missing or too big for
+   16-bit offsets.
+2. *Add-on flats and sprites*: every WAD's F_START..F_END and
+   S_START..S_END (and FF_/SS_ variants) merged into one range, as
+   limit-removing ports do (vanilla saw only the last WAD's: DeuSF.EXE
+   existed for this); a replaced sprite wins over the original.
+3. *DEHACKED / BEX*: the add-on's DEHACKED lump and a `.deh`/`.bex` next
+   to it: Thing, Frame, Weapon, Ammo, Pointer, Sound, Sprite, Text, Misc,
+   Cheat; BEX [STRINGS], [PARS], [CODEPTR] (vanilla code pointers only).
+4. *UMAPINFO*: per map levelname, label, author, music, skytexture,
+   next, nextsecret, partime, levelpic, enterpic, exitpic, intertext,
+   intertextsecret, interbackdrop, intermusic, endpic, endgame,
+   endbunny, endcast, nointermission, episode, bossaction (vanilla
+   specials). Unknown keys ignored.
+5. *Episode 6*: up to 6 episodes in the menu; SIGIL II's data (names,
+   pars, secret exit, sky, music, intermission, ending) from its
+   UMAPINFO; SIGIL (E5) keeps its built-in data.
+6. *Loader, mod folders*: a folder under WADS is one add-on: its main
+   WAD (most maps), small map-fix WADs (only maps, all replacing the
+   main WAD's) loaded after it, a matching `.deh`/`.bex`; `.exe`,
+   `.bat`, `.txt`, demos ignored; other WADs in the folder listed as
+   their own entries. Entries that can't run are greyed with the
+   reason: NEEDS BOOM (V1.7.0), ZDOOM ONLY, UNPACK ON A COMPUTER.
 
-**Decided (goal)**: both Sigils together as episodes 5 and 6 of one
-game: they're "unofficially official" episodes. The final call once the
-lift is known (the loader then starts one game with several add-ons:
-`-file SIGIL.WAD SIGIL_II.WAD`, and needs a way to show and pick that
-pair).
+**Tests**: DEHACKED and UMAPINFO parser tests (malformed input, ASan);
+every analysed add-on loads its first map and a few tics headless;
+SIGIL II's E6M1 through the episode menu; base-game demos unchanged
+with SIGIL II loaded; Deus Vult MAP05 loads.
 
-**Risks**: UMAPINFO features that need engine features we don't have
-(bossaction variants, custom intermission animations). Scope: support
-what SIGIL / SIGIL II and other popular vanilla-compatible add-ons use.
+**Done when**: SIGIL and SIGIL II play start to finish on the Pi with
+their own names, music, skies, intermissions and endings; AV, Eternal
+and Deus Vult play from folders dropped in as downloaded.
 
-**Tests**: parser unit tests (the spec's examples, malformed input);
-the episode-5 walk rewritten on UMAPINFO (same results as today);
-stand-in episode-6 walk; ASan.
+---
 
-**Done when**: SIGIL and SIGIL II both play start to finish on the Pi
-with their own names, music, skies, intermissions and endings.
+## v1.7.0: Boom compatibility
+
+**Goal**: the Boom-format add-ons most of today's community maps use
+(Speed of Doom, Community Chest 2, Ancient Aliens in the user's set).
+
+**Work** (outline, to plan after v1.6.0): generalized linedef and
+sector specials; Boom line/sector extras (scrollers, friction, pushers,
+transfers: 242 fake floors, 260 translucency, 271/272 skies); ANIMATED
+and SWITCHES lumps; extended nodes (XNOD/ZNOD); MBF additions (code
+pointers, friends), MBF21 if the lift allows; Classic mode stays
+vanilla-exact for vanilla maps (demo tests).
 
 ---
 
@@ -437,9 +478,9 @@ to the menu cleanly when one quits or the cable is pulled.
 
 ---
 
-## v1.7.0: Hardening
+## v1.8.0: Hardening
 
-**Goal**: before LAN play, every optimisation and loose end tied up, so
+**Goal**: before LAN play (after Boom, so it covers that code too), every optimisation and loose end tied up, so
 both Pis have the best chance (the user's plan, during v1.4.0).
 
 **Work** (collected as we go)

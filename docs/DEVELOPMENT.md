@@ -27,10 +27,9 @@ soundfont; Video by mode; doom1.wad marked SHAREWARE; a Multiplayer
 trails, read-only RDOOMBOOT. v1.3.0 (`49b724b`, #12): Smooth motion.
 v1.2.0 (`8667ff6`, #11): stats. v1.1.0 (`d191a8c`, #10): 4:3. v1.0.0
 (`9f74a2f`): the MVP. All verified on a Pi 4 by the user. Next:
-**v1.6.0, add-ons (SIGIL II + UMAPINFO)**: first, a planning pass with the
-user over the community WADs they downloaded from doomworld.com, to make
-add-ons as drag-and-drop as possible. Then v1.7.0 (hardening), v2.0.0
-(LAN). RAM budget: the whole system under 1 GB (every Pi 4).
+**v1.6.0, add-ons**: SIGIL II, UMAPINFO, DEHACKED, limit-removing maps,
+mod folders (planned with the user over a set of Doomworld favourites;
+see ROADMAP). Then v1.7.0 (Boom), v1.8.0 (hardening), v2.0.0 (LAN). RAM budget: the whole system under 1 GB (every Pi 4).
 
 **Roadmap to v2.0.0** (planned with the user after v1.1.0; the detailed
 plan per release, with work items, open questions, risks and tests, is
