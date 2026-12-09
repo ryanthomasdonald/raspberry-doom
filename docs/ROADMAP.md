@@ -240,7 +240,7 @@ toggle's default and docs say honestly where it doesn't).
 
 ## v1.5.0: Launcher upgrades
 
-*Built on `claude/v1.5-launcher` (decided with the user, 2026-12-09):
+*Released 2026-12-09 (tag on `9bf0145`, #14). Built on `claude/v1.5-launcher` (decided with the user, 2026-12-09):
 Smooth-only options stay listed, greyed, with "(SMOOTH ONLY)"; a Controls
 page (was Bindings) with always run, mouse novert (moved from Video) and
 mouse speed (RDOOM_MOUSE_SHIFT x1/x2/x4) above every action's key and the
