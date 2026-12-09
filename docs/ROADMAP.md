@@ -506,6 +506,10 @@ both Pis have the best chance (the user's plan, during v1.4.0).
 3. E1M1-style slime trails at linedef-shared points (v1.4.0's fix moves
    only points no linedef uses; PrBoom+'s looser rule, with demo tests).
 4. Anything else the stats or testing turn up.
+   Not a target: NUTS.WAD (about 10,000 monsters in one arena) drops to
+   single digits in High detail on the Pi (user, v1.6.0 testing), as in
+   any software renderer; it stays stable and cool. Reasonable maps at
+   60 FPS are the goal, not stress tests.
 
 ---
 
