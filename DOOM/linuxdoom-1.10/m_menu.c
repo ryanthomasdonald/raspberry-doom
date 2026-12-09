@@ -297,6 +297,7 @@ menuitem_t EpisodeMenu[MAXEPI]=
 };
 static int	epi_start[MAXEPI][2] = { {1,1}, {2,1}, {3,1}, {4,1}, {5,1} };
 static char	epi_text[MAXEPI][33];	// drawn when there is no picture
+static patch_t*	epi_patch[MAXEPI];	// a picture made here (M_SigilTwoPic)
 
 menu_t  EpiDef =
 {
@@ -907,8 +908,86 @@ void M_DrawEpisode(void)
     V_DrawPatchDirect (54,38,0,W_CacheLumpName("M_EPISOD",PU_CACHE));
     // RDOOM: an episode without a menu picture is written out
     for (i = 0; i < EpiDef.numitems; i++)
-	if (!EpisodeMenu[i].name[0])
+	if (epi_patch[i])
+	    V_DrawPatchDirect (EpiDef.x, EpiDef.y + LINEHEIGHT*i, 0, epi_patch[i]);
+	else if (!EpisodeMenu[i].name[0])
 	    M_WriteText (EpiDef.x, EpiDef.y + LINEHEIGHT*i + 3, epi_text[i]);
+}
+
+//
+// RDOOM: SIGIL II's menu entry next to SIGIL's: SIGIL II's own picture
+// (M_EPI6, "SIGIL II") is drawn in a larger, different lettering than
+// SIGIL's (M_EPI5, "Sigil"), which looks out of place in one list. So,
+// with both loaded, its entry is SIGIL's picture followed by the "II" of
+// its own (its last word: the columns after the last gap of 4 or more),
+// built here from the WADs on the card.
+//
+static int M_PatchColumnLen (const byte *col)
+{
+    const byte *p = col;
+    while (*p != 0xff)
+	p += p[1] + 4;
+    return p - col + 1;
+}
+
+static patch_t *M_SigilTwoPic (void)
+{
+    patch_t	*a, *b, *out;
+    int		wa, wb, start, gap = 0, x, w, size, o;
+    const int	space = 8;		// between "Sigil" and "II"
+    static const byte empty = 0xff;
+
+    if (W_CheckNumForName ("M_EPI5") < 0 || W_CheckNumForName ("M_EPI6") < 0)
+	return NULL;
+    a = W_CacheLumpName ("M_EPI5", PU_STATIC);
+    b = W_CacheLumpName ("M_EPI6", PU_STATIC);
+    wa = SHORT(a->width);
+    wb = SHORT(b->width);
+
+    // the last word of M_EPI6: after its last run of 4+ empty columns
+    for (start = -1, x = 0; x < wb; x++)
+    {
+	const byte *c = (const byte *) b + LONG(b->columnofs[x]);
+	if (*c == 0xff)
+	    gap++;
+	else
+	{
+	    if (gap >= 4 && x > gap)
+		start = x;
+	    gap = 0;
+	}
+    }
+    out = NULL;
+    if (start > 0)
+    {
+	w = wa + space + (wb - start);
+	size = 8 + 4 * w;
+	for (x = 0; x < wa; x++)
+	    size += M_PatchColumnLen ((const byte *) a + LONG(a->columnofs[x]));
+	size += space;
+	for (x = start; x < wb; x++)
+	    size += M_PatchColumnLen ((const byte *) b + LONG(b->columnofs[x]));
+	out = Z_Malloc (size, PU_STATIC, 0);
+	out->width = SHORT(w);
+	out->height = SHORT(SHORT(a->height) > SHORT(b->height) ? SHORT(a->height) : SHORT(b->height));
+	out->leftoffset = a->leftoffset;
+	out->topoffset = a->topoffset;
+	o = 8 + 4 * w;
+	for (x = 0; x < w; x++)
+	{
+	    const byte *c = x < wa ? (const byte *) a + LONG(a->columnofs[x])
+		: x < wa + space ? &empty
+		: (const byte *) b + LONG(b->columnofs[start + x - wa - space]);
+	    int len = M_PatchColumnLen (c);
+	    out->columnofs[x] = LONG(o);
+	    memcpy ((byte *) out + o, c, len);
+	    o += len;
+	}
+	printf ("M_Init: SIGIL II's menu entry in SIGIL's lettering\n");
+    }
+    Z_ChangeTag (a, PU_CACHE);
+    Z_ChangeTag (b, PU_CACHE);
+    return out;
 }
 
 //
@@ -935,8 +1014,14 @@ static void M_AddEpisode (const char *pic, const char *text, int key, int ep, in
     EpisodeMenu[n].routine = M_Episode;
     EpisodeMenu[n].alphaKey = key;
     if (pic && pic[0] && W_CheckNumForName ((char *) pic) >= 0)
-	snprintf (EpisodeMenu[n].name, sizeof(EpisodeMenu[n].name), "%s", pic);
+	snprintf (EpisodeMenu[n].name, sizeof(EpisodeMenu[n].name), "%.8s", pic);
     else
+	EpisodeMenu[n].name[0] = 0;
+    // SIGIL II under SIGIL: "Sigil" + its "II" (M_SigilTwoPic)
+    epi_patch[n] = NULL;
+    if (ep == 6 && n > 0 && epi_start[n-1][0] == 5 && pic
+	&& !strcasecmp (pic, "M_EPI6")
+	&& (epi_patch[n] = M_SigilTwoPic ()) != NULL)
 	EpisodeMenu[n].name[0] = 0;
     snprintf (epi_text[n], sizeof(epi_text[n]), "%s", text);
     for (char *c = epi_text[n]; *c; c++)
