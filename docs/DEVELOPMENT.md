@@ -32,6 +32,11 @@ per soundfont, the options arranged by mode (see `docs/ROADMAP.md`).
 Then v1.6.0 (Sigil II + UMAPINFO), v1.7.0 (hardening), v2.0.0 (LAN).
 RAM budget: the whole system under 1 GB (every Pi 4).
 
+**v1.5.0 in progress** (`claude/v1.5-launcher`): Controls page, levels
+per soundfont, Video by mode, the (SHAREWARE) tag, all tested by the user
+on the Pi. **Before the review step: remind the user to test the
+per-soundfont music levels further** (their request, 2026-12-09).
+
 **Roadmap to v2.0.0** (planned with the user after v1.1.0; the detailed
 plan per release, with work items, open questions, risks and tests, is
 in `docs/ROADMAP.md`). Versioning:
