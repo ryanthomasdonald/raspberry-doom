@@ -87,19 +87,42 @@ static const char rcsid[] = "$Id: am_map.c,v 1.4 1997/02/03 21:24:33 b1 Exp $";
 // drawing stuff
 #define	FB		0
 
-#define AM_PANDOWNKEY	KEY_DOWNARROW
-#define AM_PANUPKEY	KEY_UPARROW
-#define AM_PANRIGHTKEY	KEY_RIGHTARROW
-#define AM_PANLEFTKEY	KEY_LEFTARROW
-#define AM_ZOOMINKEY	'='
-#define AM_ZOOMOUTKEY	'-'
-#define AM_STARTKEY	KEY_TAB
-#define AM_ENDKEY	KEY_TAB
-#define AM_GOBIGKEY	'0'
-#define AM_FOLLOWKEY	'f'
-#define AM_GRIDKEY	'g'
-#define AM_MARKKEY	'm'
-#define AM_CLEARMARKKEY	'c'
+// RDOOM: the automap's keys are settings (.doomrc, the boot menu's
+// Controls page). AM_Key turns a key into one of these internal codes
+// (negative: never a real key), for the switches below.
+#define AM_PANDOWNKEY	(-1)
+#define AM_PANUPKEY	(-2)
+#define AM_PANRIGHTKEY	(-3)
+#define AM_PANLEFTKEY	(-4)
+#define AM_ZOOMINKEY	(-5)
+#define AM_ZOOMOUTKEY	(-6)
+#define AM_ENDKEY	(-7)
+#define AM_GOBIGKEY	(-8)
+#define AM_FOLLOWKEY	(-9)
+#define AM_GRIDKEY	(-10)
+#define AM_MARKKEY	(-11)
+#define AM_CLEARMARKKEY	(-12)
+
+extern int key_map_toggle, key_map_zoomin, key_map_zoomout, key_map_maxzoom;
+extern int key_map_follow, key_map_grid, key_map_mark, key_map_clearmark;
+extern int key_map_up, key_map_down, key_map_left, key_map_right;
+
+static int AM_Key (int k)
+{
+    if (k == key_map_right)	return AM_PANRIGHTKEY;
+    if (k == key_map_left)	return AM_PANLEFTKEY;
+    if (k == key_map_up)	return AM_PANUPKEY;
+    if (k == key_map_down)	return AM_PANDOWNKEY;
+    if (k == key_map_zoomout)	return AM_ZOOMOUTKEY;
+    if (k == key_map_zoomin)	return AM_ZOOMINKEY;
+    if (k == key_map_toggle)	return AM_ENDKEY;
+    if (k == key_map_maxzoom)	return AM_GOBIGKEY;
+    if (k == key_map_follow)	return AM_FOLLOWKEY;
+    if (k == key_map_grid)	return AM_GRIDKEY;
+    if (k == key_map_mark)	return AM_MARKKEY;
+    if (k == key_map_clearmark)	return AM_CLEARMARKKEY;
+    return 0;
+}
 
 #define AM_NUMMARKPOINTS 10
 
@@ -628,7 +651,7 @@ AM_Responder
 
     if (!automapactive)
     {
-	if (ev->type == ev_keydown && ev->data1 == AM_STARTKEY)
+	if (ev->type == ev_keydown && ev->data1 == key_map_toggle)
 	{
 	    AM_Start ();
 	    viewactive = false;
@@ -640,7 +663,7 @@ AM_Responder
     {
 
 	rc = true;
-	switch(ev->data1)
+	switch(AM_Key (ev->data1))
 	{
 	  case AM_PANRIGHTKEY: // pan right
 	    if (!followplayer) m_paninc.x = FTOM(F_PANINC);
@@ -712,7 +735,7 @@ AM_Responder
     else if (ev->type == ev_keyup)
     {
 	rc = false;
-	switch (ev->data1)
+	switch (AM_Key (ev->data1))
 	{
 	  case AM_PANRIGHTKEY:
 	    if (!followplayer) m_paninc.x = 0;

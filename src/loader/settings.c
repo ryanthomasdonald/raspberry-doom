@@ -20,39 +20,44 @@ static const char *STATS_V[] = { "off", "simple", "verbose" };
 static const char *STATS_N[] = { "OFF", "SIMPLE", "VERBOSE" };
 static const char *FIT_V[] = { "aspect", "square" };
 static const char *FIT_N[] = { "4:3 (ORIGINAL)", "SQUARE PIXELS" };
+static const char *SHIFT_V[] = { "0", "1", "2" };     /* RDOOM_MOUSE_SHIFT */
+static const char *SHIFT_N[] = { "X1", "X2", "X4" };
 static const char *HIRES_V[] = { "0", "1" };
-static const char *HIRES_N[] = { "CLASSIC", "HIGH 640X400" };
+static const char *HIRES_N[] = { "CLASSIC", "HIGH" };
 
 /* soundfont choice: "" = automatic, then every .sf2 in the folder */
 static const char **sf_values, **sf_names;
 static char **sf_files, **sf_shown;
 static int nsf;
 
+/* The frame rate first: it decides which of the rest apply (Classic is
+ * vanilla throughout: Smooth-only options are greyed, with a note). */
 static setting VIDEO[] = {
-    { "FRAME RATE", "RDOOM_UNCAPPED", OPT_CHOICE, 2, FPS_V, FPS_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
-    { "MOUSE NOVERT", "RDOOM_NOVERT", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
-    { "STATS", "RDOOM_STATS", OPT_CHOICE, 3, STATS_V, STATS_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
-    { "SCALING", "RDOOM_FIT", OPT_CHOICE, 2, FIT_V, FIT_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
-    /* hi-res: Smooth only (needs FRAME RATE, entry 0, on smooth) */
-    { "DETAIL", "RDOOM_HIRES", OPT_CHOICE, 2, HIRES_V, HIRES_N, 0, 0, 0, 0, NULL, 0, 0, 0, 0 },
+    { "FRAME RATE", "RDOOM_UNCAPPED", OPT_CHOICE, 2, FPS_V, FPS_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0, NULL },
+    { "DETAIL", "RDOOM_HIRES", OPT_CHOICE, 2, HIRES_V, HIRES_N, 0, 0, 0, 0, NULL, 0, 0, 0, 0, "SMOOTH ONLY" },
+    { "SCALING", "RDOOM_FIT", OPT_CHOICE, 2, FIT_V, FIT_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0, NULL },
+    { "STATS", "RDOOM_STATS", OPT_CHOICE, 3, STATS_V, STATS_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0, NULL },
 };
 
 static setting AUDIO[] = {
-    { "MUSIC", "RDOOM_MUSIC", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
-    { "SOUNDFONT", "RDOOM_SOUNDFONT", OPT_CHOICE, 1, NULL, NULL, 0, 0, 0, 0, NULL, 0, 0, 0, 0 },
-    { "MUSIC LEVEL", "RDOOM_MUSIC_GAIN", OPT_RANGE, 0, NULL, NULL, -12, 12, 1, 1, " DB", 0, 0, 0, 0 },
-    { "REVERB", "RDOOM_MUSIC_REVERB", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, 0, 0, 0 },
-    { "REVERB AMOUNT", "RDOOM_MUSIC_REVERB_LEVEL", OPT_RANGE, 0, NULL, NULL, 0, 100, 10, 0, "%", 50, 3, 0, 0 },
+    { "MUSIC", "RDOOM_MUSIC", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0, NULL },
+    { "SOUNDFONT", "RDOOM_SOUNDFONT", OPT_CHOICE, 1, NULL, NULL, 0, 0, 0, 0, NULL, 0, 0, 0, 0, NULL },
+    { "MUSIC LEVEL", "RDOOM_MUSIC_GAIN", OPT_RANGE, 0, NULL, NULL, -12, 12, 1, 1, " DB", 0, 0, 0, 0, NULL },
+    { "REVERB", "RDOOM_MUSIC_REVERB", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, 0, 0, 0, NULL },
+    { "REVERB AMOUNT", "RDOOM_MUSIC_REVERB_LEVEL", OPT_RANGE, 0, NULL, NULL, 0, 100, 10, 0, "%", 50, 3, 0, 0, NULL },
 };
 
-static setting BINDINGS[] = {
-    { "ALWAYS RUN", "RDOOM_ALWAYS_RUN", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0 },
+/* (followed on the page by the keys and mouse buttons: bindings.c) */
+static setting CONTROLS[] = {
+    { "ALWAYS RUN", "RDOOM_ALWAYS_RUN", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0, NULL },
+    { "MOUSE NOVERT", "RDOOM_NOVERT", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0, NULL },
+    { "MOUSE SPEED", "RDOOM_MOUSE_SHIFT", OPT_CHOICE, 3, SHIFT_V, SHIFT_N, 0, 0, 0, 0, NULL, 1, -1, 0, 0, NULL },
 };
 
 static struct { setting *s; int n; } PAGES[PAGE_COUNT] = {
     { VIDEO, sizeof(VIDEO) / sizeof(VIDEO[0]) },
     { AUDIO, sizeof(AUDIO) / sizeof(AUDIO[0]) },
-    { BINDINGS, sizeof(BINDINGS) / sizeof(BINDINGS[0]) },
+    { CONTROLS, sizeof(CONTROLS) / sizeof(CONTROLS[0]) },
 };
 
 static int dirty;
@@ -109,6 +114,130 @@ static const char *settings_path(void)
 {
     const char *path = getenv("RDOOM_LOADER_SETTINGS");
     return path && *path ? path : "/boot/rdoom/settings.env";
+}
+
+/* ---- the music level, per soundfont ----
+ *
+ * Soundfonts differ wildly in loudness, so MUSIC LEVEL is remembered for
+ * each one: choosing a soundfont brings back its level (0 dB if it has
+ * none yet). Kept in soundfont-levels.txt next to the settings file, one
+ * "<level> <file name>" per line; the level of the soundfont in use also
+ * goes to the settings file as RDOOM_MUSIC_GAIN, which DOOM reads. */
+#define SF_AUDIO 1              /* AUDIO[]: SOUNDFONT */
+#define LEVEL_AUDIO 2           /* AUDIO[]: MUSIC LEVEL */
+#define BUNDLED_SF2 "TimGM6mb.sf2"      /* (as in platform/music.c) */
+static struct { char *name; int level; } lv[64];
+static int nlv, lv_dirty, lv_force;
+
+static void levels_path(char *out, size_t n)
+{
+    snprintf(out, n, "%s", settings_path());
+    char *slash = strrchr(out, '/');
+    snprintf(slash ? slash + 1 : out, n - (size_t)(slash ? slash + 1 - out : 0),
+             "soundfont-levels.txt");
+}
+
+/* the soundfont DOOM will play: the chosen one, or for AUTO the first of
+ * the user's (then the bundled one), as platform/music.c picks it */
+static const char *current_sf(void)
+{
+    if (AUDIO[SF_AUDIO].cur > 0)
+        return sf_files[AUDIO[SF_AUDIO].cur - 1];
+    for (int i = 0; i < nsf; i++)
+        if (strcasecmp(sf_files[i], BUNDLED_SF2) != 0)
+            return sf_files[i];
+    return nsf ? sf_files[0] : "";
+}
+
+static int level_find(const char *name)
+{
+    for (int i = 0; i < nlv; i++)
+        if (strcasecmp(lv[i].name, name) == 0)
+            return i;
+    return -1;
+}
+
+static void level_put(const char *name, int level)
+{
+    if (!*name)
+        return;
+    int i = level_find(name);
+    if (i < 0) {
+        if (nlv == (int)(sizeof(lv) / sizeof(lv[0])))
+            return;
+        i = nlv++;
+        lv[i].name = strdup(name);
+    } else if (lv[i].level == level)
+        return;
+    lv[i].level = level;
+    lv_dirty = 1;
+}
+
+static void levels_load(void)
+{
+    char path[1024], line[600];
+    levels_path(path, sizeof(path));
+    FILE *f = fopen(path, "r");
+    if (f) {
+        while (fgets(line, sizeof(line), f)) {
+            int level, off = 0;
+            if (sscanf(line, "%d %n", &level, &off) != 1 || !off)
+                continue;
+            char *name = line + off;
+            name[strcspn(name, "\r\n")] = 0;
+            level_put(name, level);
+        }
+        fclose(f);
+    }
+    lv_dirty = 0;
+    /* the soundfont in use: its remembered level; or, the first time
+     * (e.g. after an upgrade), remember the level it has now */
+    int i = level_find(current_sf());
+    if (i >= 0 && AUDIO[LEVEL_AUDIO].cur != lv[i].level) {
+        /* and DOOM must get it too (settings.env), whatever rdoom.env says */
+        AUDIO[LEVEL_AUDIO].cur = lv[i].level;
+        AUDIO[LEVEL_AUDIO].saved = 1;
+        lv_force = 1;
+    } else if (i < 0)
+        level_put(current_sf(), AUDIO[LEVEL_AUDIO].cur);
+}
+
+static int levels_write(void)
+{
+    if (!lv_dirty)
+        return 0;
+    char path[1024], tmp[1100];
+    levels_path(path, sizeof(path));
+    snprintf(tmp, sizeof(tmp), "%s.new", path);
+    FILE *f = fopen(tmp, "w");
+    if (!f)
+        return -1;
+    for (int i = 0; i < nlv; i++)
+        fprintf(f, "%d %s\n", lv[i].level, lv[i].name);
+    int ok = fflush(f) == 0 && fsync(fileno(f)) == 0;
+    ok &= fclose(f) == 0;
+    if (!ok || rename(tmp, path) != 0) {
+        remove(tmp);
+        return -1;
+    }
+    lv_dirty = 0;
+    return 0;
+}
+
+/* after a change on the Audio page */
+static void levels_follow(const setting *s)
+{
+    if (s == &AUDIO[SF_AUDIO]) {
+        /* a new soundfont: its own level, 0 dB if it has none yet */
+        int i = level_find(current_sf());
+        int level = i >= 0 ? lv[i].level : 0;
+        if (AUDIO[LEVEL_AUDIO].cur != level)
+            AUDIO[LEVEL_AUDIO].cur = level;
+        AUDIO[LEVEL_AUDIO].saved = 1;
+        level_put(current_sf(), level);
+    } else if (s == &AUDIO[LEVEL_AUDIO]) {
+        level_put(current_sf(), s->cur);
+    }
 }
 
 /* Which options are already in the settings file (set in an earlier
@@ -170,7 +299,8 @@ void settings_init(void)
         for (int i = 0; i < PAGES[p].n; i++)
             load(&PAGES[p].s[i]);
     mark_saved();
-    dirty = 0;
+    levels_load();
+    dirty = lv_force;
 }
 
 setting *settings_page(int page, int *n)
@@ -200,8 +330,10 @@ int setting_change(setting *s, int dir)
         if (s->cur < s->lo) s->cur = s->lo;
         if (s->cur > s->hi) s->cur = s->hi;
     }
-    if (s->cur != old)
+    if (s->cur != old) {
         dirty = s->saved = 1;
+        levels_follow(s);
+    }
     return s->cur != old;
 }
 
@@ -236,6 +368,8 @@ int settings_save(void)
     snprintf(tmp, sizeof(tmp), "%s.new", path);
     rb_writable(1);         /* the card is read-only otherwise (bootrw.h) */
     int r = settings_write(path, tmp);
+    if (levels_write() != 0)
+        r = -1;
     rb_writable(0);         /* read-only again: flushed, the card clean */
     return r;
 }

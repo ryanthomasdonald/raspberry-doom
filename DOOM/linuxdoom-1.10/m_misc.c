@@ -220,6 +220,12 @@ extern int	key_strafe;
 extern int	key_speed;
 
 extern int	mousebfire;
+extern int	mousebuse, mousebspeed;			// RDOOM
+extern int	key_weapon[8];
+extern int	key_map_toggle, key_map_zoomin, key_map_zoomout, key_map_maxzoom;
+extern int	key_map_follow, key_map_grid, key_map_mark, key_map_clearmark;
+extern int	key_map_up, key_map_down, key_map_left, key_map_right;
+extern int	key_screen_smaller, key_screen_larger;
 extern int	mousebstrafe;
 extern int	mousebforward;
 
@@ -302,6 +308,31 @@ default_t	defaults[] =
     DEFAULT_INT("key_strafe", &key_strafe, KEY_RALT),
     DEFAULT_INT("key_speed", &key_speed, KEY_RSHIFT),
 
+    // RDOOM: the keys vanilla hard-wired, now settings too (the boot
+    // menu's Controls page edits them all). Defaults as before.
+    DEFAULT_INT("key_weapon1", &key_weapon[0], '1'),
+    DEFAULT_INT("key_weapon2", &key_weapon[1], '2'),
+    DEFAULT_INT("key_weapon3", &key_weapon[2], '3'),
+    DEFAULT_INT("key_weapon4", &key_weapon[3], '4'),
+    DEFAULT_INT("key_weapon5", &key_weapon[4], '5'),
+    DEFAULT_INT("key_weapon6", &key_weapon[5], '6'),
+    DEFAULT_INT("key_weapon7", &key_weapon[6], '7'),
+    DEFAULT_INT("key_weapon8", &key_weapon[7], '8'),	// the chainsaw
+    DEFAULT_INT("key_map_toggle", &key_map_toggle, KEY_TAB),
+    DEFAULT_INT("key_map_zoomin", &key_map_zoomin, '='),
+    DEFAULT_INT("key_map_zoomout", &key_map_zoomout, '-'),
+    DEFAULT_INT("key_map_maxzoom", &key_map_maxzoom, '0'),
+    DEFAULT_INT("key_map_follow", &key_map_follow, 'f'),
+    DEFAULT_INT("key_map_grid", &key_map_grid, 'g'),
+    DEFAULT_INT("key_map_mark", &key_map_mark, 'm'),
+    DEFAULT_INT("key_map_clearmark", &key_map_clearmark, 'c'),
+    DEFAULT_INT("key_map_up", &key_map_up, KEY_UPARROW),
+    DEFAULT_INT("key_map_down", &key_map_down, KEY_DOWNARROW),
+    DEFAULT_INT("key_map_left", &key_map_left, KEY_LEFTARROW),
+    DEFAULT_INT("key_map_right", &key_map_right, KEY_RIGHTARROW),
+    DEFAULT_INT("key_screen_smaller", &key_screen_smaller, KEY_MINUS),
+    DEFAULT_INT("key_screen_larger", &key_screen_larger, KEY_EQUALS),
+
 // UNIX hack, to be removed. 
 #ifdef SNDSERV
     DEFAULT_STR("sndserver", &sndserver_filename, "sndserver"),
@@ -319,6 +350,8 @@ default_t	defaults[] =
     DEFAULT_INT("mouseb_fire", &mousebfire, 0),
     DEFAULT_INT("mouseb_strafe", &mousebstrafe, 1),
     DEFAULT_INT("mouseb_forward", &mousebforward, 2),
+    DEFAULT_INT("mouseb_use", &mousebuse, -1),		// RDOOM: -1 = none
+    DEFAULT_INT("mouseb_speed", &mousebspeed, -1),
 
     DEFAULT_INT("use_joystick", &usejoystick, 0),
     DEFAULT_INT("joyb_fire", &joybfire, 0),
@@ -479,6 +512,16 @@ void M_LoadDefaults (void)
 	}
 		
 	fclose (f);
+    }
+
+    // RDOOM: a mouse button out of range (hand-edited .doomrc) would be
+    // read past mousebuttons[]: none instead
+    {
+	int* mb[] = { &mousebfire, &mousebstrafe, &mousebforward, &mousebuse, &mousebspeed };
+	unsigned k;
+	for (k = 0; k < sizeof(mb) / sizeof(mb[0]); k++)
+	    if (*mb[k] < -1 || *mb[k] > 2)
+		*mb[k] = -1;
     }
 
     // RDOOM: settings in /boot/rdoom.env (exported by rdoom-launch) take

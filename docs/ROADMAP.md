@@ -172,7 +172,7 @@ stats show the scaler spread over the cores (SCALE and GAME down).
 
 ## v1.4.0: Hi-res rendering
 
-*Moved ahead of the launcher upgrades (the user's call, 2026-12-08): all
+*Released 2026-12-08 (tag on `8eb200c`, #13). Moved ahead of the launcher upgrades (the user's call, 2026-12-08): all
 the functionality goes in first, so the menu revamp (now v1.5.0) can
 arrange every option at once, knowing which ones apply in which mode.*
 
@@ -240,6 +240,16 @@ toggle's default and docs say honestly where it doesn't).
 
 ## v1.5.0: Launcher upgrades
 
+*Built on `claude/v1.5-launcher` (decided with the user, 2026-12-09):
+Smooth-only options stay listed, greyed, with "(SMOOTH ONLY)"; a Controls
+page (was Bindings) with always run, mouse novert (moved from Video) and
+mouse speed (RDOOM_MOUSE_SHIFT x1/x2/x4) above every action's key and the
+three mouse buttons (fire / strafe / forward / use / run / nothing) and a
+reset; keys and buttons both bindable; a new soundfont's level starts at
+0 dB. The engine's hard-wired keys (weapons 1-8, automap, screen size)
+became .doomrc settings; doomkeys.c (shared) holds the key map, names and
+actions; conflicts are per context (playing / automap). Also: doom1.wad
+marked (SHAREWARE) in the WADs list (the user's addition).*
 **Goal**: the boot menu does the last things that still need a text
 editor.
 
@@ -347,6 +357,27 @@ with their own names, music, skies, intermissions and endings.
 **Goal**: two Pis connected by Ethernet (to each other or through a
 switch/router) play DOOM together: deathmatch or co-op, chosen in the
 menu, no typing.
+
+**The lobby lives in the boot menu** (discussed with the user during
+v1.5.0; v1.5.0 adds the main menu's Multiplayer item with a "coming in
+v2.0.0" page, everything else is v2.0.0). DOOM has no lobby: vanilla
+netplay is set up from the command line, so the launcher gets every Pi
+to agree, then starts DOOM on each with matching arguments. Planned flow:
+1. Main menu: WADs (perhaps renamed Single player then) / Multiplayer /
+   Options. Entering Multiplayer brings Ethernet up (it stays off
+   otherwise).
+2. Host or Join. The host picks the game (IWAD + add-on), co-op or
+   deathmatch, skill, starting map and the lobby style (Free / All
+   Classic / All Smooth), and announces it on the LAN.
+3. Join lists the games found; WADs are checked by checksum, not name,
+   with a plain message when they differ.
+4. The lobby: players, each one's mode, ready; the host starts.
+5. Every launcher starts DOOM at once; after the game everyone returns
+   to the lobby.
+
+Note from v1.5.0's review: the Controls page lets any letter be bound,
+including DOOM's netgame chat key (T) and cheat letters; in v2.0.0 make
+the chat key a setting too (or reserve it) so a binding can't open chat.
 
 **Work**
 1. *Networking on the image*: the release image has no network today.

@@ -3,7 +3,7 @@
 # Raspberry DOOM build of linuxdoom-1.10.
 #
 # The X11 video/input (i_video.c) and OSS/sndserver sound (i_sound.c)
-# backends are replaced by i_video_rdoom.c, i_keymap_rdoom.c and
+# backends are replaced by i_video_rdoom.c (keys: platform/doomkeys.c) and
 # i_sound_rdoom.c on top of the shared platform layer in src/platform.
 #
 #   make                 DRM/KMS build (the real thing; needs libdrm,
@@ -69,7 +69,6 @@ OBJS =					\
 		$(O)/i_system.o		\
 		$(O)/i_sound_rdoom.o	\
 		$(O)/i_video_rdoom.o	\
-		$(O)/i_keymap_rdoom.o	\
 		$(O)/i_net.o		\
 		$(O)/tables.o		\
 		$(O)/f_finale.o		\
@@ -134,7 +133,8 @@ OBJS =					\
 		$(O)/platform_audio.o	\
 		$(O)/platform_mus.o	\
 		$(O)/platform_music.o	\
-		$(O)/platform_stats.o
+		$(O)/platform_stats.o	\
+		$(O)/platform_doomkeys.o
 
 all: $(O)/rdoom
 
@@ -159,6 +159,8 @@ $(O)/platform_mus.o: $(PLATFORM_DIR)/mus.c | $(O)
 $(O)/platform_music.o: $(PLATFORM_DIR)/music.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_stats.o: $(PLATFORM_DIR)/stats.c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(O)/platform_doomkeys.o: $(PLATFORM_DIR)/doomkeys.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(O):
