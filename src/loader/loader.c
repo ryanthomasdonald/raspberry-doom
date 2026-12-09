@@ -270,6 +270,8 @@ static key next_scripted(int frame)
         if (strlen(T[i].s) == n && strncmp(script, T[i].s, n) == 0)
             k = T[i].k;
     script = end ? end + 1 : script + n;
+    if (k != K_NONE)
+        L.capture = 0;          /* a menu key while waiting: no capture */
     return k;
 }
 

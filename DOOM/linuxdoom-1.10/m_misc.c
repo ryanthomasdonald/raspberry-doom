@@ -514,6 +514,16 @@ void M_LoadDefaults (void)
 	fclose (f);
     }
 
+    // RDOOM: a mouse button out of range (hand-edited .doomrc) would be
+    // read past mousebuttons[]: none instead
+    {
+	int* mb[] = { &mousebfire, &mousebstrafe, &mousebforward, &mousebuse, &mousebspeed };
+	unsigned k;
+	for (k = 0; k < sizeof(mb) / sizeof(mb[0]); k++)
+	    if (*mb[k] < -1 || *mb[k] > 2)
+		*mb[k] = -1;
+    }
+
     // RDOOM: settings in /boot/rdoom.env (exported by rdoom-launch) take
     // precedence over .doomrc.
     {

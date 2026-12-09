@@ -375,6 +375,10 @@ to agree, then starts DOOM on each with matching arguments. Planned flow:
 5. Every launcher starts DOOM at once; after the game everyone returns
    to the lobby.
 
+Note from v1.5.0's review: the Controls page lets any letter be bound,
+including DOOM's netgame chat key (T) and cheat letters; in v2.0.0 make
+the chat key a setting too (or reserve it) so a binding can't open chat.
+
 **Work**
 1. *Networking on the image*: the release image has no network today.
    Bring Ethernet up only for multiplayer (or at boot, quietly): a

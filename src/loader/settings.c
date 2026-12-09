@@ -127,7 +127,7 @@ static const char *settings_path(void)
 #define LEVEL_AUDIO 2           /* AUDIO[]: MUSIC LEVEL */
 #define BUNDLED_SF2 "TimGM6mb.sf2"      /* (as in platform/music.c) */
 static struct { char *name; int level; } lv[64];
-static int nlv, lv_dirty;
+static int nlv, lv_dirty, lv_force;
 
 static void levels_path(char *out, size_t n)
 {
@@ -193,9 +193,12 @@ static void levels_load(void)
     /* the soundfont in use: its remembered level; or, the first time
      * (e.g. after an upgrade), remember the level it has now */
     int i = level_find(current_sf());
-    if (i >= 0)
+    if (i >= 0 && AUDIO[LEVEL_AUDIO].cur != lv[i].level) {
+        /* and DOOM must get it too (settings.env), whatever rdoom.env says */
         AUDIO[LEVEL_AUDIO].cur = lv[i].level;
-    else
+        AUDIO[LEVEL_AUDIO].saved = 1;
+        lv_force = 1;
+    } else if (i < 0)
         level_put(current_sf(), AUDIO[LEVEL_AUDIO].cur);
 }
 
@@ -297,7 +300,7 @@ void settings_init(void)
             load(&PAGES[p].s[i]);
     mark_saved();
     levels_load();
-    dirty = 0;
+    dirty = lv_force;
 }
 
 setting *settings_page(int page, int *n)
