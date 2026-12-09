@@ -23,7 +23,7 @@ static const char *FIT_N[] = { "4:3 (ORIGINAL)", "SQUARE PIXELS" };
 static const char *SHIFT_V[] = { "0", "1", "2" };     /* RDOOM_MOUSE_SHIFT */
 static const char *SHIFT_N[] = { "X1", "X2", "X4" };
 static const char *HIRES_V[] = { "0", "1" };
-static const char *HIRES_N[] = { "CLASSIC", "HIGH 640X400" };
+static const char *HIRES_N[] = { "CLASSIC", "HIGH" };
 
 /* soundfont choice: "" = automatic, then every .sf2 in the folder */
 static const char **sf_values, **sf_names;

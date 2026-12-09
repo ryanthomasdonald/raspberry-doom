@@ -150,7 +150,7 @@ run_menu() {	# run_menu <home> <script>
 	RDOOM_FAKE_FRAME=999999 RDOOM_LOADER_SCRIPT="${2#*|}" \
 		timeout 60 "${ROOT}/src/tests/loader-ppm" > "$1/menu.txt" 2>&1 || true
 }
-run_menu "$ctl" "${ROOT}/SoundFonts|wait,down,enter,down,down,enter,down,down,down,down,down,down,down,down,down,enter,raw:18,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,right,right,right,back,back"
+run_menu "$ctl" "${ROOT}/SoundFonts|wait,down,enter,down,down,enter,down,down,down,down,down,down,down,down,down,enter,raw:18,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,right,right,right,back,back"
 before=$(grep -E "^(key_fire|key_use|mouseb_use|mouseb_fire)[[:space:]]" "$ctl/.doomrc" 2>/dev/null | tr -s '\t' ' ' | sort | tr '\n' ',')
 HOME="$ctl" DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=60 timeout 30 "${DOOM}" -warp 1 1 > /dev/null 2>&1 || true
 after=$(grep -E "^(key_fire|key_use|mouseb_use|mouseb_fire)[[:space:]]" "$ctl/.doomrc" 2>/dev/null | tr -s '\t' ' ' | sort | tr '\n' ',')
@@ -164,7 +164,7 @@ echo ">>> Controls page: its defaults are DOOM's"
 # page's last row: up from the top wraps to it) must write the same
 dflt="${WORK}/dflt"; rm -rf "$dflt"; mkdir -p "$dflt/doom" "$dflt/menu"
 HOME="$dflt/doom" DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=30 timeout 30 "${DOOM}" -warp 1 1 > /dev/null 2>&1 || true
-run_menu "$dflt/menu" "${ROOT}/SoundFonts|wait,down,enter,down,down,enter,up,enter,back,back"
+run_menu "$dflt/menu" "${ROOT}/SoundFonts|wait,down,enter,down,down,enter,up,enter,back,back,back"
 keys() { grep -E "^(key_|mouseb_)" "$1" | tr -s '\t' ' ' | sort; }
 if [ -s "$dflt/menu/.doomrc" ] && [ "$(keys "$dflt/doom/.doomrc")" = "$(keys "$dflt/menu/.doomrc")" ]; then
 	ok "controls: the menu's defaults match DOOM's ($(keys "$dflt/menu/.doomrc" | wc -l) keys and buttons)"

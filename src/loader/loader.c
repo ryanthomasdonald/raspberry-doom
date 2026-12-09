@@ -476,12 +476,15 @@ static void draw_controls(void)
 {
     heading("Controls");
     int n = ctrl_count(), cur = L.cur[MENU_CONTROLS];
-    if (cur < L.ctop)
-        L.ctop = cur;
-    if (cur >= L.ctop + CTRL_ROWS)
-        L.ctop = cur - CTRL_ROWS + 1;
     int ns;
     setting *s = settings_page(PAGE_CONTROLS, &ns);
+    /* screen lines: the rows, with an empty line between the settings and
+     * the keys (L.ctop counts lines, so the gap scrolls like a row) */
+    const int lines = n + 1, cl = cur + (cur >= ns);
+    if (cl < L.ctop)
+        L.ctop = cl;
+    if (cl >= L.ctop + CTRL_ROWS)
+        L.ctop = cl - CTRL_ROWS + 1;
     const int lx = 52, y0 = 52;
     int lw = 0;                         /* the values after the widest label */
     for (int i = 0; i < ns; i++)
@@ -491,8 +494,11 @@ static void draw_controls(void)
     for (int i = 0; i < 3; i++)
         if (art_small_width(&L.art, dk_button_names[i]) > lw) lw = art_small_width(&L.art, dk_button_names[i]);
     const int vx = lx + lw + 12;
-    for (int r = 0; r < CTRL_ROWS && L.ctop + r < n; r++) {
-        int row = L.ctop + r, idx, y = y0 + r * LINE_SMALL;
+    for (int r = 0; r < CTRL_ROWS && L.ctop + r < lines; r++) {
+        int line = L.ctop + r, idx, y = y0 + r * LINE_SMALL;
+        if (line == ns)
+            continue;                   /* the gap */
+        int row = line - (line > ns);
         int sel = row == cur;
         const char *label = "";
         char v[128] = "";
@@ -527,7 +533,7 @@ static void draw_controls(void)
     }
     if (L.ctop > 0)
         art_small_text(&L.art, L.fb, lx, y0 - LINE_SMALL, "...", 0.55f);
-    if (L.ctop + CTRL_ROWS < n)
+    if (L.ctop + CTRL_ROWS < lines)
         art_small_text(&L.art, L.fb, lx, y0 + CTRL_ROWS * LINE_SMALL, "...", 0.55f);
     int idx, kind = ctrl_row(cur, &idx);
     if (L.capture)
@@ -698,6 +704,12 @@ static void save_or_complain(void)
 /* returns 1 when a game was chosen */
 static int handle(key k)
 {
+    /* a notice on screen: the next key only takes it away, so a message
+     * (e.g. "... IS NOW UNBOUND") never makes the key do something else */
+    if (now() < L.msg_until) {
+        L.msg_until = 0;
+        return 0;
+    }
     int n = count(L.menu), *c = &L.cur[L.menu];
     switch (k) {
     case K_UP:
@@ -877,6 +889,10 @@ int main(void)
                 }
                 if (L.capture)
                     continue;
+                if (ev.type == RI_KEY_DOWN && now() < L.msg_until) {
+                    L.msg_until = 0;        /* any key: just the notice away */
+                    continue;
+                }
                 if (ev.type == RI_KEY_DOWN || ev.type == RI_KEY_REPEAT)
                     k = map_key(ev.code);
                 else if (ev.type == RI_MOUSE_WHEEL)

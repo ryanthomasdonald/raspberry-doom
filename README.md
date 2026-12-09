@@ -211,7 +211,7 @@ badge takes the place of id's logo; both are drawn by the menu itself:
 * **Options**: three pages of settings, changed with Left/Right (or Enter)
   and saved when you leave the page:
   * **Video**: frame rate (smooth 60 / classic 35) first, as it decides
-    what else applies; detail (classic / high 640x400; greyed, marked
+    what else applies; detail (classic / high, i.e. 640x400; greyed, marked
     "SMOOTH ONLY", in Classic); scaling (4:3 / square pixels); stats
     (off / simple / verbose, see below)
   * **Audio**: music on/off, soundfont (Auto or any `.sf2` in
