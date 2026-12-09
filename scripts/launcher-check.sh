@@ -30,7 +30,7 @@ DOOM
 cat > "$L/loader" <<LOADER
 #!/bin/sh
 RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \\
-RDOOM_LOADER_SCRIPT="${LC_SCRIPT:-wait,down,enter,enter,right,down,down,right,back,back,up,enter,enter}" \\
+RDOOM_LOADER_SCRIPT="${LC_SCRIPT:-wait,down,enter,enter,right,down,down,down,right,back,back,up,enter,enter}" \\
 exec "$ROOT/src/tests/loader-ppm"
 LOADER
 chmod +x "$L/doom" "$L/loader"

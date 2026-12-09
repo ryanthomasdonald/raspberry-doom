@@ -31,6 +31,8 @@
 #include "art.h"
 #include "strip.h"
 #include "addon.h"
+#include "bindings.h"
+#include "doomkeys.h"
 #include "audio.h"
 #include "input.h"
 #include "settings.h"
@@ -54,12 +56,12 @@
 #define FADE_S      0.30
 
 typedef enum { MENU_MAIN, MENU_WADS, MENU_OPTIONS,
-               MENU_VIDEO, MENU_AUDIO, MENU_BINDINGS, MENU_COUNT } menu_id;
+               MENU_VIDEO, MENU_AUDIO, MENU_CONTROLS, MENU_COUNT } menu_id;
 typedef enum { K_NONE, K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END,
                K_ENTER, K_BACK, K_LEFT, K_RIGHT } key;
 
 static const char *MAIN_ITEMS[] = { "WADs", "Options" };
-static const char *OPTION_ITEMS[] = { "Video", "Audio", "Bindings" };
+static const char *OPTION_ITEMS[] = { "Video", "Audio", "Controls" };
 
 static struct {
     art_set art;
@@ -76,6 +78,9 @@ static struct {
     atomic_int audio;           /* output ready (opened in the background) */
     pthread_t audio_thread;
     int audio_started;
+    int ctop;                   /* first visible row of the Controls page */
+    int capture;                /* Controls: waiting for a key for action
+                                 * capture-1 (0: not waiting) */
     double msg_until;           /* notice (msg) shown until then */
     char msg[3][64];            /* up to 3 lines, HUD font */
     struct { const uint8_t *data; uint32_t len; int rate; } snd[6];
@@ -237,6 +242,8 @@ static key map_key(int code)
 
 /* Scripted keys for tests: one every 12 frames after the fade-in. */
 static const char *script;
+static void capture_key(int code);
+
 static key next_scripted(int frame)
 {
     static int last = 0;
@@ -245,6 +252,14 @@ static key next_scripted(int frame)
     last = frame;
     const char *end = strchr(script, ',');
     size_t n = end ? (size_t)(end - script) : strlen(script);
+    /* "raw:<evdev code>": a real key, for the Controls page's capture */
+    if (n > 4 && strncmp(script, "raw:", 4) == 0) {
+        int code = atoi(script + 4);
+        script = end ? end + 1 : script + n;
+        if (L.capture)
+            capture_key(code);
+        return K_NONE;
+    }
     static const struct { const char *s; key k; } T[] = {
         { "up", K_UP }, { "down", K_DOWN }, { "pgup", K_PGUP },
         { "pgdn", K_PGDN }, { "home", K_HOME }, { "end", K_END },
@@ -340,21 +355,6 @@ static void fit_text(char *s, int max_w)
     }
 }
 
-/* The Bindings page lists the keys (not changeable yet) */
-static const struct { const char *action, *keys; } BIND_LIST[] = {
-    { "MOVE", "W / S" },
-    { "STRAFE", "A / D" },
-    { "TURN", "MOUSE, ARROWS" },
-    { "FIRE", "LEFT MOUSE, CTRL" },
-    { "USE", "E" },
-    { NULL, "SHIFT" },                  /* walk or run, see draw_page */
-    { "STRAFE (HOLD)", "ALT, RIGHT MOUSE" },
-    { "WEAPONS", "1 - 7" },
-    { "AUTOMAP", "TAB" },
-    { "MENU", "ESC" },
-};
-#define NKEYS ((int)(sizeof(BIND_LIST) / sizeof(BIND_LIST[0])))
-
 #define LINE_OPT 12
 
 static void draw_page(menu_id m, const char *title)
@@ -368,11 +368,6 @@ static void draw_page(menu_id m, const char *title)
         int w = art_small_width(&L.art, s[i].label);
         if (w > lw) lw = w;
     }
-    if (m == MENU_BINDINGS)
-        for (int i = 0; i < NKEYS; i++) {
-            int w = art_small_width(&L.art, BIND_LIST[i].action ? BIND_LIST[i].action : "WALK (HOLD)");
-            if (w > lw) lw = w;
-        }
     const int vx = lx + lw + 16;
     for (int i = 0; i < n; i++) {
         int sel = i == L.cur[m], on = setting_active(s, i);
@@ -380,24 +375,13 @@ static void draw_page(menu_id m, const char *title)
         int y = y0 + i * LINE_OPT;
         char v[256];
         setting_text(&s[i], v, sizeof(v));
+        if (!on && s[i].off_note)       /* e.g. "CLASSIC  (SMOOTH ONLY)" */
+            snprintf(v + strlen(v), sizeof(v) - strlen(v), "  (%s)", s[i].off_note);
         fit_text(v, ART_W - vx - 6);
         if (sel)
             art_small_text(&L.art, L.fb, lx - 10, y, ">", 1.0f);
         art_small_text(&L.art, L.fb, lx, y, s[i].label, b);
         art_small_text(&L.art, L.fb, vx, y, v, b);
-    }
-    if (m == MENU_BINDINGS) {
-        int y = y0 + n * LINE_OPT + 6;
-        int run = s[0].cur == 0;        /* always run on: Shift walks */
-        for (int i = 0; i < NKEYS; i++, y += LINE_SMALL) {
-            const char *a = BIND_LIST[i].action ? BIND_LIST[i].action
-                          : run ? "WALK (HOLD)" : "RUN (HOLD)";
-            char v[64];
-            snprintf(v, sizeof(v), "%s", BIND_LIST[i].keys);
-            fit_text(v, ART_W - vx - 6);
-            art_small_text(&L.art, L.fb, lx, y, a, 0.55f);
-            art_small_text(&L.art, L.fb, vx, y, v, 0.55f);
-        }
     }
     hint("LEFT/RIGHT: CHANGE   BACKSPACE: BACK");
 }
@@ -422,12 +406,19 @@ static void draw_wads(void)
         int i = L.top + r;
         char name[256];
         snprintf(name, sizeof(name), "%s", L.wads[i]);
-        fit_text(name, maxw);
+        /* doom1.wad is the shareware episode, not "the first DOOM":
+         * say so, so first-timers don't pick it by mistake */
+        const char *tag = strcasecmp(L.wads[i], "doom1.wad") == 0 ? "(SHAREWARE)" : NULL;
+        int tw = tag ? art_small_width(&L.art, tag) + 8 : 0;
+        fit_text(name, maxw - tw);
         int sel = i == cur;
         if (sel)
             art_small_text(&L.art, L.fb, x - 10, y0 + r * LINE_SMALL, ">", 1.0f);
         art_small_text(&L.art, L.fb, x, y0 + r * LINE_SMALL, name,
                        sel ? 1.0f : 0.7f);
+        if (tag)
+            art_small_text(&L.art, L.fb, x + art_small_width(&L.art, name) + 8,
+                           y0 + r * LINE_SMALL, tag, sel ? 0.75f : 0.5f);
     }
     if (L.top > 0)
         art_small_text(&L.art, L.fb, x, y0 - LINE_SMALL, "...", 0.55f);
@@ -437,6 +428,144 @@ static void draw_wads(void)
     snprintf(pos, sizeof(pos), "%d OF %d", cur + 1, L.nwads);
     small_centred(pos, 168, 0.55f);
     hint("ENTER: PLAY   BACKSPACE: BACK");
+}
+
+/* ---------------------------------------------------------------- Controls */
+
+/* The Controls page's rows: its settings (always run, mouse), then every
+ * action's key (bindings.c), the three mouse buttons and "reset". */
+#define CTRL_ROWS 10      /* (rows below 150 would run into the badge) */
+
+static int ctrl_nset(void)
+{
+    int n;
+    settings_page(PAGE_CONTROLS, &n);
+    return n;
+}
+
+static int ctrl_count(void)
+{
+    return ctrl_nset() + dk_nactions + 3 + 1;
+}
+
+/* what row r is: a setting, an action, a mouse button or the reset */
+enum { ROW_SETTING, ROW_ACTION, ROW_BUTTON, ROW_RESET };
+static int ctrl_row(int r, int *idx)
+{
+    int ns = ctrl_nset();
+    if (r < ns) { *idx = r; return ROW_SETTING; }
+    r -= ns;
+    if (r < dk_nactions) { *idx = r; return ROW_ACTION; }
+    r -= dk_nactions;
+    if (r < 3) { *idx = r; return ROW_BUTTON; }
+    *idx = 0;
+    return ROW_RESET;
+}
+
+/* With always run on, the run key walks: say which */
+static const char *run_label(const char *label)
+{
+    int ns;
+    setting *s = settings_page(PAGE_CONTROLS, &ns);
+    if (strcmp(label, "RUN (HOLD)") == 0 && s[0].cur == 0)     /* ALWAYS RUN: ON */
+        return "WALK (HOLD)";
+    return label;
+}
+
+static void draw_controls(void)
+{
+    heading("Controls");
+    int n = ctrl_count(), cur = L.cur[MENU_CONTROLS];
+    if (cur < L.ctop)
+        L.ctop = cur;
+    if (cur >= L.ctop + CTRL_ROWS)
+        L.ctop = cur - CTRL_ROWS + 1;
+    int ns;
+    setting *s = settings_page(PAGE_CONTROLS, &ns);
+    const int lx = 52, y0 = 52;
+    int lw = 0;                         /* the values after the widest label */
+    for (int i = 0; i < ns; i++)
+        if (art_small_width(&L.art, s[i].label) > lw) lw = art_small_width(&L.art, s[i].label);
+    for (int i = 0; i < dk_nactions; i++)
+        if (art_small_width(&L.art, dk_actions[i].label) > lw) lw = art_small_width(&L.art, dk_actions[i].label);
+    for (int i = 0; i < 3; i++)
+        if (art_small_width(&L.art, dk_button_names[i]) > lw) lw = art_small_width(&L.art, dk_button_names[i]);
+    const int vx = lx + lw + 12;
+    for (int r = 0; r < CTRL_ROWS && L.ctop + r < n; r++) {
+        int row = L.ctop + r, idx, y = y0 + r * LINE_SMALL;
+        int sel = row == cur;
+        const char *label = "";
+        char v[128] = "";
+        switch (ctrl_row(row, &idx)) {
+        case ROW_SETTING:
+            label = s[idx].label;
+            setting_text(&s[idx], v, sizeof(v));
+            break;
+        case ROW_ACTION:
+            label = run_label(dk_actions[idx].label);
+            if (L.capture == idx + 1)
+                snprintf(v, sizeof(v), "PRESS A KEY...");
+            else
+                snprintf(v, sizeof(v), "%s", dk_name(binding_key(idx)));
+            break;
+        case ROW_BUTTON: {
+            int a = mouse_button_action(idx);
+            label = dk_button_names[idx];
+            snprintf(v, sizeof(v), "%s", a >= 0 ? run_label(dk_mouse_actions[a].label) : "NOTHING");
+            break;
+        }
+        default:
+            label = "RESET TO DEFAULTS";
+            break;
+        }
+        fit_text(v, ART_W - vx - 6);
+        float b = sel ? 1.0f : 0.7f;
+        if (sel)
+            art_small_text(&L.art, L.fb, lx - 10, y, ">", 1.0f);
+        art_small_text(&L.art, L.fb, lx, y, label, b);
+        art_small_text(&L.art, L.fb, vx, y, v, b);
+    }
+    if (L.ctop > 0)
+        art_small_text(&L.art, L.fb, lx, y0 - LINE_SMALL, "...", 0.55f);
+    if (L.ctop + CTRL_ROWS < n)
+        art_small_text(&L.art, L.fb, lx, y0 + CTRL_ROWS * LINE_SMALL, "...", 0.55f);
+    int idx, kind = ctrl_row(cur, &idx);
+    if (L.capture)
+        hint("ESC: CANCEL   BACKSPACE: UNBIND");
+    else if (kind == ROW_ACTION || kind == ROW_RESET)
+        hint("ENTER: CHANGE   BACKSPACE: BACK");
+    else
+        hint("LEFT/RIGHT: CHANGE   BACKSPACE: BACK");
+}
+
+/* A key pressed while waiting for one (Linux evdev code). */
+static void capture_key(int code)
+{
+    int i = L.capture - 1;
+    L.capture = 0;
+    if (code == KEY_ESC) {
+        play(SND_BACK);
+        return;
+    }
+    int k = code == KEY_BACKSPACE ? 0 : RDOOM_TranslateKey(code);
+    if (code != KEY_BACKSPACE && (!k || dk_reserved(k))) {
+        play(SND_NOPE);
+        if (k)
+            notice("THAT KEY KEEPS ITS OWN JOB", "ESC, F1-F12 AND PAUSE", "CAN'T BE BOUND");
+        else
+            notice("DOOM CAN'T USE THAT KEY", NULL, NULL);
+        return;
+    }
+    int lost = binding_set(i, k);
+    play(SND_CHANGE);
+    if (lost >= 0) {
+        char l1[64], l2[64];
+        snprintf(l1, sizeof(l1), "%s WAS %s'S KEY", dk_name(k), dk_actions[lost].label);
+        snprintf(l2, sizeof(l2), "%s IS NOW UNBOUND", dk_actions[lost].label);
+        fit_text(l1, ART_W - 30);
+        fit_text(l2, ART_W - 30);
+        notice(l1, l2, NULL);
+    }
 }
 
 static void draw(double t)
@@ -461,8 +590,8 @@ static void draw(double t)
     case MENU_AUDIO:
         draw_page(L.menu, "Audio");
         break;
-    case MENU_BINDINGS:
-        draw_page(L.menu, "Bindings");
+    case MENU_CONTROLS:
+        draw_controls();
         break;
     default:
         break;
@@ -480,6 +609,7 @@ static int count(menu_id m)
     case MENU_MAIN:     return 2;
     case MENU_OPTIONS:  return 3;
     case MENU_WADS:     return L.nwads;
+    case MENU_CONTROLS: return ctrl_count();
     default:
         settings_page(m - MENU_VIDEO, &n);
         return n;
@@ -488,13 +618,27 @@ static int count(menu_id m)
 
 static int is_page(menu_id m)
 {
-    return m == MENU_VIDEO || m == MENU_AUDIO || m == MENU_BINDINGS;
+    return m == MENU_VIDEO || m == MENU_AUDIO || m == MENU_CONTROLS;
 }
 
 /* Left/Right/Enter on an option */
 static void change(int dir)
 {
-    int n;
+    int n, idx;
+    if (L.menu == MENU_CONTROLS) {
+        switch (ctrl_row(L.cur[L.menu], &idx)) {
+        case ROW_BUTTON:
+            mouse_button_cycle(idx, dir);
+            play(SND_CHANGE);
+            return;
+        case ROW_ACTION:
+        case ROW_RESET:
+            play(SND_NOPE);         /* (Enter changes those) */
+            return;
+        default:
+            break;                  /* a setting: as on the other pages */
+        }
+    }
     setting *s = settings_page(L.menu - MENU_VIDEO, &n);
     int i = L.cur[L.menu];
     if (i >= n || !setting_active(s, i))
@@ -544,7 +688,8 @@ static int write_choice(int i)
  * write-protected), say so rather than pretend. */
 static void save_or_complain(void)
 {
-    if (settings_save() != 0) {
+    int a = settings_save(), b = bindings_save();
+    if (a != 0 || b != 0) {
         play(SND_NOPE);
         notice("COULD NOT SAVE THE SETTINGS", "IS THE SD CARD WRITE-PROTECTED?", NULL);
     }
@@ -604,6 +749,15 @@ static int handle(key k)
                 return 1;
             }
             play(SND_NOPE);         /* e.g. an add-on with no base game */
+        } else if (L.menu == MENU_CONTROLS && ctrl_row(*c, &n) == ROW_ACTION) {
+            L.capture = n + 1;          /* the next key pressed (capture_key) */
+            play(SND_SELECT);
+        } else if (L.menu == MENU_CONTROLS && ctrl_row(*c, &n) == ROW_RESET) {
+            bindings_reset();
+            play(SND_CHANGE);
+            notice("CONTROLS RESET TO DEFAULTS", NULL, NULL);
+        } else if (L.menu == MENU_CONTROLS && ctrl_row(*c, &n) == ROW_BUTTON) {
+            change(1);
         } else if (is_page(L.menu)) {
             /* Enter flips on/off choices; stepped values (music level,
              * reverb amount) change only with Left/Right, so Enter can't
@@ -687,6 +841,7 @@ int main(void)
     load_sound(SND_NOPE, s_nope);
     load_sound(SND_CHANGE, s_change);
     settings_init();
+    bindings_init();
 
     rv_config cfg;
     rv_default_config(&cfg, ART_W, ART_H);
@@ -716,6 +871,12 @@ int main(void)
             ri_event ev;
             while (ri_poll(&ev)) {
                 key k = K_NONE;
+                if (L.capture && ev.type == RI_KEY_DOWN) {
+                    capture_key(ev.code);   /* Controls: a new key */
+                    continue;
+                }
+                if (L.capture)
+                    continue;
                 if (ev.type == RI_KEY_DOWN || ev.type == RI_KEY_REPEAT)
                     k = map_key(ev.code);
                 else if (ev.type == RI_MOUSE_WHEEL)
@@ -741,6 +902,7 @@ int main(void)
             break;                  /* tests: script finished, no choice */
     }
     settings_save();                    /* (only if anything changed) */
+    bindings_save();
     if (L.audio_started)
         pthread_join(L.audio_thread, NULL);
     if (atomic_load(&L.audio))

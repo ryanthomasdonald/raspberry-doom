@@ -35,9 +35,11 @@ typedef struct {
     int cur;                    /* choice index or range value */
     int saved;                  /* belongs in the settings file: changed in
                                  * the menu, now or in an earlier session */
+    const char *off_note;       /* shown after the value while the option
+                                 * is unavailable, e.g. "SMOOTH ONLY" */
 } setting;
 
-enum { PAGE_VIDEO, PAGE_AUDIO, PAGE_BINDINGS, PAGE_COUNT };
+enum { PAGE_VIDEO, PAGE_AUDIO, PAGE_CONTROLS, PAGE_COUNT };
 
 /* Read the current values (environment) and list the soundfonts. */
 void settings_init(void);

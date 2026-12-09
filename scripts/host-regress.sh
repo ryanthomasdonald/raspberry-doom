@@ -122,7 +122,7 @@ fi
 
 echo ">>> Loader Options pages: changes are saved for the launcher"
 # Options > Video: frame rate to classic; Audio: reverb amount 50 -> 60;
-# Bindings: always run off; back out (saves), the launcher's sh reads it.
+# Controls: always run off; back out (saves), the launcher's sh reads it.
 rm -f "${WORK}/settings.env"
 RDOOM_UNCAPPED=1 RDOOM_ALWAYS_RUN=1 RDOOM_SHOW_FPS=1 DOOMWADDIR="${ROOT}/WADs" \
 	RDOOM_SOUNDFONT_DIR="${ROOT}/SoundFonts" RDOOM_LOADER_SETTINGS="${WORK}/settings.env" \
@@ -138,6 +138,53 @@ if [ "$got" = "0/60/0/unset/simple" ]; then
 else
 	bad "loader options: got '$got', want 0/60/0/unset/simple"
 fi
+
+echo ">>> Controls page: rebinding reaches DOOM's .doomrc and survives DOOM"
+# Controls: FIRE (row 9) -> E, which takes it from USE (unbound); the
+# left mouse button -> USE. Back out (saves .doomrc). DOOM then reads the
+# keys, and rewrites .doomrc at quit: the menu's changes must survive.
+ctl="${WORK}/ctl"; rm -rf "$ctl"; mkdir -p "$ctl"
+run_menu() {	# run_menu <home> <script>
+	HOME="$1" DOOMWADDIR="${ROOT}/WADs" RDOOM_LOADER_SETTINGS="$1/settings.env" \
+	RDOOM_SOUNDFONT_DIR="${2%%|*}" RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 \
+	RDOOM_FAKE_FRAME=999999 RDOOM_LOADER_SCRIPT="${2#*|}" \
+		timeout 60 "${ROOT}/src/tests/loader-ppm" > "$1/menu.txt" 2>&1 || true
+}
+run_menu "$ctl" "${ROOT}/SoundFonts|wait,down,enter,down,down,enter,down,down,down,down,down,down,down,down,down,enter,raw:18,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,right,right,right,back,back"
+before=$(grep -E "^(key_fire|key_use|mouseb_use|mouseb_fire)[[:space:]]" "$ctl/.doomrc" 2>/dev/null | tr -s '\t' ' ' | sort | tr '\n' ',')
+HOME="$ctl" DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=60 timeout 30 "${DOOM}" -warp 1 1 > /dev/null 2>&1 || true
+after=$(grep -E "^(key_fire|key_use|mouseb_use|mouseb_fire)[[:space:]]" "$ctl/.doomrc" 2>/dev/null | tr -s '\t' ' ' | sort | tr '\n' ',')
+want="key_fire 101,key_use 0,mouseb_fire -1,mouseb_use 0,"
+[ "$before" = "$want" ] && [ "$after" = "$want" ] \
+	&& ok "controls: FIRE -> E (USE unbound), left button -> USE; kept through a DOOM run" \
+	|| bad "controls: menu wrote '$before', after DOOM '$after' (want '$want')"
+
+echo ">>> Controls page: its defaults are DOOM's"
+# a fresh DOOM writes its defaults; the menu's "reset to defaults" (the
+# page's last row: up from the top wraps to it) must write the same
+dflt="${WORK}/dflt"; rm -rf "$dflt"; mkdir -p "$dflt/doom" "$dflt/menu"
+HOME="$dflt/doom" DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=30 timeout 30 "${DOOM}" -warp 1 1 > /dev/null 2>&1 || true
+run_menu "$dflt/menu" "${ROOT}/SoundFonts|wait,down,enter,down,down,enter,up,enter,back,back"
+keys() { grep -E "^(key_|mouseb_)" "$1" | tr -s '\t' ' ' | sort; }
+if [ -s "$dflt/menu/.doomrc" ] && [ "$(keys "$dflt/doom/.doomrc")" = "$(keys "$dflt/menu/.doomrc")" ]; then
+	ok "controls: the menu's defaults match DOOM's ($(keys "$dflt/menu/.doomrc" | wc -l) keys and buttons)"
+else
+	bad "controls: defaults differ: $(diff <(keys "$dflt/doom/.doomrc") <(keys "$dflt/menu/.doomrc") | tr '\n' ' ')"
+fi
+
+echo ">>> Audio page: the music level is remembered per soundfont"
+# soundfonts a and b (AUTO plays a): a's level +2; then b: 0 dB (new);
+# a second session switches back to a: +2 again
+sfl="${WORK}/sfl"; rm -rf "$sfl"; mkdir -p "$sfl/sf"
+: > "$sfl/sf/a.sf2"; : > "$sfl/sf/b.sf2"
+run_menu "$sfl" "$sfl/sf|wait,down,enter,down,enter,down,down,right,right,up,right,right,back,back"
+s1=$(sh -c ". '$sfl/settings.env'; echo \$RDOOM_SOUNDFONT/\$RDOOM_MUSIC_GAIN")
+RDOOM_SOUNDFONT=b.sf2 RDOOM_MUSIC_GAIN=0 run_menu "$sfl" "$sfl/sf|wait,down,enter,down,enter,down,left,back,back"
+s2=$(sh -c ". '$sfl/settings.env'; echo \$RDOOM_SOUNDFONT/\$RDOOM_MUSIC_GAIN")
+lv=$(sort "$sfl/soundfont-levels.txt" | tr '\n' ',')
+[ "$s1" = "b.sf2/0" ] && [ "$s2" = "a.sf2/2" ] && [ "$lv" = "0 b.sf2,2 a.sf2," ] \
+	&& ok "audio: a +2 dB, b 0 dB (new), back to a: +2 dB ($lv)" \
+	|| bad "audio: per-soundfont levels: '$s1' then '$s2', file '$lv'"
 
 echo ">>> Demo sync (-timedemo): tic counts must match the original"
 declare -A expect=([demo1]=5026 [demo2]=3836 [demo3]=2134)
@@ -242,7 +289,7 @@ PY
 	echo ">>> Loader under AddressSanitizer + UBSan"
 	gcc -O1 -g -std=gnu11 -fsanitize=address,undefined -fno-sanitize-recover=undefined \
 		-I"${ROOT}/src/platform" -o "${WORK}/loader-asan" "${ROOT}"/src/loader/*.c \
-		"${ROOT}"/src/platform/{scale,input_evdev,mixer,video_ppm,audio_wav}.c -lm -lpthread
+		"${ROOT}"/src/platform/{scale,input_evdev,mixer,video_ppm,audio_wav,doomkeys}.c -lm -lpthread
 	if loader_session "${WORK}/loader-asan" && ! grep -qE "ERROR|runtime error" "${WORK}/loader.txt"; then
 		ok "loader: clean under ASan/UBSan"
 	else
