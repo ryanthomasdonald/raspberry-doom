@@ -28,9 +28,12 @@ a USB keyboard and mouse, and headphones or speakers for the 3.5 mm jack.
 3. **Add your games** (optional): put the card back in your PC, open the
    `RDOOMBOOT` drive and copy your WADs into its `WADs` folder: `DOOM.WAD`
    (The Ultimate Doom or registered DOOM), `DOOM2.WAD`, `TNT.WAD`,
-   `PLUTONIA.WAD`, and add-ons such as `SIGIL.WAD`. The shareware episode
-   (`doom1.wad`) is already there. The drive has room for about 450 MB
-   of WADs and soundfonts.
+   `PLUTONIA.WAD`, and add-ons such as `SIGIL.WAD` and `SIGIL_II_V1_0.WAD`.
+   A community add-on downloaded as a `.zip` (from doomworld.com, say):
+   unzip it on your computer and copy the whole folder into `WADs`, as
+   it is; see [Add-ons](#add-ons). The shareware episode (`doom1.wad`) is
+   already there. The drive has room for about 450 MB of WADs and
+   soundfonts.
 4. **Better music** (optional): copy a General MIDI soundfont (`.sf2`)
    into the `SoundFonts` folder; a Roland SC-55 soundfont sounds like the
    original. A small free one is included.
@@ -197,19 +200,10 @@ badge takes the place of id's logo; both are drawn by the menu itself:
 
 * **Multiplayer**: LAN play between Pis is coming in v2.0.0; for now the
   item shows a "coming in v2.0.0" page.
-* **WADs** lists every `.wad` in `WADs/` on the boot partition; Enter starts
-  DOOM with it and every current setting. Quitting DOOM returns to the menu,
-  with the cursor on the last game played.
-* **Add-ons** (PWADs, e.g. Sigil) start on the game they were made for,
-  picked automatically from the add-on's maps: `E1M1`-style maps need the
-  full DOOM (`DOOM.WAD`, registered or The Ultimate Doom; episode 4 maps
-  need The Ultimate Doom), `MAP01`-style maps need DOOM II (`DOOM2.WAD`).
-  The base game must be in `WADs/` too; the shareware `doom1.wad` can't run
-  add-ons (id's own rule). If it's missing, the menu says what to add.
-  **Sigil** (`SIGIL.WAD`) needs The Ultimate Doom and becomes its fifth
-  episode, with its own menu picture, level names, music, intermission
-  screen, sky and ending; `SIGIL_COMPAT.WAD` (which replaces episode 3)
-  works too. Add-ons with episode 6 or later are refused.
+* **WADs** lists every `.wad` in `WADs/` on the boot partition, and every
+  add-on folder in it (see [Add-ons](#add-ons)); Enter starts DOOM with
+  it and every current setting. Quitting DOOM returns to the menu, with
+  the cursor on the last game played.
 * **Options**: three pages of settings, changed with Left/Right (or Enter)
   and saved when you leave the page:
   * **Video**: frame rate (smooth 60 / classic 35) first, as it decides
@@ -241,6 +235,52 @@ restarts the launcher). On a development image the same login is
 available on the serial console (Pi 5: debug UART connector; Pi 4: GPIO
 14/15; 115200 baud) and over SSH (Ethernet, DHCP). Logs: `/tmp/rdoom.log`
 (DOOM) and `/tmp/rdoom-loader.log`.
+
+### Add-ons
+
+Add-ons (PWADs) start on the game they were made for, picked from their
+maps: `E1M1`-style maps need the full DOOM (`DOOM.WAD`, registered or The
+Ultimate Doom; episodes 4 and up need The Ultimate Doom), `MAP01`-style
+maps need DOOM II (`DOOM2.WAD`). The base game must be in `WADs/` too; the
+shareware `doom1.wad` can't run add-ons (id's own rule). If it's missing,
+the menu says what to add.
+
+**Drop them in as downloaded.** Unzip an add-on on your computer and copy
+its folder into `WADs/` as it is (`WADs/av/`, with everything that came in
+the zip). The menu shows the folder by its name and works out the rest:
+
+* its main WAD (the one with the most maps);
+* WADs that only fix some of its maps (Alien Vendetta's `AVMOVFIX.WAD`),
+  loaded after it;
+* its DeHackEd patch (`.deh` or `.bex`, named like the WAD, or the only
+  one in the folder), plus any `DEHACKED` lump inside the WADs;
+* other WADs in the folder (Eternal Doom's `CREDITS.WAD`) as entries of
+  their own;
+* everything else (DOS programs, `.bat` files, readmes, demos) is ignored.
+  Nothing on the card is ever run.
+
+**SIGIL and SIGIL II** need The Ultimate Doom. `SIGIL.WAD` adds a fifth
+episode, `SIGIL_II_V1_0.WAD` a sixth, each with its own menu entry, level
+names, music, sky, intermission screens, par times, story and ending (from
+their UMAPINFO). With both on the card, **DOOM + SIGIL + SIGIL II** plays
+them as one game with six episodes. SIGIL II's tougher Spider Mastermind
+is its own: the base game's episodes play as they always have.
+`SIGIL_COMPAT.WAD` (which replaces episode 3) works too.
+
+**What plays**: add-ons made for DOOM, DOOM II and "limit-removing" ports:
+maps far past the original limits, DeHackEd/BEX patches, UMAPINFO, their
+own textures, flats, sprites, music and sounds. **Not yet**: add-ons that
+need **Boom** (or MBF/MBF21) features; most community maps from the 2000s
+on do, and they're coming in **v1.7.0**. Never: add-ons made for ZDoom or
+GZDoom (Hexen-format or UDMF maps, DECORATE/ZScript monsters). Entries
+that can't run are dimmed, with the reason after the name:
+
+| Tag | Meaning |
+|---|---|
+| `NEEDS BOOM` | Boom line types or extended nodes: wait for v1.7.0 |
+| `ZDOOM ONLY` | made for ZDoom/GZDoom: not supported |
+| `UNZIP FIRST` | still a `.zip`: unzip it on a computer |
+| `UNPACK FIRST` | packed in a program (`.exe`) or `.rar`: unpack it on a computer (7-Zip opens both) |
 
 ### Controls
 
@@ -358,6 +398,10 @@ in the source. In short:
   number of bytes
 * **Compatibility**: plays the v1.9 attract demos in the released IWADs;
   `-iwad <file>` with the game type detected from the WAD's contents
+* **Add-ons** (v1.6.0, `deh.c`, `umapinfo.c`): DeHackEd/BEX patches
+  (`-deh`, `DEHACKED` lumps), UMAPINFO, add-on flats and sprites merged
+  with the game's, map indices read unsigned and big blockmaps rebuilt
+  (limit-removing maps), missing textures and music as warnings
 * **Modern toolchains**: builds with GCC 14/15; `-fsigned-char` (ARM's
   `char` is unsigned) and `-fwrapv` (the game logic relies on integer
   wraparound)
@@ -404,13 +448,16 @@ frames bit-identical to the x86-64 build.
   "no more plats", 64 scrolling walls...) crash or corrupt memory on many
   add-on maps; here those lists grow as needed. Maps within the old limits
   look and play exactly as before (demos stay in sync).
-* **Episode 5** (Sigil): The Ultimate Doom with an add-on that has all
-  of `E5M1`-`E5M9`, their music (`D_E5M1`...), their level-name pictures
-  (`WILV40`-`WILV48`) and its own episode-menu picture `M_EPI5` gets a
-  fifth episode (an add-on missing any of them is refused by the menu). Its
-  level names, par times, secret exit (E5M6 to E5M9, back to E5M7),
-  sky (`SKY5_ZD`), music (`D_E5M1`...), intermission screen (`SIGILINT`)
-  and ending (`E5TEXT`, `CREDIT`) follow Sigil's own UMAPINFO, built in.
+* **Episodes 5 and 6** (SIGIL, SIGIL II) come from the add-ons' UMAPINFO;
+  an episode-5 add-on without one needs all of `E5M1`-`E5M9`, their music,
+  level-name pictures and `M_EPI5` (SIGIL's data is built in for it). Tall
+  skies (SIGIL's 240-pixel ones) use the add-on's 128-pixel `_ZD` versions:
+  this renderer repeats skies every 128 rows.
+* **DeHackEd**: DOOM's own code pointers only (MBF's come with v1.7.0);
+  `Sound`, `Sprite` and `Cheat` blocks are skipped. A patch inside an
+  add-on that only adds episodes (SIGIL II) changes only those episodes.
+* **UMAPINFO**: per the spec, minus what needs engine features DOOM lacks
+  (a `bossaction` runs DOOM's own line types).
 * **Savegames are not compatible with DOS DOOM.** Like linuxdoom, saves are
   raw memory structures, and those are laid out differently on 64-bit. Within
   Raspberry DOOM they work: a save reloaded in a fresh process reproduces the

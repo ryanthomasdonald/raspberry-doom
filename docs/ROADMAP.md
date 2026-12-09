@@ -311,6 +311,19 @@ survives reboots; switching soundfonts brings back each one's level.
 **Goal**: community add-ons go on the card as downloaded (unzipped, one
 folder each) and play; SIGIL II becomes episode 6 of The Ultimate Doom.
 
+*Built on `claude/v1.6-addons`: all six work items done and checked on the
+host against the user's set (kept in the scratchpad) on Freedoom 1/2
+(free, BSD) as base games: Deus Vult MAP05 (blockmap rebuilt), Eternal
+Doom (its own sprites and status bar), AV MAP20 with its fix and patch
+(40 Text blocks), NUTS's 10,000 monsters, SIGIL II's full episode walk
+(names, SKY6_ZD, music, secret exit, pars, pictures, story, CREDIT; the
+Spider at 9000 HP in E6, 3000 in E3M8). Freedoom's IWADs carry a
+DEHACKED lump of their own (their level names), now applied. SIGIL's
+own UMAPINFO now drives episode 5 too: same data as the built-in table,
+except that E5M8 shows its stats before the story text, as modern ports
+do. Stand-in tests: tools/episode6 (under ASan), test_mods, a launcher
+check for a folder add-on. Next: the Pi.*
+
 **Planning pass** (the user's "top-10 smattering" of Doomworld
 favourites, plus SIGIL II, analysed before coding; kept in the
 scratchpad only): no total conversions; every `.exe` was a DOS
