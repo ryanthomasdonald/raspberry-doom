@@ -210,16 +210,27 @@ badge takes the place of id's logo; both are drawn by the menu itself:
   works too. Add-ons with episode 6 or later are refused.
 * **Options**: three pages of settings, changed with Left/Right (or Enter)
   and saved when you leave the page:
-  * **Video**: frame rate (smooth 60 / classic 35), detail (classic /
-    high 640x400, Smooth only), mouse novert, stats
-    (off / simple / verbose, see below), scaling (4:3 / square pixels)
+  * **Video**: frame rate (smooth 60 / classic 35) first, as it decides
+    what else applies; detail (classic / high 640x400; greyed, marked
+    "SMOOTH ONLY", in Classic); scaling (4:3 / square pixels); stats
+    (off / simple / verbose, see below)
   * **Audio**: music on/off, soundfont (Auto or any `.sf2` in
-    `SoundFonts/`), music level, reverb on/off, reverb amount
-  * **Bindings**: always run, and the current keys
+    `SoundFonts/`), music level (remembered for each soundfont, as they
+    differ a lot in loudness: a new one starts at 0 dB), reverb on/off,
+    reverb amount
+  * **Controls**: always run, mouse novert, mouse speed (x1 / x2 / x4),
+    then every action's key: select it, press Enter, then the new key
+    (`Esc` cancels, `Backspace` leaves it unbound). A key already used for
+    something else is taken from it, with a notice; `Esc`, the F-keys and
+    `Pause` keep their own jobs and can't be bound. Then the three mouse
+    buttons (each fires, strafes, walks forward, uses, runs or does
+    nothing; Left/Right) and **Reset to defaults**
   They are saved to `rdoom/settings.env` on the boot partition, which is
   read after `rdoom.env` (delete it to go back to `rdoom.env`'s values).
 * Keys: Up/Down (Page Up/Down, Home/End in the list), Enter, Left/Right,
   Backspace = back.
+* `doom1.wad` is marked **(SHAREWARE)** in the list: it's the free first
+  episode, not "the first DOOM".
 
 `RDOOM_APP=doom` in `rdoom.env` skips the menu and starts the first IWAD, as
 before; quitting then gives a maintenance login on the panel (user `root`,
@@ -239,17 +250,18 @@ horizontal only ("novert"; see `RDOOM_NOVERT`).
 | Walk forward / back | `W` / `S` (middle mouse button also walks forward) |
 | Strafe left / right | `A` / `D` |
 | Turn | mouse, or `←` / `→` |
-| Fire | left mouse button, or right `Ctrl` |
+| Fire | left mouse button, or `Ctrl` |
 | Use (doors, switches) | `E` |
 | Run | always on; hold `Shift` to walk (see `RDOOM_ALWAYS_RUN`) |
 | Strafe with mouse/arrows | `Alt` (held), or right mouse button |
-| Weapons | `1`–`7` |
+| Weapons | `1`–`7` (`8`: chainsaw) |
 | View size | `-` / `=` (starts full width above the status bar) |
-| Automap | `Tab` |
+| Automap | `Tab`; in it `-` / `=` zoom, `0` whole level, `F` follow, `G` grid, `M` / `C` marks, arrows pan |
 | Menu | `Esc` |
 
-Bindings can be changed in `rdoom/.doomrc` on the boot partition (written
-when you quit DOOM).
+Every one of these can be changed on the boot menu's **Controls** page
+(Options > Controls). They live in DOOM's own `rdoom/.doomrc` on the boot
+partition, which the menu edits and DOOM rewrites when you quit.
 
 ### Settings: `rdoom.env`
 
@@ -276,7 +288,7 @@ when you quit DOOM).
 | `RDOOM_AUDIO_DEVICE` | any ALSA device name, overriding `RDOOM_AUDIO_CARD` |
 | `RDOOM_MUSIC` | `1` (default) = music on; `0` = off (effects stay on) |
 | `RDOOM_SOUNDFONT` | empty (default) = the first `.sf2` in `SoundFonts/` other than the bundled `TimGM6mb.sf2`, else `TimGM6mb.sf2`; or a file name such as `SC-55.sf2` |
-| `RDOOM_MUSIC_GAIN` | music level in dB relative to normal (default `0`), for louder or quieter soundfonts |
+| `RDOOM_MUSIC_GAIN` | music level in dB relative to normal (default `0`), for louder or quieter soundfonts (the menu's Audio page keeps one per soundfont, in `rdoom/soundfont-levels.txt`) |
 | `RDOOM_MUSIC_REVERB` | `1` (default) = synthesiser reverb and chorus; `0` = dry |
 | `RDOOM_MUSIC_REVERB_LEVEL` | reverb amount in percent, `0`-`100` (default `50`) |
 | `RDOOM_DISPLAY_WAIT` | seconds to wait for the display driver at startup (default 10) |
@@ -455,7 +467,7 @@ frames bit-identical to the x86-64 build.
    headphone jack, with any General MIDI soundfont.
 5. **WAD menu** (done; verified on a Pi 4): the boot menu (`src/loader`)
    lists `WADs/`, starts the chosen game (add-ons on the base game they
-   need, SIGIL as episode 5), and has Video/Audio/Bindings settings pages.
+   need, SIGIL as episode 5), and has Video/Audio/Controls settings pages.
 6. **v1.0.0** (released; verified on a Pi 4): save folders per game, safe
    power-off (read-only root), a release image without the debug login,
    quiet boot, first-timer docs, and a published download with its

@@ -240,6 +240,16 @@ toggle's default and docs say honestly where it doesn't).
 
 ## v1.5.0: Launcher upgrades
 
+*Built on `claude/v1.5-launcher` (decided with the user, 2026-12-09):
+Smooth-only options stay listed, greyed, with "(SMOOTH ONLY)"; a Controls
+page (was Bindings) with always run, mouse novert (moved from Video) and
+mouse speed (RDOOM_MOUSE_SHIFT x1/x2/x4) above every action's key and the
+three mouse buttons (fire / strafe / forward / use / run / nothing) and a
+reset; keys and buttons both bindable; a new soundfont's level starts at
+0 dB. The engine's hard-wired keys (weapons 1-8, automap, screen size)
+became .doomrc settings; doomkeys.c (shared) holds the key map, names and
+actions; conflicts are per context (playing / automap). Also: doom1.wad
+marked (SHAREWARE) in the WADs list (the user's addition).*
 **Goal**: the boot menu does the last things that still need a text
 editor.
 
