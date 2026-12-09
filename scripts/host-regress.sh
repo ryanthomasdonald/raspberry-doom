@@ -32,7 +32,7 @@ run_doom() {	# run_doom <binary> <args...>; env vars pass through
 
 echo ">>> Building (host, fake PPM panel)"
 make -s -C "${ROOT}/src" clean >/dev/null
-make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer, MUS sequencer, menu lettering, add-on base game)" || bad "unit tests (scaler, mixer, MUS sequencer, menu lettering, add-on base game)"
+make -s -C "${ROOT}/src" test >/dev/null 2>&1 && ok "unit tests (scaler, mixer, MUS sequencer, menu lettering, add-on base game, mod folders)" || bad "unit tests (scaler, mixer, MUS sequencer, menu lettering, add-on base game, mod folders)"
 # Music alone at full volume: audible, below clipping, through the bundled
 # soundfont. (D_E1M2 is the loudest shareware song.) Dry, because reverb
 # levels differ between FluidSynth versions (host vs device).
@@ -98,6 +98,32 @@ if [ "${seen#*/*/}" = "-iwad $AW/DOOM.WAD -file $AW/SIGIL_COMPAT.wad" ]; then
 	ok "launcher: SIGIL_COMPAT.wad started as -iwad DOOM.WAD -file SIGIL_COMPAT.wad"
 else
 	bad "launcher: add-on started with '${seen#*/*/}'"
+fi
+
+echo ">>> Launcher: an add-on folder starts with its map fix and patch"
+# a folder as downloaded: main WAD (two maps), a WAD fixing MAP02, a .deh,
+# a DOS program; on a DOOM II stand-in
+MW="${WORK}/mod-wads"
+mkdir -p "$MW/pack"
+cp "${ROOT}/WADs/doom1.wad" "$MW/"
+python3 -I - "$MW" <<'PY'
+import struct, sys
+def wad(path, kind, names):
+    d = b''.join(struct.pack('<II8s', 12, 0, n.encode()) for n in names)
+    open(path, 'wb').write(kind + struct.pack('<II', len(names), 12) + d)
+wad(sys.argv[1] + '/DOOM2.WAD', b'IWAD', ['PLAYPAL', 'MAP01', 'THINGS'])
+wad(sys.argv[1] + '/pack/PACK.WAD', b'PWAD', ['MAP01', 'THINGS', 'MAP02', 'THINGS', 'TITLEPIC'])
+wad(sys.argv[1] + '/pack/FIX.WAD', b'PWAD', ['MAP02', 'THINGS'])
+open(sys.argv[1] + '/pack/PACK.DEH', 'w').write('Patch File for DeHackEd v3.0\n')
+open(sys.argv[1] + '/pack/SETUP.EXE', 'w').write('MZ')
+PY
+seen=$(LC_WADS="$MW" LC_SCRIPT=wait,enter,end,enter "${ROOT}/scripts/launcher-check.sh" \
+	"${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch-mod")
+if [ "${seen#*/*/}" = "-iwad $MW/DOOM2.WAD -file $MW/pack/PACK.WAD $MW/pack/FIX.WAD -deh $MW/pack/PACK.DEH" ] &&
+   [ "$(cat "${WORK}/launch-mod/boot/rdoom/last-wad" 2>/dev/null)" = "$MW/pack/PACK.WAD" ]; then
+	ok "launcher: a folder add-on started with its fix WAD and .deh (remembered)"
+else
+	bad "launcher: folder add-on started with '${seen#*/*/}'"
 fi
 
 echo ">>> Launcher: a broken settings file is skipped, not fatal"
@@ -398,6 +424,40 @@ EP5 after E5M8: gamestate 2 (2 = finale), text "STAND-IN SIGIL ENDING"'
 		ok "episode 5: menu, names, music, secret exit, return, ending, save folder; ASan clean"
 	else
 		bad "episode 5: $(diff <(grep '^EP5' "${WORK}/ep5.txt") <(echo "${ep5_want}") | head -3 | tr '\n' ' ') $(grep -E 'ERROR|runtime error' "${WORK}/ep5.txt" | grep -vE "${filter}" | head -1)"
+	fi
+
+	echo ">>> Add-ons: episode 6 by UMAPINFO, DEHACKED, merged flats/sprites, limits (stand-ins, ASan)"
+	# tools/episode6: a SIGIL II-like PWAD from the shareware maps (E6M1..
+	# E6M9, UMAPINFO, an episode-only DEHACKED, its own flat and sprite,
+	# E6M2 past 32767 vertices/sidedefs with no blockmap) and a -deh patch,
+	# on the Ultimate stand-in with SIGIL's: menu, names, music, exits,
+	# pars, pictures, ending, and the Spider's 9000 HP in episode 6 only.
+	python3 -I "${ROOT}/tools/episode6/standin6.py" "${ROOT}/WADs/doom1.wad" \
+		"${WORK}/ep6.wad" "${WORK}/patch.deh" >/dev/null
+	HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
+		RDOOM_FAKE_FRAME=100000 RDOOM_SAVEDIR="${WORK}/saves6" \
+		ASAN_OPTIONS=detect_leaks=0 timeout 900 gdb -q -batch \
+		-x "${ROOT}/tools/episode6/episode6.gdb" --args "${WORK}/asan/rdoom" \
+		-iwad "${WORK}/ult.wad" -file "${WORK}/sig.wad" "${WORK}/ep6.wad" \
+		-deh "${WORK}/patch.deh" -warp 6 1 > "${WORK}/ep6.txt" 2>&1 || true
+	ep6_want='EP6 episodes 6 menu-items 6 sixth "STAND-IN SIX" picture ""
+EP6 level E6M1 title "E6M1: Stand-in One" music D_E1M9
+EP6 floor RDFLAT1 spider 9000 health 150
+EP6 clip sprite from the add-on 1, flats from both 1
+EP6 text "Grabbed a clip!"
+EP6 E6M2 sidedefs>32767 1 vertices>32767 1 blockmap 42x31 title "E6M2: Past The Limits"
+EP6 E6M3 title "S3: Secret Here"
+EP6 secret exit E6M3 -> E6M9, par 240 s, pictures WILV02 WILV08
+EP6 exit E6M9 -> E6M4
+EP6 after E6M8: gamestate 1 nonext 1
+EP6 finale: gamestate 2 text "STAND-IN SIGIL II ENDING
+EP6 back in E1M1: spider 3000 title "E1M1: Patched Hangar"'
+	if [ "$(grep '^EP6' "${WORK}/ep6.txt")" = "${ep6_want}" ] &&
+	   grep -q "E6M2's blockmap rebuilt" "${WORK}/ep6.txt" &&
+	   ! grep -E "ERROR|runtime error" "${WORK}/ep6.txt" | grep -qvE "${filter}"; then
+		ok "add-ons: episode 6 (UMAPINFO), scoped DEHACKED + -deh, merged flat/sprite, past-limit map; ASan clean"
+	else
+		bad "add-ons: $(diff <(grep '^EP6' "${WORK}/ep6.txt") <(echo "${ep6_want}") | head -3 | tr '\n' ' ') $(grep -E 'ERROR|runtime error' "${WORK}/ep6.txt" | grep -vE "${filter}" | head -1)"
 	fi
 
 	echo ">>> Quit prompt: every quit message draws cleanly (DOOM and DOOM II modes)"

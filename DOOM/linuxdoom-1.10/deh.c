@@ -788,37 +788,43 @@ void DEH_Init (void)
     memset (deh_epar, -1, sizeof(deh_epar));
     memset (deh_cpar, -1, sizeof(deh_cpar));
 
-    // every WAD's DEHACKED lump, in load order (the merged lump list
-    // keeps each WAD's lumps in order; one lump per WAD)
-    for (i = 0; i < numlumps; i++)
+    // Every WAD's DEHACKED lump, in load order, then each -deh file: the
+    // ones that apply everywhere first, then the episode-only ones (each
+    // is the base game's tables plus its own changes)
+    for (int pass = 0; pass < 2; pass++)
     {
-	char	src[32];
-	int	scope;
-	char*	text;
-
-	if (strncasecmp (lumpinfo[i].name, "DEHACKED", 8))
-	    continue;
-	scope = DEH_WadScope (lumpinfo[i].handle);
-	text = W_CacheLumpNum (i, PU_STATIC);
-	snprintf (src, sizeof(src), "DEHACKED lump %d", i);
-	printf ("DEH: %s%s\n", src, scope ? " (its own episodes only)" : "");
-	DEH_Apply (text, W_LumpLength (i), src, scope);
-	Z_Free (text);
-	n++;
-    }
-
-    // -deh file ... (each applies everywhere)
-    p = M_CheckParm ("-deh");
-    if (p)
-	for (p++; p < myargc && myargv[p][0] != '-'; p++)
+	for (i = 0; i < numlumps; i++)
 	{
-	    byte *buf;
-	    int len = M_ReadFile (myargv[p], &buf);
-	    printf ("DEH: %s\n", myargv[p]);
-	    DEH_Apply ((const char *) buf, len, myargv[p], 0);
-	    Z_Free (buf);
+	    char	src[32];
+	    int		scope;
+	    char*	text;
+
+	    if (strncasecmp (lumpinfo[i].name, "DEHACKED", 8))
+		continue;
+	    scope = DEH_WadScope (lumpinfo[i].handle);
+	    if ((scope != 0) != pass)
+		continue;
+	    text = W_CacheLumpNum (i, PU_STATIC);
+	    snprintf (src, sizeof(src), "DEHACKED lump %d", i);
+	    printf ("DEH: %s%s\n", src, scope ? " (its own episodes only)" : "");
+	    DEH_Apply (text, W_LumpLength (i), src, scope);
+	    Z_Free (text);
 	    n++;
 	}
+
+	// -deh file ... (each applies everywhere)
+	p = M_CheckParm ("-deh");
+	if (p && pass == 0)
+	    for (p++; p < myargc && myargv[p][0] != '-'; p++)
+	    {
+		byte *buf;
+		int len = M_ReadFile (myargv[p], &buf);
+		printf ("DEH: %s\n", myargv[p]);
+		DEH_Apply ((const char *) buf, len, myargv[p], 0);
+		Z_Free (buf);
+		n++;
+	    }
+    }
     if (n)
 	printf ("DEH: %d patch%s, %d text replacement%s\n", n, n == 1 ? "" : "es",
 		deh_numtext, deh_numtext == 1 ? "" : "s");

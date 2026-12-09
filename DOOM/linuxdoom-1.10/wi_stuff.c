@@ -1584,11 +1584,12 @@ void WI_loadData(void)
     }
 
     // RDOOM: UMAPINFO's exitpic; and a background that isn't there (an
-    // episode past 4 without SIGIL's picture) is INTERPIC
+    // episode past 4 without SIGIL's picture) is INTERPIC, or the first
+    // episode's map (shareware has no INTERPIC)
     if (wbs->exitpic[0] && W_CheckNumForName (wbs->exitpic) >= 0)
 	snprintf (name, sizeof(name), "%s", wbs->exitpic);
     if (W_CheckNumForName (name) < 0)
-	strcpy (name, "INTERPIC");
+	strcpy (name, W_CheckNumForName ("INTERPIC") >= 0 ? "INTERPIC" : "WIMAP0");
 
     // background
     bg = W_CacheLumpName(name, PU_CACHE);    

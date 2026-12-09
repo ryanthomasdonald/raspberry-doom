@@ -254,6 +254,20 @@ void S_Start(void)
 	}
     }
 
+    // RDOOM: an episode past SIGIL's without UMAPINFO music: its own
+    // D_ExMy if there (SIGIL II's), else episode 4's choice below
+    if (gameepisode > 5)
+    {
+	char name[9];
+	snprintf (name, sizeof(name), "D_E%dM%d", gameepisode, gamemap);
+	if (W_CheckNumForName (name) >= 0)
+	{
+	    S_ChangeMusicLump (name, true);
+	    nextcleanup = 15;
+	    return;
+	}
+    }
+
     if (gameepisode < 4)
       mnum = mus_e1m1 + (gameepisode-1)*9 + gamemap-1;
     else if (gameepisode == 5)	// RDOOM: SIGIL's own music
@@ -718,10 +732,18 @@ S_ChangeMusic
     S_StopMusic();
 
     // get lumpnum if neccessary
+    // RDOOM: a song the WADs don't have is silence, not an error
+    // (add-ons on a base game that lacks it)
     if (!music->lumpnum)
     {
 	sprintf(namebuf, "d_%s", music->name);
-	music->lumpnum = W_GetNumForName(namebuf);
+	music->lumpnum = W_CheckNumForName(namebuf);
+	if (music->lumpnum < 0)
+	{
+	    printf ("S_ChangeMusic: no %s, no music\n", namebuf);
+	    music->lumpnum = 0;
+	    return;
+	}
     }
 
     // load & register it

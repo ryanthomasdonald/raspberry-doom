@@ -31,6 +31,7 @@
 #include "art.h"
 #include "strip.h"
 #include "addon.h"
+#include "mods.h"
 #include "bindings.h"
 #include "doomkeys.h"
 #include "audio.h"
@@ -75,6 +76,9 @@ static struct {
     char dir[512];
     char **wads;                /* file names in the WADs folder */
     int nwads;
+    mod_entry *mods;            /* the WADs menu (mods.c): these files and
+                                 * the add-on folders */
+    int nmods;
     atomic_int audio;           /* output ready (opened in the background) */
     pthread_t audio_thread;
     int audio_started;
@@ -130,6 +134,7 @@ static void scan_wads(void)
     closedir(dir);
     if (L.nwads)
         qsort(L.wads, (size_t)L.nwads, sizeof(char *), cmp_name);
+    L.nmods = mods_scan(L.dir, &L.mods);
 }
 
 static void wad_path(char *out, size_t n, const char *name)
@@ -391,7 +396,7 @@ static void draw_page(menu_id m, const char *title)
 static void draw_wads(void)
 {
     heading("WADs");
-    if (!L.nwads) {
+    if (!L.nmods) {
         small_centred("NO WADS FOUND", 80, 1.0f);
         small_centred("PUT .WAD FILES IN THE WADS FOLDER", 92, 0.85f);
         small_centred("ON THE SD CARD", 102, 0.85f);
@@ -404,30 +409,32 @@ static void draw_wads(void)
     if (cur >= L.top + LIST_ROWS)
         L.top = cur - LIST_ROWS + 1;
     const int x = 70, y0 = 46, maxw = ART_W - x - 20;
-    for (int r = 0; r < LIST_ROWS && L.top + r < L.nwads; r++) {
+    for (int r = 0; r < LIST_ROWS && L.top + r < L.nmods; r++) {
         int i = L.top + r;
+        const mod_entry *m = &L.mods[i];
         char name[256];
-        snprintf(name, sizeof(name), "%s", L.wads[i]);
-        /* doom1.wad is the shareware episode, not "the first DOOM":
-         * say so, so first-timers don't pick it by mistake */
-        const char *tag = strcasecmp(L.wads[i], "doom1.wad") == 0 ? "(SHAREWARE)" : NULL;
+        snprintf(name, sizeof(name), "%s", m->label);
+        /* a tag after it: (SHAREWARE), or why it can't run (dimmer still) */
+        const char *tag = m->tag[0] ? m->tag : NULL;
         int tw = tag ? art_small_width(&L.art, tag) + 8 : 0;
         fit_text(name, maxw - tw);
-        int sel = i == cur;
+        int sel = i == cur, bad = m->why1[0] != 0;
+        float b = sel ? 1.0f : 0.7f;
+        if (bad)
+            b *= 0.6f;
         if (sel)
             art_small_text(&L.art, L.fb, x - 10, y0 + r * LINE_SMALL, ">", 1.0f);
-        art_small_text(&L.art, L.fb, x, y0 + r * LINE_SMALL, name,
-                       sel ? 1.0f : 0.7f);
+        art_small_text(&L.art, L.fb, x, y0 + r * LINE_SMALL, name, b);
         if (tag)
             art_small_text(&L.art, L.fb, x + art_small_width(&L.art, name) + 8,
                            y0 + r * LINE_SMALL, tag, sel ? 0.75f : 0.5f);
     }
     if (L.top > 0)
         art_small_text(&L.art, L.fb, x, y0 - LINE_SMALL, "...", 0.55f);
-    if (L.top + LIST_ROWS < L.nwads)
+    if (L.top + LIST_ROWS < L.nmods)
         art_small_text(&L.art, L.fb, x, y0 + LIST_ROWS * LINE_SMALL, "...", 0.55f);
     char pos[64];
-    snprintf(pos, sizeof(pos), "%d OF %d", cur + 1, L.nwads);
+    snprintf(pos, sizeof(pos), "%d OF %d", cur + 1, L.nmods);
     small_centred(pos, 168, 0.55f);
     hint("ENTER: PLAY   BACKSPACE: BACK");
 }
@@ -624,7 +631,7 @@ static int count(menu_id m)
     case MENU_MAIN:     return 3;
     case MENU_MULTI:    return 0;
     case MENU_OPTIONS:  return 3;
-    case MENU_WADS:     return L.nwads;
+    case MENU_WADS:     return L.nmods;
     case MENU_CONTROLS: return ctrl_count();
     default:
         settings_page(m - MENU_VIDEO, &n);
@@ -668,30 +675,42 @@ static int write_choice(int i)
     const char *out = getenv("RDOOM_LOADER_CHOICE");
     if (!out || !*out)
         out = "/tmp/rdoom-choice";
-    char path[1024];
-    wad_path(path, sizeof(path), L.wads[i]);
+    const mod_entry *m = &L.mods[i];
+    const char *path = m->path;
+    char base[512], why1[64], why2[64], bpath[1024];
+
+    /* one that can't run here (NEEDS BOOM, UNZIP FIRST...): say why */
+    if (m->why1[0] || (!m->iwad &&
+        addon_base(L.dir, L.wads, L.nwads, path, base, sizeof(base),
+                   why1, why2, sizeof(why1)) != 0)) {
+        char title[64];
+        snprintf(title, sizeof(title), "CAN'T START %.48s", m->label);
+        fit_text(title, ART_W - 30);
+        if (m->why1[0])
+            notice(title, m->why1, m->why2);
+        else
+            notice(title, why1, why2);
+        fprintf(stderr, "loader: %s: %s %s\n", m->label,
+                m->why1[0] ? m->why1 : why1, m->why1[0] ? m->why2 : why2);
+        return -1;
+    }
     FILE *f = fopen(out, "w");
     if (!f) {
         perror(out);
         return -1;
     }
-    if (wad_kind(path) == 2) {
-        /* an add-on: start it on the IWAD it needs (addon.c) */
-        char base[512], why1[64], why2[64], bpath[1024];
-        if (addon_base(L.dir, L.wads, L.nwads, L.wads[i], base, sizeof(base),
-                       why1, why2, sizeof(why1)) != 0) {
-            fclose(f);
-            remove(out);
-            char title[64];
-            snprintf(title, sizeof(title), "CAN'T START %s", L.wads[i]);
-            fit_text(title, ART_W - 30);
-            notice(title, why1, why2);
-            fprintf(stderr, "loader: %s: %s %s\n", L.wads[i], why1, why2);
-            return -1;
-        }
+    if (!m->iwad) {
+        /* an add-on: on the IWAD it needs (addon.c), then its fix WADs
+         * (or SIGIL II after SIGIL) and its DeHackEd patch */
         wad_path(bpath, sizeof(bpath), base);
         fprintf(f, "%s\nPWAD\n%s\n", path, bpath);
-        fprintf(stderr, "loader: chose %s on %s\n", path, bpath);
+        for (int k = 0; k < m->nextra; k++)
+            fprintf(f, "file %s\n", m->extra[k]);
+        if (m->deh[0])
+            fprintf(f, "deh %s\n", m->deh);
+        fprintf(f, "key %s\n", m->key);
+        fprintf(stderr, "loader: chose %s on %s (+%d, %s)\n", path, bpath,
+                m->nextra, m->deh[0] ? m->deh : "no patch");
     } else {
         fprintf(f, "%s\nIWAD\n", path);
         fprintf(stderr, "loader: chose %s\n", path);
@@ -847,9 +866,19 @@ int main(void)
     if (last && *last) {
         const char *base = strrchr(last, '/');
         base = base ? base + 1 : last;
-        for (int i = 0; i < L.nwads; i++)
-            if (strcasecmp(L.wads[i], base) == 0)
+        /* the entry's key (a path, or "together:..."), or (as saved
+         * before v1.6.0) a WAD's path, matched by its name */
+        int found = 0;
+        for (int i = 0; i < L.nmods && !found; i++)
+            if (strcmp(L.mods[i].key, last) == 0) {
                 L.cur[MENU_WADS] = i;
+                found = 1;
+            }
+        for (int i = 0; i < L.nmods && !found; i++)
+            if (strcasecmp(L.mods[i].label, base) == 0) {
+                L.cur[MENU_WADS] = i;
+                found = 1;
+            }
     }
 
     static const char *const s_move[] = { "DSPSTOP", NULL };

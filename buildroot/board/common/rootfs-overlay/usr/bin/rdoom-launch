@@ -163,27 +163,44 @@ if [ "$MODE" = loader ]; then
 		RDOOM_LOADER_LAST=$(cat "$LAST" 2>/dev/null) \
 			/usr/bin/rdoom-loader > /tmp/rdoom-loader.log 2>&1
 		lst=$?
-		wad=; kind=; base=
+		wad=; kind=; base=; key=; deh=
+		set --		# the add-on's other WADs, then its patch
 		if [ $lst -eq 0 ] && [ -r "$CHOICE" ]; then
-			# the WAD, IWAD or PWAD, and for a PWAD the IWAD it needs
-			{ read -r wad; read -r kind; read -r base; } < "$CHOICE"
+			# the WAD, IWAD or PWAD, and for a PWAD the IWAD it needs;
+			# then (v1.6.0) "file <path>" for WADs loaded after it
+			# (map fixes, SIGIL II after SIGIL), "deh <path>" for its
+			# DeHackEd patch, "key <...>" for the menu entry
+			{
+				read -r wad; read -r kind; read -r base
+				while read -r what rest; do
+					case $what in
+					file) set -- "$@" "$rest" ;;
+					deh) deh=$rest ;;
+					key) key=$rest ;;
+					esac
+				done
+			} < "$CHOICE"
 		fi
+		[ -n "$deh" ] && set -- "$@" -deh "$deh"
+		[ -n "$key" ] || key=$wad
 		# the menu's Options pages may have just changed settings:
 		# read them again so this game gets them
 		load_settings
 		if [ -n "$wad" ]; then
 			# written safely (the power can be pulled any time):
 			# a temporary file, flushed, renamed over the old one
-			if [ "$(cat "$LAST" 2>/dev/null)" != "$wad" ]; then
+			if [ "$(cat "$LAST" 2>/dev/null)" != "$key" ]; then
 				boot_rw rw
-				echo "$wad" > "$LAST.tmp" 2>/dev/null && sync \
+				echo "$key" > "$LAST.tmp" 2>/dev/null && sync \
 					&& mv -f "$LAST.tmp" "$LAST" && sync
 				boot_rw ro
 			fi
+			# (-deh, when there is one, comes last: after -file's
+			# names, which DOOM reads until the next -option)
 			if [ "$kind" = PWAD ] && [ -n "$base" ]; then
-				run_doom -iwad "$base" -file "$wad"
+				run_doom -iwad "$base" -file "$wad" "$@"
 			elif [ "$kind" = PWAD ]; then
-				run_doom -file "$wad"
+				run_doom -file "$wad" "$@"
 			else
 				run_doom -iwad "$wad"
 			fi
