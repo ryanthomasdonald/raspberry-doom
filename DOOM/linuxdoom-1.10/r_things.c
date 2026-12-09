@@ -112,24 +112,27 @@ R_InstallSpriteLump
 {
     int		r;
 	
+    // RDOOM: the lumps come newest first (see R_InitSpriteDefs): what an
+    // add-on replaced is already in place, so an older lump for the same
+    // frame and rotation, or of the other kind (one picture for all
+    // rotations vs one per rotation), is skipped instead of an error.
+    // A lump with bad frame characters is skipped too.
     if (frame >= 29 || rotation > 8)
-	I_Error("R_InstallSpriteLump: "
-		"Bad frame characters in lump %i", lump);
+    {
+	printf ("R_InitSprites: lump %.8s skipped (bad frame characters)\n",
+		lumpinfo[lump].name);
+	return;
+    }
 	
-    if ((int)frame > maxframe)
-	maxframe = frame;
-		
     if (rotation == 0)
     {
-	// the lump should be used for all rotations
-	if (sprtemp[frame].rotate == false)
-	    I_Error ("R_InitSprites: Sprite %s frame %c has "
-		     "multip rot=0 lump", spritename, 'A'+frame);
+	if (sprtemp[frame].rotate != -1)
+	    return;
+	if ((int)frame > maxframe)
+	    maxframe = frame;
 
-	if (sprtemp[frame].rotate == true)
-	    I_Error ("R_InitSprites: Sprite %s frame %c has rotations "
-		     "and a rot=0 lump", spritename, 'A'+frame);
-			
+	// the lump should be used for all rotations
+
 	sprtemp[frame].rotate = false;
 	for (r=0 ; r<8 ; r++)
 	{
@@ -141,18 +144,17 @@ R_InstallSpriteLump
 	
     // the lump is only used for one rotation
     if (sprtemp[frame].rotate == false)
-	I_Error ("R_InitSprites: Sprite %s frame %c has rotations "
-		 "and a rot=0 lump", spritename, 'A'+frame);
+	return;
+    if (sprtemp[frame].lump[rotation-1] != -1)
+	return;
+    if ((int)frame > maxframe)
+	maxframe = frame;
 		
     sprtemp[frame].rotate = true;
 
     // make 0 based
     rotation--;		
-    if (sprtemp[frame].lump[rotation] != -1)
-	I_Error ("R_InitSprites: Sprite %s : %c : %c "
-		 "has two lumps mapped to it",
-		 spritename, 'A'+frame, '1'+rotation);
-		
+
     sprtemp[frame].lump[rotation] = lump - firstspritelump;
     sprtemp[frame].flip[rotation] = (byte)flipped;
 }
@@ -215,17 +217,16 @@ void R_InitSpriteDefs (char** namelist)
 	
 	// scan the lumps,
 	//  filling in the frames for whatever is found
-	for (l=start+1 ; l<end ; l++)
+	// RDOOM: newest first (see R_InstallSpriteLump); vanilla went
+	// forwards and looked each name up again (W_GetNumForName) for
+	// -file replacements, which W_Coalesce now merges
+	for (l=end-1 ; l>start ; l--)
 	{
 	    if (*(int *)lumpinfo[l].name == intname)
 	    {
 		frame = lumpinfo[l].name[4] - 'A';
 		rotation = lumpinfo[l].name[5] - '0';
-
-		if (modifiedgame)
-		    patched = W_GetNumForName (lumpinfo[l].name);
-		else
-		    patched = l;
+		patched = l;
 
 		R_InstallSpriteLump (patched, frame, rotation, false);
 

@@ -30,6 +30,7 @@ rcsid[] = "$Id: w_wad.c,v 1.5 1997/02/03 16:47:57 b1 Exp $";
 #include <ctype.h>
 #include <sys/types.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 #include <malloc.h>
 #include <fcntl.h>
@@ -295,6 +296,103 @@ void W_Reload (void)
 // The name searcher looks backwards, so a later file
 //  does override all earlier ones.
 //
+//
+// W_Coalesce
+// RDOOM: an add-on's own flats or sprites (between F_START/FF_START and
+// F_END/FF_END, or S_/SS_) are merged with the game's into one range, as
+// limit-removing ports do. Vanilla took the range from the last WAD only
+// (an add-on with flats lost every flat of the IWAD; DeuSF.EXE existed to
+// merge them into a copy of the IWAD). With one range nothing moves, so
+// the IWAD alone (and SIGIL, which has neither) loads exactly as before.
+// The merged range follows every other lump; nested markers (F1_START...)
+// stay. A sprite lump an add-on replaces is dropped: the last one wins.
+//
+static boolean W_IsMarker (const char *name, const char *a, const char *b)
+{
+    return !strncasecmp (name, a, 8) || !strncasecmp (name, b, 8);
+}
+
+static void
+W_Coalesce
+( const char*	start,
+  const char*	altstart,
+  const char*	end,
+  const char*	altend,
+  boolean	dedupe )
+{
+    lumpinfo_t*	out;
+    int		ranges = 0, inside = 0, i, j, n = 0, nm = 0, first = -1;
+    char*	marked;
+
+    marked = calloc (numlumps, 1);
+    if (!marked)
+	I_Error ("W_Coalesce: out of memory");
+    for (i = 0; i < numlumps; i++)
+    {
+	if (W_IsMarker (lumpinfo[i].name, start, altstart))
+	{
+	    if (!inside)
+		ranges++;
+	    inside = 1;
+	    marked[i] = 2;	// a range's own marker: dropped
+	    if (first < 0)
+		first = i;
+	}
+	else if (W_IsMarker (lumpinfo[i].name, end, altend))
+	{
+	    marked[i] = 2;
+	    inside = 0;
+	}
+	else if (inside)
+	    marked[i] = 1;
+    }
+    if (ranges < 2)
+    {
+	free (marked);
+	return;
+    }
+
+    // a replaced sprite: the earlier copy goes
+    if (dedupe)
+	for (i = 0; i < numlumps; i++)
+	    if (marked[i] == 1 && lumpinfo[i].size)
+		for (j = i + 1; j < numlumps; j++)
+		    if (marked[j] == 1
+			&& !strncasecmp (lumpinfo[i].name, lumpinfo[j].name, 8))
+		    {
+			marked[i] = 3;
+			break;
+		    }
+
+    out = malloc (numlumps * sizeof(*out));
+    if (!out)
+	I_Error ("W_Coalesce: out of memory");
+    for (i = 0; i < numlumps; i++)
+	if (!marked[i])
+	    out[n++] = lumpinfo[i];
+    out[n] = lumpinfo[first];
+    memset (out[n].name, 0, 8);
+    memcpy (out[n].name, start, strlen (start));
+    n++;
+    for (i = 0; i < numlumps; i++)
+	if (marked[i] == 1)
+	{
+	    out[n++] = lumpinfo[i];
+	    nm++;
+	}
+    out[n] = lumpinfo[first];
+    memset (out[n].name, 0, 8);
+    memcpy (out[n].name, end, strlen (end));
+    n++;
+    printf ("W_Init: %d %s merged from %d WAD ranges\n", nm,
+	    start[0] == 'S' ? "sprites" : "flats", ranges);
+    free (lumpinfo);
+    free (marked);
+    lumpinfo = out;
+    numlumps = n;
+}
+
+
 void W_InitMultipleFiles (char** filenames)
 {	
     int		size;
@@ -310,6 +408,12 @@ void W_InitMultipleFiles (char** filenames)
 
     if (!numlumps)
 	I_Error ("W_InitFiles: no files found");
+
+    if (!reloadname)	// RDOOM: (W_Reload keeps lump numbers)
+    {
+	W_Coalesce ("F_START", "FF_START", "F_END", "FF_END", false);
+	W_Coalesce ("S_START", "SS_START", "S_END", "SS_END", true);
+    }
     
     // set up caching
     size = numlumps * sizeof(*lumpcache);
