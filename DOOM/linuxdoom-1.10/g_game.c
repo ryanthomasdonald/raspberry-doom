@@ -172,6 +172,17 @@ int		key_speed;
 int             mousebfire; 
 int             mousebstrafe; 
 int             mousebforward; 
+int		mousebuse;	// RDOOM: any mouse button can use or run
+int		mousebspeed;	//  (-1: none)
+
+// RDOOM: every gameplay key is a setting (.doomrc; the boot menu's
+// Controls page): the weapon keys (8 = the chainsaw, as in vanilla), the
+// automap's and the screen size's
+int		key_weapon[8];
+int		key_map_toggle, key_map_zoomin, key_map_zoomout, key_map_maxzoom;
+int		key_map_follow, key_map_grid, key_map_mark, key_map_clearmark;
+int		key_map_up, key_map_down, key_map_left, key_map_right;
+int		key_screen_smaller, key_screen_larger;
  
 int             joybfire; 
 int             joybstrafe; 
@@ -288,7 +299,7 @@ void G_BuildTiccmd (ticcmd_t* cmd)
     // as always-run rather than reading arbitrary memory.
     {
 	boolean joyrange = joybspeed >= 0 && joybspeed < 4;
-	boolean held = gamekeydown[key_speed]
+	boolean held = gamekeydown[key_speed] || mousebuttons[mousebspeed]
 		       || (joyrange && joybuttons[joybspeed]);
 	boolean always = alwaysrun || !joyrange;
 
@@ -369,7 +380,7 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 	|| joybuttons[joybfire]) 
 	cmd->buttons |= BT_ATTACK; 
  
-    if (gamekeydown[key_use] || joybuttons[joybuse] ) 
+    if (gamekeydown[key_use] || joybuttons[joybuse] || mousebuttons[mousebuse]) 
     { 
 	cmd->buttons |= BT_USE;
 	// clear double clicks if hit use button 
@@ -378,7 +389,7 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 
     // chainsaw overrides 
     for (i=0 ; i<NUMWEAPONS-1 ; i++)        
-	if (gamekeydown['1'+i]) 
+ 	if (gamekeydown[key_weapon[i]]) 	// RDOOM: was '1'+i
 	{ 
 	    cmd->buttons |= BT_CHANGE; 
 	    cmd->buttons |= i<<BT_WEAPONSHIFT; 

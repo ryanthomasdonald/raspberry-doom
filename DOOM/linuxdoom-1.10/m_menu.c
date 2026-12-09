@@ -1356,6 +1356,8 @@ M_WriteText
 //
 // M_Responder
 //
+extern int key_screen_smaller, key_screen_larger;	// RDOOM: g_game.c
+
 boolean M_Responder (event_t* ev)
 {
     int             ch;
@@ -1526,23 +1528,19 @@ boolean M_Responder (event_t* ev)
 		
     
     // F-Keys
+    // RDOOM: the screen size keys are settings (.doomrc, the boot menu)
+    if (!menuactive && (ch == key_screen_smaller || ch == key_screen_larger))
+    {
+	if (automapactive || chat_on)
+	    return false;
+	M_SizeDisplay(ch == key_screen_larger);
+	S_StartSound(NULL,sfx_stnmov);
+	return true;
+    }
+
     if (!menuactive)
 	switch(ch)
 	{
-	  case KEY_MINUS:         // Screen size down
-	    if (automapactive || chat_on)
-		return false;
-	    M_SizeDisplay(0);
-	    S_StartSound(NULL,sfx_stnmov);
-	    return true;
-				
-	  case KEY_EQUALS:        // Screen size up
-	    if (automapactive || chat_on)
-		return false;
-	    M_SizeDisplay(1);
-	    S_StartSound(NULL,sfx_stnmov);
-	    return true;
-				
 	  case KEY_F1:            // Help key
 	    M_StartControlPanel ();
 
