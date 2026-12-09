@@ -42,6 +42,7 @@ rcsid[] = "$Id: f_finale.c,v 1.5 1997/02/03 21:26:34 b1 Exp $";
 
 #include "doomstat.h"
 #include "r_state.h"
+#include "umapinfo.h"	// RDOOM
 
 // ?
 //#include "doomstat.h"
@@ -125,6 +126,12 @@ void	F_CastDrawer (void);
 //
 // F_StartFinale
 //
+// RDOOM: UMAPINFO: the map whose story text or ending is showing
+static umi_map_t*	f_umi;
+static boolean		f_umi_ending;
+extern boolean		secretexit;
+extern int		umi_nextepisode;
+
 void F_StartFinale (void)
 {
     gameaction = ga_nothing;
@@ -168,7 +175,10 @@ void F_StartFinale (void)
 	    finaletext = F_LumpText ("E5TEXT", e5text);
 	    break;
 	  default:
-	    // Ouch.
+	    // RDOOM: later episodes (SIGIL II's 6th) as SIGIL's; the text
+	    // comes from UMAPINFO below
+	    finaleflat = "FLOOR7_2";
+	    finaletext = "";
 	    break;
 	}
 	break;
@@ -224,6 +234,37 @@ void F_StartFinale (void)
     
     finalestage = 0;
     finalecount = 0;
+
+    // RDOOM: UMAPINFO: this map's story text, then the next map or the
+    // ending it names (endpic, endbunny, endcast, endgame)
+    f_umi = NULL;
+    f_umi_ending = false;
+    {
+	umi_map_t *umi = UMI_Current (gameepisode, gamemap);
+	char *text = umi ? (secretexit ? umi->intertextsecret : umi->intertext) : NULL;
+	boolean ending = umi && !umi_nextepisode && UMI_IsEnding (umi);
+
+	if (umi && ((text && text[0]) || ending))
+	{
+	    f_umi = umi;
+	    f_umi_ending = ending;
+	    if (text && text[0])
+		finaletext = text;
+	    else
+	    {
+		finaletext = "";
+		finalestage = 1;	// straight to the ending
+		if (umi->endcast)
+		    F_StartCast ();
+	    }
+	    if (umi->interbackdrop[0])
+		finaleflat = umi->interbackdrop;
+	    if (umi->intermusic[0])
+		S_ChangeMusicLump (umi->intermusic, true);
+	    if (finalestage == 1 && umi->endbunny)
+		S_StartMusic (mus_bunny);
+	}
+    }
 	
 }
 
@@ -244,6 +285,44 @@ boolean F_Responder (event_t *event)
 void F_Ticker (void)
 {
     int		i;
+
+    // RDOOM: UMAPINFO text: a button (after a moment) goes on, to the next
+    // map or the ending; in DOOM 1 games the ending also comes in time
+    if (f_umi && finalestage == 0)
+    {
+	boolean pressed = false, timeup;
+	if (finalecount > 50)
+	    for (i=0 ; i<MAXPLAYERS ; i++)
+		if (playeringame[i] && players[i].cmd.buttons)
+		    pressed = true;
+	timeup = gamemode != commercial && f_umi_ending
+	    && finalecount > strlen (finaletext)*TEXTSPEED + TEXTWAIT;
+	finalecount++;
+	if (pressed || timeup)
+	{
+	    if (!f_umi_ending)
+		gameaction = ga_worlddone;
+	    else if (f_umi->endcast || (f_umi->endgame == 1 && gamemode == commercial
+					 && !f_umi->endpic[0] && !f_umi->endbunny))
+		F_StartCast ();
+	    else
+	    {
+		finalecount = 0;
+		finalestage = 1;
+		wipegamestate = -1;
+		if (f_umi->endbunny)
+		    S_StartMusic (mus_bunny);
+	    }
+	}
+	return;
+    }
+    if (f_umi && finalestage >= 1)
+    {
+	finalecount++;
+	if (finalestage == 2)
+	    F_CastTicker ();
+	return;
+    }
     
     // check for skipping
     if ( (gamemode == commercial)
@@ -733,6 +812,10 @@ void F_Drawer (void)
 
     if (!finalestage)
 	F_TextWrite ();
+    else if (f_umi && f_umi->endbunny)	// RDOOM: UMAPINFO's ending
+	F_BunnyScroll ();
+    else if (f_umi && f_umi->endpic[0] && W_CheckNumForName (f_umi->endpic) >= 0)
+	V_DrawPatch (0,0,0, W_CacheLumpName (f_umi->endpic, PU_CACHE));
     else
     {
 	switch (gameepisode)

@@ -63,6 +63,7 @@ rcsid[] = "$Id: m_menu.c,v 1.7 1997/02/03 22:45:10 b1 Exp $";
 #include "sounds.h"
 
 #include "m_menu.h"
+#include "umapinfo.h"	// RDOOM
 
 
 
@@ -280,10 +281,13 @@ enum
     ep3,
     ep4,
     ep5,	// RDOOM: SIGIL
-    ep_end
+    ep_end = 8	// RDOOM: (the count is set by M_InitEpisodes)
 } episodes_e;
 
-menuitem_t EpisodeMenu[]=
+// RDOOM: up to 8 entries, filled in by M_InitEpisodes: DOOM's own, SIGIL's
+// (E5), and UMAPINFO's (SIGIL II's E6); each starts at epi_start[]
+#define MAXEPI	8
+menuitem_t EpisodeMenu[MAXEPI]=
 {
     {1,"M_EPI1", M_Episode,'k'},
     {1,"M_EPI2", M_Episode,'t'},
@@ -291,6 +295,8 @@ menuitem_t EpisodeMenu[]=
     {1,"M_EPI4", M_Episode,'t'},
     {1,"M_EPI5", M_Episode,'s'}	// RDOOM: SIGIL (its own graphic)
 };
+static int	epi_start[MAXEPI][2] = { {1,1}, {2,1}, {3,1}, {4,1}, {5,1} };
+static char	epi_text[MAXEPI][33];	// drawn when there is no picture
 
 menu_t  EpiDef =
 {
@@ -881,7 +887,8 @@ void M_NewGame(int choice)
 	return;
     }
 	
-    if ( gamemode == commercial )
+    // RDOOM: DOOM II has an episode menu only if UMAPINFO gives one
+    if ( gamemode == commercial && EpiDef.numitems == 0 )
 	M_SetupNextMenu(&NewDef);
     else
 	M_SetupNextMenu(&EpiDef);
@@ -895,7 +902,78 @@ int     epi;
 
 void M_DrawEpisode(void)
 {
+    int		i;
+
     V_DrawPatchDirect (54,38,0,W_CacheLumpName("M_EPISOD",PU_CACHE));
+    // RDOOM: an episode without a menu picture is written out
+    for (i = 0; i < EpiDef.numitems; i++)
+	if (!EpisodeMenu[i].name[0])
+	    M_WriteText (EpiDef.x, EpiDef.y + LINEHEIGHT*i + 3, epi_text[i]);
+}
+
+//
+// RDOOM: the episode menu: the game's own episodes (1 shareware, 3
+// registered, 4 Ultimate; DOOM II none), SIGIL's fifth (D_HasEpisode5,
+// gameepisodes 5), then each UMAPINFO "episode" entry whose first map is
+// there; "episode = clear" leaves only UMAPINFO's. Each starts at its
+// map (epi_start: episode, map).
+//
+static void M_AddEpisode (const char *pic, const char *text, int key, int ep, int map)
+{
+    int n = EpiDef.numitems;
+
+    if (n >= MAXEPI)
+	return;
+    for (int i = 0; i < n; i++)
+	if (epi_start[i][0] == ep && epi_start[i][1] == map)
+	{
+	    // the same start again (SIGIL's own UMAPINFO): its name only
+	    snprintf (epi_text[i], sizeof(epi_text[i]), "%s", text);
+	    return;
+	}
+    EpisodeMenu[n].status = 1;
+    EpisodeMenu[n].routine = M_Episode;
+    EpisodeMenu[n].alphaKey = key;
+    if (pic && pic[0] && W_CheckNumForName ((char *) pic) >= 0)
+	snprintf (EpisodeMenu[n].name, sizeof(EpisodeMenu[n].name), "%s", pic);
+    else
+	EpisodeMenu[n].name[0] = 0;
+    snprintf (epi_text[n], sizeof(epi_text[n]), "%s", text);
+    for (char *c = epi_text[n]; *c; c++)
+	*c = toupper (*c);
+    epi_start[n][0] = ep;
+    epi_start[n][1] = map;
+    EpiDef.numitems = n + 1;
+}
+
+static void M_InitEpisodes (void)
+{
+    int		own, i;
+
+    switch (gamemode)
+    {
+      case shareware:	own = 3; break;	// 2 and 3 lead to the order screen
+      case registered:	own = 3; break;
+      case retail:	own = gameepisodes >= 5 ? 5 : 4; break;
+      default:		own = 0; break;	// DOOM II: none
+    }
+    if (umi_episodes_cleared)
+	own = 0;
+    EpiDef.numitems = own;	// the first ones are the static table's
+    for (i = 0; i < umi_numepisodes; i++)
+    {
+	int ep, map;
+	char lump[9];
+	if (!UMI_MapNumbers (umi_episodes[i].map, &ep, &map))
+	    continue;
+	snprintf (lump, sizeof(lump), "%s", umi_episodes[i].map);
+	if (W_CheckNumForName (lump) < 0)
+	    continue;
+	M_AddEpisode (umi_episodes[i].pic, umi_episodes[i].name,
+		      umi_episodes[i].key, ep, map);
+    }
+    if (EpiDef.numitems > 6)
+	EpiDef.y = 55;
 }
 
 void M_VerifyNightmare(int ch)
@@ -903,7 +981,7 @@ void M_VerifyNightmare(int ch)
     if (ch != 'y')
 	return;
 		
-    G_DeferedInitNew(nightmare,epi+1,1);
+    G_DeferedInitNew(nightmare,epi_start[epi][0],epi_start[epi][1]);
     M_ClearMenus ();
 }
 
@@ -915,7 +993,7 @@ void M_ChooseSkill(int choice)
 	return;
     }
 	
-    G_DeferedInitNew(choice,epi+1,1);
+    G_DeferedInitNew(choice,epi_start[epi][0],epi_start[epi][1]);
     M_ClearMenus ();
 }
 
@@ -1886,21 +1964,13 @@ void M_Init (void)
 	ReadDef1.y = 165;
 	ReadMenu1[0].routine = M_FinishReadThis;
 	break;
-      case shareware:
-	// Episode 2 and 3 are handled,
-	//  branching to an ad screen.
-      case registered:
-	// We need to remove the fourth episode.
-	// RDOOM: (and the fifth)
-	EpiDef.numitems = 3;
-	break;
-      case retail:
-	// RDOOM: four episodes, five with SIGIL.WAD
-	EpiDef.numitems = gameepisodes;
-	break;
       default:
 	break;
     }
+    // RDOOM: the episode menu (DOOM's, SIGIL's, UMAPINFO's)
+    M_InitEpisodes ();
+    if (gamemode == commercial && EpiDef.numitems)
+	NewDef.prevMenu = &EpiDef;
     
 }
 

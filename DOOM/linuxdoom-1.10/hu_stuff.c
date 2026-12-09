@@ -43,6 +43,7 @@ rcsid[] = "$Id: hu_stuff.c,v 1.4 1997/02/03 16:47:52 b1 Exp $";
 // Data.
 #include "dstrings.h"
 #include "sounds.h"
+#include "umapinfo.h"	// RDOOM
 
 //
 // Locally used constants, shortcuts.
@@ -450,7 +451,13 @@ void HU_Start(void)
       case shareware:
       case registered:
       case retail:
-	s = HU_TITLE;
+	// RDOOM: episodes past SIGIL's have no built-in names (UMAPINFO's
+	// are used below)
+	if ((gameepisode-1)*9+gamemap-1 < (int) (sizeof(mapnames)/sizeof(*mapnames))
+	    && gameepisode <= 5)
+	    s = HU_TITLE;
+	else
+	    s = "";
 	break;
 
 /* FIXME
@@ -469,6 +476,20 @@ void HU_Start(void)
     }
     
     s = DEH_String (s);		// RDOOM: DEHACKED level names
+    // RDOOM: UMAPINFO's "label: levelname" (label: the map's lump name)
+    {
+	static char	umititle[128];
+	umi_map_t*	umi = UMI_Current (gameepisode, gamemap);
+	if (umi && umi->levelname)
+	{
+	    if (umi->nolabel)
+		snprintf (umititle, sizeof(umititle), "%s", umi->levelname);
+	    else
+		snprintf (umititle, sizeof(umititle), "%s: %s",
+			  umi->label ? umi->label : umi->mapname, umi->levelname);
+	    s = umititle;
+	}
+    }
     while (*s)
 	HUlib_addCharToTextLine(&w_title, *(s++));
 

@@ -79,6 +79,8 @@ void S_StartMusic(int music_id);
 
 // Start music using <music_id> from sounds.h,
 //  and set whether looping
+void	S_ChangeMusicLump (const char* lump, int looping);	// RDOOM
+
 void
 S_ChangeMusic
 ( int		music_id,

@@ -214,6 +214,14 @@ typedef struct
 
     wbplayerstruct_t	plyr[MAXPLAYERS];
 
+    // RDOOM: UMAPINFO: no "entering" screen (the game ends after this
+    // map); level-name pictures and backgrounds ("" = DOOM's own)
+    boolean	nonext;
+    char	lastpic[9];
+    char	nextpic[9];
+    char	exitpic[9];
+    char	enterpic[9];
+
 } wbstartstruct_t;
 
 

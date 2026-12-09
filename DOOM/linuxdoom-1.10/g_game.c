@@ -72,6 +72,7 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 
 
 #include "g_game.h"
+#include "umapinfo.h"	// RDOOM
 
 
 // RDOOM: the savegame buffer is sized for the level (P_ArchiveSize): the
@@ -497,6 +498,20 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 //
 void G_SetSky (void)
 {
+    // RDOOM: UMAPINFO's sky; a tall one (SIGIL's 240-high SKY5/SKY6) as
+    // its 128-high _ZD version when there is one, as for SIGIL below
+    umi_map_t *umi = UMI_Current (gameepisode, gamemap);
+    if (umi && umi->skytexture[0] && R_CheckTextureNumForName (umi->skytexture) >= 0)
+    {
+	char zd[16];
+	snprintf (zd, sizeof(zd), "%s_ZD", umi->skytexture);
+	skytexture = R_TextureNumForName (umi->skytexture);
+	if (textureheight[skytexture] > 128*FRACUNIT
+	    && R_CheckTextureNumForName (zd) >= 0)
+	    skytexture = R_TextureNumForName (zd);
+	return;
+    }
+
     if (gamemode == commercial)
     {
 	if (gamemap < 12)
@@ -1120,9 +1135,12 @@ void G_SecretExitLevel (void)
     gameaction = ga_completed; 
 } 
  
+int		umi_nextepisode;	// RDOOM: UMAPINFO's next map's episode, 0: same
+
 void G_DoCompleted (void) 
 { 
     int             i; 
+    umi_map_t*	    umi;
 	 
     gameaction = ga_nothing; 
  
@@ -1132,6 +1150,49 @@ void G_DoCompleted (void)
 	 
     if (automapactive) 
 	AM_Stop (); 
+
+    // RDOOM: UMAPINFO: this map's exits, ending and pictures
+    umi = UMI_Current (gameepisode, gamemap);
+    umi_nextepisode = 0;
+    memset (wminfo.lastpic, 0, sizeof(wminfo.lastpic));
+    memset (wminfo.nextpic, 0, sizeof(wminfo.nextpic));
+    memset (wminfo.exitpic, 0, sizeof(wminfo.exitpic));
+    memset (wminfo.enterpic, 0, sizeof(wminfo.enterpic));
+    wminfo.nonext = false;
+    if (umi)
+    {
+	const char *target = secretexit && umi->nextsecret[0] ? umi->nextsecret
+			   : umi->next[0] ? umi->next : NULL;
+	int ep, mp;
+
+	if (target && UMI_MapNumbers (target, &ep, &mp))
+	{
+	    umi_map_t *n = UMI_Find (target);
+	    wminfo.next = mp - 1;
+	    umi_nextepisode = ep;
+	    if (n)
+	    {
+		memcpy (wminfo.nextpic, n->levelpic, 9);
+		memcpy (wminfo.enterpic, n->enterpic, 9);
+	    }
+	}
+	else if (UMI_IsEnding (umi))
+	{
+	    if (umi->nointermission)
+	    {
+		gameaction = ga_victory;
+		return;
+	    }
+	    wminfo.nonext = true;
+	}
+	memcpy (wminfo.lastpic, umi->levelpic, 9);
+	memcpy (wminfo.exitpic, umi->exitpic, 9);
+	if (gamemap == 9 && gamemode != commercial)
+	    for (i=0 ; i<MAXPLAYERS ; i++) 
+		players[i].didsecret = true; 
+	if (umi_nextepisode || wminfo.nonext)
+	    goto umi_done;
+    }
 	
     if ( gamemode != commercial)
 	switch(gamemap)
@@ -1214,6 +1275,20 @@ void G_DoCompleted (void)
 	else 
 	    wminfo.next = gamemap;          // go to next level 
     }
+    // RDOOM: the next map's UMAPINFO pictures, if it has an entry
+    {
+	umi_map_t *n = UMI_Current (gameepisode, wminfo.next + 1);
+	if (n)
+	{
+	    memcpy (wminfo.nextpic, n->levelpic, 9);
+	    memcpy (wminfo.enterpic, n->enterpic, 9);
+	}
+    }
+
+  umi_done:
+    wminfo.didsecret = players[consoleplayer].didsecret; 
+    wminfo.epsd = gameepisode -1; 
+    wminfo.last = gamemap -1;
 		 
     wminfo.maxkills = totalkills; 
     wminfo.maxitems = totalitems; 
@@ -1227,6 +1302,8 @@ void G_DoCompleted (void)
     i = DEH_Par (gamemode == commercial ? 0 : gameepisode, gamemap);
     if (i >= 0)
 	wminfo.partime = 35*i;
+    if (umi && umi->partime > 0)	// RDOOM: and UMAPINFO's over both
+	wminfo.partime = 35*umi->partime;
     wminfo.pnum = consoleplayer; 
  
     for (i=0 ; i<MAXPLAYERS ; i++) 
@@ -1261,6 +1338,27 @@ void G_WorldDone (void)
     if (secretexit) 
 	players[consoleplayer].didsecret = true; 
 
+    // RDOOM: UMAPINFO: story text after this map, or the game's ending
+    {
+	umi_map_t *umi = UMI_Current (gameepisode, gamemap);
+	if (umi)
+	{
+	    char *text = secretexit ? umi->intertextsecret : umi->intertext;
+	    if (!umi_nextepisode && UMI_IsEnding (umi))
+	    {
+		F_StartFinale ();
+		return;
+	    }
+	    if (text && text[0])
+	    {
+		F_StartFinale ();
+		return;
+	    }
+	    if (text)		// "clear": no story text here
+		return;
+	}
+    }
+
     if ( gamemode == commercial )
     {
 	switch (gamemap)
@@ -1283,6 +1381,8 @@ void G_DoWorldDone (void)
 {        
     gamestate = GS_LEVEL; 
     gamemap = wminfo.next+1; 
+    if (umi_nextepisode && gamemode != commercial)	// RDOOM: UMAPINFO
+	gameepisode = umi_nextepisode;
     G_DoLoadLevel (); 
     gameaction = ga_nothing; 
     viewactive = true; 

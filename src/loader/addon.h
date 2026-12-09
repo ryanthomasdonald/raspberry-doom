@@ -12,9 +12,11 @@
  *   E1My    registered or Ultimate DOOM (the shareware doom1.wad refuses
  *           add-ons: "You cannot -file with the shareware version")
  *   E5My    The Ultimate Doom, which then gets a fifth episode (SIGIL.WAD;
- *           the add-on must have the menu picture M_EPI5). SIGIL_COMPAT.WAD
- *           replaces episode 3 instead and also works on registered DOOM
- *   E6+     refused: one extra episode only
+ *           with UMAPINFO, or else the menu picture M_EPI5 and the rest).
+ *           SIGIL_COMPAT.WAD replaces episode 3 instead and also works on
+ *           registered DOOM
+ *   E6+     The Ultimate Doom, with a UMAPINFO lump describing the episode
+ *           (SIGIL II); refused without one
  *   none    (music, graphics, sounds only) registered/Ultimate DOOM, else
  *           DOOM II
  *
@@ -26,7 +28,8 @@
 
 #include <stddef.h>
 
-/* For the PWAD dir/names[i] (names: the folder's .wad files), find the
+/* For the PWAD dir/pwad (or pwad itself if it is a path; names: the WADs
+ * folder's .wad files, where the IWADs are), find the
  * IWAD to start it with. Returns 0 and the IWAD's file name in base, or
  * -1 with two short lines for the screen (upper case, HUD font) in why1
  * and why2. */

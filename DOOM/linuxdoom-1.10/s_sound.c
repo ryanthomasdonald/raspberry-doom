@@ -42,6 +42,7 @@ rcsid[] = "$Id: s_sound.c,v 1.6 1997/02/03 22:45:12 b1 Exp $";
 #include "p_local.h"
 
 #include "doomstat.h"
+#include "umapinfo.h"	// RDOOM
 
 
 // Purpose?
@@ -242,6 +243,17 @@ void S_Start(void)
       mus_e1m9	// Tim		e4m9
     };
     
+    // RDOOM: UMAPINFO's music for this map
+    {
+	umi_map_t *umi = UMI_Current (gameepisode, gamemap);
+	if (umi && umi->music[0] && W_CheckNumForName (umi->music) >= 0)
+	{
+	    S_ChangeMusicLump (umi->music, true);
+	    nextcleanup = 15;
+	    return;
+	}
+    }
+
     if (gameepisode < 4)
       mnum = mus_e1m1 + (gameepisode-1)*9 + gamemap-1;
     else if (gameepisode == 5)	// RDOOM: SIGIL's own music
@@ -656,6 +668,31 @@ void S_SetSfxVolume(int volume)
 void S_StartMusic(int m_id)
 {
     S_ChangeMusic(m_id, false);
+}
+
+void
+S_ChangeMusicLump
+( const char*		lump,
+  int			looping )
+{
+    // RDOOM: play a music lump by its full name (UMAPINFO's "D_E6M1"),
+    // through a spare slot of the music table
+    musicinfo_t*	music = &S_music[mus_umapinfo];
+    static char		name[9];
+    int			l = W_CheckNumForName ((char *) lump);
+
+    if (l < 0)
+	return;
+    if (mus_playing == music && music->lumpnum == l)
+	return;
+    S_StopMusic ();
+    snprintf (name, sizeof(name), "%s", lump);
+    music->name = name;
+    music->lumpnum = l;
+    music->data = (void *) W_CacheLumpNum (l, PU_MUSIC);
+    music->handle = I_RegisterSong (music->data, W_LumpLength (l));
+    I_PlaySong (music->handle, looping);
+    mus_playing = music;
 }
 
 void

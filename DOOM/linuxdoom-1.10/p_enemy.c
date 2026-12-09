@@ -44,6 +44,7 @@ rcsid[] = "$Id: p_enemy.c,v 1.5 1997/02/03 22:45:11 b1 Exp $";
 
 // Data.
 #include "sounds.h"
+#include "umapinfo.h"	// RDOOM
 
 
 
@@ -1606,12 +1607,64 @@ void A_Explode (mobj_t* thingy)
 // Possibly trigger special effects
 // if on first boss level
 //
+//
+// RDOOM: UMAPINFO's bossaction: when the last monster of a listed type
+// dies, the listed line special runs with its tag (run as line 0, by the
+// first living player, so DOOM's own code checks and runs it as usual);
+// "bossaction = clear" means none at all, not even DOOM's own.
+//
+static void A_UmiBossDeath (mobj_t* mo, const umi_map_t* umi)
+{
+    thinker_t*	th;
+    mobj_t*	mo2;
+    int		i, k, found = 0;
+
+    for (k = 0; k < umi->numboss; k++)
+	if (umi->boss[k].type == mo->type)
+	    found = 1;
+    if (!found || !numlines)
+	return;
+    for (i=0 ; i<MAXPLAYERS ; i++)
+	if (playeringame[i] && players[i].health > 0 && players[i].mo)
+	    break;
+    if (i==MAXPLAYERS)
+	return;
+    for (th = thinkercap.next ; th != &thinkercap ; th=th->next)
+    {
+	if (th->function.acp1 != (actionf_p1)P_MobjThinker)
+	    continue;
+	mo2 = (mobj_t *)th;
+	if (mo2 != mo && mo2->type == mo->type && mo2->health > 0)
+	    return;
+    }
+    for (k = 0; k < umi->numboss; k++)
+	if (umi->boss[k].type == mo->type)
+	{
+	    short special = lines[0].special, tag = lines[0].tag;
+	    lines[0].special = umi->boss[k].special;
+	    lines[0].tag = umi->boss[k].tag;
+	    if (!P_UseSpecialLine (players[i].mo, &lines[0], 0))
+		P_CrossSpecialLine (0, 0, players[i].mo);
+	    lines[0].special = special;
+	    lines[0].tag = tag;
+	}
+}
+
 void A_BossDeath (mobj_t* mo)
 {
     thinker_t*	th;
     mobj_t*	mo2;
     line_t	junk;
     int		i;
+
+    {
+	umi_map_t *umi = UMI_Current (gameepisode, gamemap);
+	if (umi && umi->numboss >= 0)
+	{
+	    A_UmiBossDeath (mo, umi);
+	    return;
+	}
+    }
 		
     if ( gamemode == commercial)
     {

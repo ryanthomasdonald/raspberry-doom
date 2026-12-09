@@ -16,6 +16,8 @@ typedef struct {
     int max_episode;            /* highest ExMy episode, 0 if none */
     int doom2_maps;             /* any MAPxx */
     int epi5_art;               /* M_EPI5: the episode-menu picture */
+    int umapinfo;               /* a UMAPINFO lump (it describes its own
+                                 * episodes: SIGIL, SIGIL II) */
     unsigned e5_maps, e5_music, e5_names;   /* bit m-1: E5Mm, D_E5Mm, WILV4(m-1) */
 } maps;
 
@@ -28,7 +30,7 @@ static int episode5_complete(const maps *m)
 
 static maps scan_maps(const wad_lump *l, int n)
 {
-    maps m = { 0, 0, 0, 0, 0, 0 };
+    maps m = { 0, 0, 0, 0, 0, 0, 0 };
     for (int i = 0; i < n; i++) {
         const char *s = l[i].name;
         /* ExMy: E, digit, M, digit, end (names are NUL-padded to 8) */
@@ -46,6 +48,8 @@ static maps scan_maps(const wad_lump *l, int n)
             m.doom2_maps = 1;
         if (strncasecmp(s, "M_EPI5", 8) == 0)
             m.epi5_art = 1;
+        if (strncasecmp(s, "UMAPINFO", 8) == 0)
+            m.umapinfo = 1;
         if (strncasecmp(s, "D_E5M", 5) == 0 && s[5] >= '1' && s[5] <= '9' && s[6] == 0)
             m.e5_music |= 1u << (s[5] - '1');
         if (strncasecmp(s, "WILV4", 5) == 0 && s[5] >= '0' && s[5] <= '8' && s[6] == 0)
@@ -104,7 +108,10 @@ int addon_base(const char *dir, char *const *names, int n, const char *pwad,
                size_t why_n)
 {
     char path[1024];
-    snprintf(path, sizeof(path), "%s/%s", dir, pwad);
+    if (strchr(pwad, '/'))              /* a path (an add-on in a folder) */
+        snprintf(path, sizeof(path), "%s", pwad);
+    else
+        snprintf(path, sizeof(path), "%s/%s", dir, pwad);
     wad_lump *l;
     int nl;
     if (wad_read_dir(path, &l, &nl) != 2) {
@@ -115,15 +122,16 @@ int addon_base(const char *dir, char *const *names, int n, const char *pwad,
     maps m = scan_maps(l, nl);
     free(l);
 
-    /* Episode 5 is added to The Ultimate Doom's menu (SIGIL.WAD), which
-     * needs the add-on's own menu picture, nine maps, their music and
-     * level-name pictures; there is no room for more episodes */
-    if (m.max_episode >= 6) {
-        say(why1, why2, why_n, "IT HAS EPISODE 6 OR LATER, WHICH",
-            "THIS DOOM CAN'T PLAY");
+    /* Episodes past 4 are added to The Ultimate Doom's menu: described by
+     * the add-on's UMAPINFO (SIGIL, SIGIL II: episodes 5 and 6), or, for
+     * episode 5 without one, with SIGIL's own menu picture, nine maps,
+     * their music and level-name pictures */
+    if (m.max_episode >= 6 && !m.umapinfo) {
+        say(why1, why2, why_n, "ITS EPISODE 6 OR LATER NEEDS A",
+            "UMAPINFO LUMP TO BE PLAYED");
         return -1;
     }
-    if (m.max_episode == 5 && !episode5_complete(&m)) {
+    if (m.max_episode == 5 && !m.umapinfo && !episode5_complete(&m)) {
         say(why1, why2, why_n, "ITS EPISODE 5 LACKS MAPS, MUSIC OR",
             "PICTURES THIS DOOM NEEDS (SEE README)");
         return -1;
@@ -134,7 +142,7 @@ int addon_base(const char *dir, char *const *names, int n, const char *pwad,
     if (m.doom2_maps) {
         want[0] = IW_COMMERCIAL;
     } else if (m.max_episode >= 4) {
-        want[0] = IW_ULTIMATE;
+        want[0] = IW_ULTIMATE;          /* (and its episodes 5, 6...) */
     } else if (m.max_episode >= 1) {
         want[0] = IW_ULTIMATE;
         want[1] = IW_REGISTERED;
