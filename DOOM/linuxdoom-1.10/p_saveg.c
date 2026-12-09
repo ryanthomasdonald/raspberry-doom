@@ -25,6 +25,7 @@ static const char
 rcsid[] = "$Id: p_tick.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 
 #include <stdint.h>
+#include <stdlib.h>
 #include "i_system.h"
 #include "z_zone.h"
 #include "p_local.h"
@@ -300,10 +301,64 @@ typedef enum
 //
 // P_ArchiveThinkers
 //
+//
+// RDOOM: a thing's target and tracer (whom it attacks; a revenant missile's
+// quarry) are pointers. Vanilla saved them raw and, on loading, cleared
+// target and kept tracer: a monster caught mid-attack fired at nothing
+// and a homing missile steered by a stale pointer, both crashes (Deus
+// Vult MAP05). Now they are saved as -(n+1), n being the thing's place
+// in the saved list (pointers are never that small), and linked again on
+// loading. Saves from before keep raw pointers: those are matched to
+// things by the old addresses the saved list itself holds (each saved
+// thing's thinker links name its neighbours), and the rest left empty.
+//
+typedef struct { intptr_t key; int index; } P_PtrIndex;
+
+static int P_ComparePtr (const void *a, const void *b)
+{
+    intptr_t x = ((const P_PtrIndex *) a)->key, y = ((const P_PtrIndex *) b)->key;
+    return x < y ? -1 : x > y;
+}
+
+static P_PtrIndex*	ptrindex;
+static int		numptrindex;
+
+static int P_FindPtr (intptr_t key)
+{
+    P_PtrIndex	k = { key, 0 }, *r;
+
+    if (!key || !numptrindex)
+	return -1;
+    r = bsearch (&k, ptrindex, numptrindex, sizeof(*ptrindex), P_ComparePtr);
+    return r ? r->index : -1;
+}
+
+static mobj_t* P_SavedRef (mobj_t *m)
+{
+    int i = P_FindPtr ((intptr_t) m);
+    return i < 0 ? NULL : (mobj_t *) (intptr_t) -(i + 1);
+}
+
 void P_ArchiveThinkers (void)
 {
     thinker_t*		th;
     mobj_t*		mobj;
+    int			n = 0;
+
+    // RDOOM: every thing's place in the saved list
+    for (th = thinkercap.next ; th != &thinkercap ; th=th->next)
+	if (th->function.acp1 == (actionf_p1)P_MobjThinker)
+	    n++;
+    ptrindex = realloc (ptrindex, (n + 1) * sizeof(*ptrindex));
+    numptrindex = 0;
+    for (th = thinkercap.next ; th != &thinkercap ; th=th->next)
+	if (th->function.acp1 == (actionf_p1)P_MobjThinker)
+	{
+	    ptrindex[numptrindex].key = (intptr_t) th;
+	    ptrindex[numptrindex].index = numptrindex;
+	    numptrindex++;
+	}
+    qsort (ptrindex, numptrindex, sizeof(*ptrindex), P_ComparePtr);
 	
     // save off the current thinkers
     for (th = thinkercap.next ; th != &thinkercap ; th=th->next)
@@ -316,6 +371,8 @@ void P_ArchiveThinkers (void)
 	    memcpy (mobj, th, sizeof(*mobj));
 	    save_p += sizeof(*mobj);
 	    mobj->state = (state_t *)(mobj->state - states);
+	    mobj->target = P_SavedRef (mobj->target);	// RDOOM
+	    mobj->tracer = P_SavedRef (mobj->tracer);
 	    
 	    if (mobj->player)
 		mobj->player = (player_t *)((mobj->player-players) + 1);
@@ -330,6 +387,53 @@ void P_ArchiveThinkers (void)
 }
 
 
+
+//
+// RDOOM: link the loaded things' targets and tracers again: -(n+1) is the
+// n-th thing (saves from now on); a raw pointer (older saves) is looked up
+// among the old addresses the saved links give: thing n+1's "prev" and
+// thing n-1's "next" are thing n's address, whenever no other kind of
+// thinker sat between them (any wrong guess is the address of a door or
+// light, which no target points to). Anything else stays empty.
+//
+static void P_LinkTargets (mobj_t **loaded, intptr_t *saved, int n)
+{
+    int		i, k, m = 0, want = 0, got = 0;
+
+    ptrindex = realloc (ptrindex, (2 * n + 1) * sizeof(*ptrindex));
+    for (i = 0; i < n; i++)
+    {
+	if (i + 1 < n)
+	    ptrindex[m++] = (P_PtrIndex) { saved[4*(i+1)+2], i };
+	if (i > 0)
+	    ptrindex[m++] = (P_PtrIndex) { saved[4*(i-1)+3], i };
+    }
+    numptrindex = m;
+    qsort (ptrindex, numptrindex, sizeof(*ptrindex), P_ComparePtr);
+
+    for (i = 0; i < n; i++)
+	for (k = 0; k < 2; k++)
+	{
+	    intptr_t	v = saved[4*i+k];
+	    int		j = -1;
+	    want += v != 0;
+	    if (v < 0 && v >= -(intptr_t) n)
+		j = (int) (-v - 1);
+	    else if (v > 0)
+		j = P_FindPtr (v);
+	    if (j >= 0 && j < n)
+	    {
+		if (k == 0)
+		    loaded[i]->target = loaded[j];
+		else
+		    loaded[i]->tracer = loaded[j];
+		got++;
+	    }
+	}
+    if (want)
+	printf ("P_UnArchiveThinkers: %d of %d targets and tracers linked\n",
+		got, want);
+}
 
 //
 // P_UnArchiveThinkers
@@ -355,6 +459,11 @@ void P_UnArchiveThinkers (void)
 	currentthinker = next;
     }
     P_InitThinkers ();
+
+    // RDOOM: the things read, and what each saved (see P_ArchiveThinkers)
+    mobj_t**	loaded = NULL;
+    intptr_t*	saved = NULL;	// per thing: target, tracer, prev, next
+    int		nloaded = 0, maxloaded = 0;
 	
     // read in saved thinkers
     while (1)
@@ -364,6 +473,9 @@ void P_UnArchiveThinkers (void)
 	switch (tclass)
 	{
 	  case tc_end:
+	    P_LinkTargets (loaded, saved, nloaded);	// RDOOM
+	    free (loaded);
+	    free (saved);
 	    return; 	// end of list
 			
 	  case tc_mobj:
@@ -373,7 +485,23 @@ void P_UnArchiveThinkers (void)
 	memcpy (mobj, save_p, sizeof(*mobj));
 	    save_p += sizeof(*mobj);
 	    mobj->state = &states[P_SaveIndex ((intptr_t)mobj->state, NUMSTATES)];
+	    // RDOOM: target and tracer are linked once all are read
+	    if (nloaded == maxloaded)
+	    {
+		maxloaded = maxloaded ? maxloaded * 2 : 256;
+		loaded = realloc (loaded, maxloaded * sizeof(*loaded));
+		saved = realloc (saved, maxloaded * 4 * sizeof(*saved));
+		if (!loaded || !saved)
+		    I_Error ("P_UnArchiveThinkers: out of memory");
+	    }
+	    loaded[nloaded] = mobj;
+	    saved[4*nloaded] = (intptr_t) mobj->target;
+	    saved[4*nloaded+1] = (intptr_t) mobj->tracer;
+	    saved[4*nloaded+2] = (intptr_t) mobj->thinker.prev;
+	    saved[4*nloaded+3] = (intptr_t) mobj->thinker.next;
+	    nloaded++;
 	    mobj->target = NULL;
+	    mobj->tracer = NULL;
 	    if (mobj->player)
 	    {
 		mobj->player = &players[P_SaveIndex ((intptr_t)mobj->player-1, MAXPLAYERS)];

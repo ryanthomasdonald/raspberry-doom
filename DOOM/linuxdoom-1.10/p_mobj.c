@@ -909,10 +909,15 @@ P_SpawnMissile
 	S_StartSound (th, th->info->seesound);
 
     th->target = source;	// where it came from
+    // RDOOM: no target (a save from before targets were kept, or a
+    // missile fired at nothing): straight ahead, level, not a crash
+    if (!dest)
+	an = source->angle;
+    else
     an = R_PointToAngle2 (source->x, source->y, dest->x, dest->y);	
 
     // fuzzy player
-    if (dest->flags & MF_SHADOW)
+    if (dest && (dest->flags & MF_SHADOW))
 	an += (P_Random()-P_Random())<<20;	
 
     th->angle = an;
@@ -920,6 +925,8 @@ P_SpawnMissile
     th->momx = FixedMul (th->info->speed, finecosine[an]);
     th->momy = FixedMul (th->info->speed, finesine[an]);
 	
+    if (dest)
+    {
     dist = P_AproxDistance (dest->x - source->x, dest->y - source->y);
     dist = dist / th->info->speed;
 
@@ -927,6 +934,7 @@ P_SpawnMissile
 	dist = 1;
 
     th->momz = (dest->z - source->z) / dist;
+    }
     P_CheckMissileSpawn (th);
 	
     return th;

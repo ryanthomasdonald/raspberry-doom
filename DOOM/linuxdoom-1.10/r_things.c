@@ -442,10 +442,13 @@ R_DrawVisSprite
     for (dc_x=vis->x1 ; dc_x<=vis->x2 ; dc_x++, frac += vis->xiscale)
     {
 	texturecolumn = frac>>FRACBITS;
-#ifdef RANGECHECK
+	// RDOOM: a sprite far away (many picture columns per screen
+	// column) can step past its picture's last column; vanilla (without
+	// RANGECHECK) read the bytes after the column table as a column and
+	// drew whatever they described: a 1-pixel line from the top of the
+	// view (Deus Vult MAP04's distant torches). Such columns are skipped.
 	if (texturecolumn < 0 || texturecolumn >= SHORT(patch->width))
-	    I_Error ("R_DrawSpriteRange: bad texturecolumn");
-#endif
+	    continue;
 	column = (column_t *) ((byte *)patch +
 			       LONG(patch->columnofs[texturecolumn]));
 	R_DrawMaskedColumn (column);
