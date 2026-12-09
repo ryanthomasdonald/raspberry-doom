@@ -127,7 +127,7 @@ rm -f "${WORK}/settings.env"
 RDOOM_UNCAPPED=1 RDOOM_ALWAYS_RUN=1 RDOOM_SHOW_FPS=1 DOOMWADDIR="${ROOT}/WADs" \
 	RDOOM_SOUNDFONT_DIR="${ROOT}/SoundFonts" RDOOM_LOADER_SETTINGS="${WORK}/settings.env" \
 	RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \
-	RDOOM_LOADER_SCRIPT="wait,down,enter,enter,right,back,down,enter,up,right,back,down,enter,left,back,back" \
+	RDOOM_LOADER_SCRIPT="wait,down,down,enter,enter,right,back,down,enter,up,right,back,down,enter,left,back,back" \
 	timeout 60 "${ROOT}/src/tests/loader-ppm" > "${WORK}/options.txt" 2>&1 || true
 # Only the options changed in the menu are saved (scaling was not touched,
 # so it stays with rdoom.env: unset here); an FPS counter switched on
@@ -150,7 +150,7 @@ run_menu() {	# run_menu <home> <script>
 	RDOOM_FAKE_FRAME=999999 RDOOM_LOADER_SCRIPT="${2#*|}" \
 		timeout 60 "${ROOT}/src/tests/loader-ppm" > "$1/menu.txt" 2>&1 || true
 }
-run_menu "$ctl" "${ROOT}/SoundFonts|wait,down,enter,down,down,enter,down,down,down,down,down,down,down,down,down,enter,raw:18,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,right,right,right,back,back"
+run_menu "$ctl" "${ROOT}/SoundFonts|wait,down,down,enter,down,down,enter,down,down,down,down,down,down,down,down,down,enter,raw:18,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,right,right,right,back,back"
 before=$(grep -E "^(key_fire|key_use|mouseb_use|mouseb_fire)[[:space:]]" "$ctl/.doomrc" 2>/dev/null | tr -s '\t' ' ' | sort | tr '\n' ',')
 HOME="$ctl" DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=60 timeout 30 "${DOOM}" -warp 1 1 > /dev/null 2>&1 || true
 after=$(grep -E "^(key_fire|key_use|mouseb_use|mouseb_fire)[[:space:]]" "$ctl/.doomrc" 2>/dev/null | tr -s '\t' ' ' | sort | tr '\n' ',')
@@ -164,7 +164,7 @@ echo ">>> Controls page: its defaults are DOOM's"
 # page's last row: up from the top wraps to it) must write the same
 dflt="${WORK}/dflt"; rm -rf "$dflt"; mkdir -p "$dflt/doom" "$dflt/menu"
 HOME="$dflt/doom" DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=30 timeout 30 "${DOOM}" -warp 1 1 > /dev/null 2>&1 || true
-run_menu "$dflt/menu" "${ROOT}/SoundFonts|wait,down,enter,down,down,enter,up,enter,back,back,back"
+run_menu "$dflt/menu" "${ROOT}/SoundFonts|wait,down,down,enter,down,down,enter,up,enter,back,back,back"
 keys() { grep -E "^(key_|mouseb_)" "$1" | tr -s '\t' ' ' | sort; }
 if [ -s "$dflt/menu/.doomrc" ] && [ "$(keys "$dflt/doom/.doomrc")" = "$(keys "$dflt/menu/.doomrc")" ]; then
 	ok "controls: the menu's defaults match DOOM's ($(keys "$dflt/menu/.doomrc" | wc -l) keys and buttons)"
@@ -177,9 +177,9 @@ echo ">>> Audio page: the music level is remembered per soundfont"
 # a second session switches back to a: +2 again
 sfl="${WORK}/sfl"; rm -rf "$sfl"; mkdir -p "$sfl/sf"
 : > "$sfl/sf/a.sf2"; : > "$sfl/sf/b.sf2"
-run_menu "$sfl" "$sfl/sf|wait,down,enter,down,enter,down,down,right,right,up,right,right,back,back"
+run_menu "$sfl" "$sfl/sf|wait,down,down,enter,down,enter,down,down,right,right,up,right,right,back,back"
 s1=$(sh -c ". '$sfl/settings.env'; echo \$RDOOM_SOUNDFONT/\$RDOOM_MUSIC_GAIN")
-RDOOM_SOUNDFONT=b.sf2 RDOOM_MUSIC_GAIN=0 run_menu "$sfl" "$sfl/sf|wait,down,enter,down,enter,down,left,back,back"
+RDOOM_SOUNDFONT=b.sf2 RDOOM_MUSIC_GAIN=0 run_menu "$sfl" "$sfl/sf|wait,down,down,enter,down,enter,down,left,back,back"
 s2=$(sh -c ". '$sfl/settings.env'; echo \$RDOOM_SOUNDFONT/\$RDOOM_MUSIC_GAIN")
 lv=$(sort "$sfl/soundfont-levels.txt" | tr '\n' ',')
 [ "$s1" = "b.sf2/0" ] && [ "$s2" = "a.sf2/2" ] && [ "$lv" = "0 b.sf2,2 a.sf2," ] \

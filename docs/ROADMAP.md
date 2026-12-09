@@ -358,6 +358,23 @@ with their own names, music, skies, intermissions and endings.
 switch/router) play DOOM together: deathmatch or co-op, chosen in the
 menu, no typing.
 
+**The lobby lives in the boot menu** (discussed with the user during
+v1.5.0; v1.5.0 adds the main menu's Multiplayer item with a "coming in
+v2.0.0" page, everything else is v2.0.0). DOOM has no lobby: vanilla
+netplay is set up from the command line, so the launcher gets every Pi
+to agree, then starts DOOM on each with matching arguments. Planned flow:
+1. Main menu: WADs (perhaps renamed Single player then) / Multiplayer /
+   Options. Entering Multiplayer brings Ethernet up (it stays off
+   otherwise).
+2. Host or Join. The host picks the game (IWAD + add-on), co-op or
+   deathmatch, skill, starting map and the lobby style (Free / All
+   Classic / All Smooth), and announces it on the LAN.
+3. Join lists the games found; WADs are checked by checksum, not name,
+   with a plain message when they differ.
+4. The lobby: players, each one's mode, ready; the host starts.
+5. Every launcher starts DOOM at once; after the game everyone returns
+   to the lobby.
+
 **Work**
 1. *Networking on the image*: the release image has no network today.
    Bring Ethernet up only for multiplayer (or at boot, quietly): a

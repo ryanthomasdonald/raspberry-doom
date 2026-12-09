@@ -195,6 +195,8 @@ bottom line credits this project and shows the version (`VERSION 1.0.0`;
 development builds show `BUILD <commit>`), and a pixel-art raspberry
 badge takes the place of id's logo; both are drawn by the menu itself:
 
+* **Multiplayer**: LAN play between Pis is coming in v2.0.0; for now the
+  item shows a "coming in v2.0.0" page.
 * **WADs** lists every `.wad` in `WADs/` on the boot partition; Enter starts
   DOOM with it and every current setting. Quitting DOOM returns to the menu,
   with the cursor on the last game played.

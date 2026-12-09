@@ -55,12 +55,12 @@
 #define LIST_ROWS   12
 #define FADE_S      0.30
 
-typedef enum { MENU_MAIN, MENU_WADS, MENU_OPTIONS,
+typedef enum { MENU_MAIN, MENU_WADS, MENU_MULTI, MENU_OPTIONS,
                MENU_VIDEO, MENU_AUDIO, MENU_CONTROLS, MENU_COUNT } menu_id;
 typedef enum { K_NONE, K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END,
                K_ENTER, K_BACK, K_LEFT, K_RIGHT } key;
 
-static const char *MAIN_ITEMS[] = { "WADs", "Options" };
+static const char *MAIN_ITEMS[] = { "WADs", "Multiplayer", "Options" };
 static const char *OPTION_ITEMS[] = { "Video", "Audio", "Controls" };
 
 static struct {
@@ -579,7 +579,7 @@ static void draw(double t)
     memcpy(L.fb, L.bg, sizeof(L.fb));
     switch (L.menu) {
     case MENU_MAIN:
-        big_items(MAIN_ITEMS, 2, 100, L.cur[MENU_MAIN], t);
+        big_items(MAIN_ITEMS, 3, 92, L.cur[MENU_MAIN], t);
         hint("ENTER: SELECT");
         break;
     case MENU_OPTIONS:
@@ -589,6 +589,13 @@ static void draw(double t)
         break;
     case MENU_WADS:
         draw_wads();
+        break;
+    case MENU_MULTI:
+        /* a place for LAN play: the lobby (host, join, ready) comes in
+         * v2.0.0 (docs/ROADMAP.md) */
+        heading("Multiplayer");
+        small_centred("COMING IN V2.0.0", 96, 1.0f);
+        hint("BACKSPACE: BACK");
         break;
     case MENU_VIDEO:
         draw_page(L.menu, "Video");
@@ -612,7 +619,8 @@ static int count(menu_id m)
 {
     int n;
     switch (m) {
-    case MENU_MAIN:     return 2;
+    case MENU_MAIN:     return 3;
+    case MENU_MULTI:    return 0;
     case MENU_OPTIONS:  return 3;
     case MENU_WADS:     return L.nwads;
     case MENU_CONTROLS: return ctrl_count();
@@ -749,7 +757,7 @@ static int handle(key k)
         break;
     case K_ENTER:
         if (L.menu == MENU_MAIN) {
-            L.menu = *c == 0 ? MENU_WADS : MENU_OPTIONS;
+            L.menu = *c == 0 ? MENU_WADS : *c == 1 ? MENU_MULTI : MENU_OPTIONS;
             play(SND_SELECT);
         } else if (L.menu == MENU_OPTIONS) {
             L.menu = MENU_VIDEO + *c;
