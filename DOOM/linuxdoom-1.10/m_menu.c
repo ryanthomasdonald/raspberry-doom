@@ -298,6 +298,19 @@ menuitem_t EpisodeMenu[MAXEPI]=
 static int	epi_start[MAXEPI][2] = { {1,1}, {2,1}, {3,1}, {4,1}, {5,1} };
 static char	epi_text[MAXEPI][33];	// drawn when there is no picture
 static patch_t*	epi_patch[MAXEPI];	// a picture made here (M_SigilTwoPic)
+static int	epi_y[MAXEPI];		// each row's top, from EpiDef.y (M_RowY)
+
+// RDOOM: a menu row's top. The episode menu's rows are as tall as their
+// pictures need (SIGIL's lettering drips down to 18-19 rows, DOOM's 16-row
+// spacing would draw each picture over the last rows of the one above);
+// every other menu keeps DOOM's 16.
+extern menu_t	EpiDef;
+static int M_RowY (menu_t *menu, int i)
+{
+    if (menu == &EpiDef && i >= 0 && i < MAXEPI)
+	return menu->y + epi_y[i];
+    return menu->y + i*LINEHEIGHT;
+}
 
 menu_t  EpiDef =
 {
@@ -909,9 +922,9 @@ void M_DrawEpisode(void)
     // RDOOM: an episode without a menu picture is written out
     for (i = 0; i < EpiDef.numitems; i++)
 	if (epi_patch[i])
-	    V_DrawPatchDirect (EpiDef.x, EpiDef.y + LINEHEIGHT*i, 0, epi_patch[i]);
+	    V_DrawPatchDirect (EpiDef.x, M_RowY (&EpiDef, i), 0, epi_patch[i]);
 	else if (!EpisodeMenu[i].name[0])
-	    M_WriteText (EpiDef.x, EpiDef.y + LINEHEIGHT*i + 3, epi_text[i]);
+	    M_WriteText (EpiDef.x, M_RowY (&EpiDef, i) + 3, epi_text[i]);
 }
 
 //
@@ -1057,8 +1070,24 @@ static void M_InitEpisodes (void)
 	M_AddEpisode (umi_episodes[i].pic, umi_episodes[i].name,
 		      umi_episodes[i].key, ep, map);
     }
+    // each row as tall as its picture plus one blank row (DOOM's own are
+    // 15 high on 16: unchanged), then the list moved up if it would run
+    // off the bottom
+    epi_y[0] = 0;
+    for (i = 0; i + 1 < EpiDef.numitems; i++)
+    {
+	int h = 8;
+	if (epi_patch[i])
+	    h = SHORT(epi_patch[i]->height);
+	else if (EpisodeMenu[i].name[0])
+	    h = SHORT(((patch_t *) W_CacheLumpName (EpisodeMenu[i].name, PU_CACHE))->height);
+	epi_y[i + 1] = epi_y[i] + (h + 1 > LINEHEIGHT ? h + 1 : LINEHEIGHT);
+    }
     if (EpiDef.numitems > 6)
 	EpiDef.y = 55;
+    while (EpiDef.numitems && EpiDef.y > 55
+	   && EpiDef.y + epi_y[EpiDef.numitems - 1] + 20 > 196)
+	EpiDef.y--;
 }
 
 void M_VerifyNightmare(int ch)
@@ -1964,15 +1993,15 @@ void M_Drawer (void)
 
     for (i=0;i<max;i++)
     {
+	y = M_RowY (currentMenu, i);	// RDOOM: (was += LINEHEIGHT)
 	if (currentMenu->menuitems[i].name[0])
 	    V_DrawPatchDirect (x,y,0,
 			       W_CacheLumpName(currentMenu->menuitems[i].name ,PU_CACHE));
-	y += LINEHEIGHT;
     }
 
     
     // DRAW SKULL
-    V_DrawPatchDirect(x + SKULLXOFF,currentMenu->y - 5 + itemOn*LINEHEIGHT, 0,
+    V_DrawPatchDirect(x + SKULLXOFF,M_RowY (currentMenu, itemOn) - 5, 0,
 		      W_CacheLumpName(skullName[whichSkull],PU_CACHE));
 
 }
