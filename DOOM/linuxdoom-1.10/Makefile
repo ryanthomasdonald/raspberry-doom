@@ -68,6 +68,7 @@ OBJS =					\
 		$(O)/m_inflate.o	\
 		$(O)/p_boom.o		\
 		$(O)/p_secnode.o	\
+		$(O)/p_musinfo.o	\
 		$(O)/p_genlin.o		\
 		$(O)/dstrings.o		\
 		$(O)/i_system.o		\

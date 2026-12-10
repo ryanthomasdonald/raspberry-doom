@@ -312,7 +312,14 @@ void P_PlayerThink (player_t* player)
 	//  when the weapon psprite can do it
 	//  (read: not in the middle of an attack).
 	newweapon = (cmd->buttons&BT_WEAPONMASK)>>BT_WEAPONSHIFT;
-	
+
+	// RDOOM: Boom's demos name the weapon itself, the super shotgun
+	// included (4 bits; the fist/chainsaw and shotgun choices were
+	// made when recording)
+	if (boom_demo && demoplayback)
+	    newweapon = (cmd->buttons&(8+16+32+64))>>BT_WEAPONSHIFT;
+	else
+	{
 	if (newweapon == wp_fist
 	    && player->weaponowned[wp_chainsaw]
 	    && !(player->readyweapon == wp_chainsaw
@@ -328,7 +335,7 @@ void P_PlayerThink (player_t* player)
 	{
 	    newweapon = wp_supershotgun;
 	}
-	
+	}
 
 	if (player->weaponowned[newweapon]
 	    && newweapon != player->readyweapon)

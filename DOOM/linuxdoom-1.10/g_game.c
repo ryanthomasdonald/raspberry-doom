@@ -73,6 +73,9 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 
 #include "g_game.h"
 #include "umapinfo.h"	// RDOOM
+#include "p_boom.h"	// RDOOM: Boom demos
+static int demo_rules = -1;	// RDOOM: the next G_InitNew's (a demo's)
+#include "m_random.h"
 
 
 // RDOOM: the savegame buffer is sized for the level (P_ArchiveSize): the
@@ -1665,6 +1668,16 @@ G_InitNew
 	 && ( gamemode != commercial) )
       map = 9; 
 		 
+    // RDOOM: the rules: a demo's (set by G_DoPlayDemo), else the game's
+    if (demo_rules >= 0)
+	G_SetBoomCompatibility (demo_rules);
+    else
+    {
+	G_SetBoomCompatibility (game_boom);
+	boom_demo = 0;
+	rngseed = 1993;
+    }
+    demo_rules = -1;
     M_ClearRandom (); 
 	 
     if (skill == sk_nightmare || respawnparm )
@@ -1820,13 +1833,59 @@ void G_DoPlayDemo (void)
     // linuxdoom 1.10 plays them identically, so accept both; otherwise the
     // title-screen attract demos never run.
     i = *demo_p++;
-    if (i != VERSION && i != 109)
+    boom_demo = 0;
+    // RDOOM: Boom-format demos don't stay in sync yet (Boom's monster and
+    // physics changes aren't all ported), so the title screen skips them,
+    // as before; -playdemo and -timedemo still play them (tests)
+    if (i >= 200 && i <= 203 && !singledemo && !timingdemo)
+    {
+      gameaction = ga_nothing;
+      Z_ChangeTag (demobuffer, PU_CACHE);
+      D_AdvanceDemo ();
+      return;
+    }
+    if (i >= 200 && i <= 202)
+    {
+	// RDOOM: Boom's demos (versions 2.00 to 2.02, PrBoom+'s
+	// G_ReadDemoHeader): a signature, whether old rules were on, the
+	// usual fields, 64 bytes of options (the random seed among them),
+	// then 32 players
+	int compat, j;
+	const byte* opt;
+
+	demo_p += 6;			// signature
+	compat = *demo_p++;
+	skill = *demo_p++;
+	episode = *demo_p++;
+	map = *demo_p++;
+	deathmatch = *demo_p++;
+	consoleplayer = *demo_p++;
+	opt = demo_p;
+	respawnparm = opt[6];
+	fastparm = opt[7];
+	nomonsters = opt[8];
+	rngseed = (unsigned)opt[10] << 24 | opt[11] << 16 | opt[12] << 8 | opt[13];
+	demo_p += 64;
+	if (i == 200)
+	    demo_p += 256 - 64;		// (killough 6/3/98)
+	for (j = 0; j < 32; j++)
+	{
+	    if (j < MAXPLAYERS)
+		playeringame[j] = demo_p[j];
+	}
+	demo_p += 32;
+	boom_demo = 1;
+	demo_rules = !compat;
+    }
+    else if (i != VERSION && i != 109)
     {
       fprintf( stderr, "Demo is from a different game version (%d)!\n", i);
       gameaction = ga_nothing;
       return;
     }
-    
+    else
+    {
+    demo_rules = 0;	// RDOOM: vanilla demos, vanilla rules (as PrBoom+)
     skill = *demo_p++; 
     episode = *demo_p++; 
     map = *demo_p++; 
@@ -1838,6 +1897,7 @@ void G_DoPlayDemo (void)
 	
     for (i=0 ; i<MAXPLAYERS ; i++) 
 	playeringame[i] = *demo_p++; 
+    }
     if (playeringame[1]) 
     { 
 	netgame = true; 
@@ -1896,6 +1956,10 @@ boolean G_CheckDemoStatus (void)
 			 
 	Z_ChangeTag (demobuffer, PU_CACHE); 
 	demoplayback = false; 
+	// RDOOM: a demo had its own rules (and Boom's seed): the game's again
+	boom_demo = 0;
+	G_SetBoomCompatibility (game_boom);
+	rngseed = 1993;
 	netdemo = false;
 	netgame = false;
 	deathmatch = false;

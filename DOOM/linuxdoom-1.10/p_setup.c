@@ -1365,6 +1365,7 @@ P_SetupLevel
 
     bodyqueslot = 0;
     deathmatch_p = deathmatchstarts;
+    P_MusInfoLevel (lumpname);		// RDOOM: MUSINFO's tracks for this map
     P_LoadThings (lumpnum+ML_THINGS);
     
     // if deathmatch, randomly spawn the active players

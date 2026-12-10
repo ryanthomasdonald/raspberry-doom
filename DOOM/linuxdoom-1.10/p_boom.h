@@ -78,6 +78,8 @@ extern int	comp[COMP_TOTAL];
 
 // The game's level: 1 Boom, 0 vanilla. Sets everything above.
 void		G_SetBoomCompatibility (int boom);
+extern int	game_boom;	// the game's (P_DetectBoom)
+extern int	boom_demo;	// a Boom-format demo is playing
 
 // Boom's friction (p_spec.c, p_mobj.c, p_user.c)
 #define ORIG_FRICTION		0xE800	// original value

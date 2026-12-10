@@ -38,6 +38,8 @@ int P_Random (void);
 // Fix randoms for demos.
 void M_ClearRandom (void);
 
+extern unsigned rngseed;	// RDOOM: Boom's (seeds P_Random under Boom rules)
+
 
 #endif
 //-----------------------------------------------------------------------------

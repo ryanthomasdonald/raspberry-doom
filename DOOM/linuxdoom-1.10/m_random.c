@@ -23,6 +23,9 @@
 
 static const char rcsid[] = "$Id: m_random.c,v 1.1 1997/02/03 22:45:11 b1 Exp $";
 
+#include "m_random.h"
+#include "p_boom.h"	// RDOOM: demo_compatibility
+
 
 //
 // M_Random
@@ -53,10 +56,25 @@ unsigned char rndtable[256] = {
 int	rndindex = 0;
 int	prndindex = 0;
 
+// RDOOM: Boom's random numbers (killough 2/16/98, 3/26/98, from
+// PrBoom+), used under Boom rules: a seeded linear congruential generator
+// (Boom-format demos carry the seed). This is Boom's "pr_all_in_one"
+// class, which every game call uses when demo insurance is off.
+unsigned	rngseed = 1993;
+static unsigned	boomseed;
+#define PR_ALL_IN_ONE	50
+
 // Which one is deterministic?
 int P_Random (void)
 {
     prndindex = (prndindex+1)&0xff;
+    if (!demo_compatibility)
+    {
+	unsigned b = boomseed;
+
+	boomseed = b * 1664525u + 221297u + PR_ALL_IN_ONE*2;
+	return (b >> 20) & 255;
+    }
     return rndtable[prndindex];
 }
 
@@ -68,7 +86,14 @@ int M_Random (void)
 
 void M_ClearRandom (void)
 {
+    unsigned	seed = rngseed*2+1;
+    int		i;
+
     rndindex = prndindex = 0;
+    // RDOOM: Boom seeds each of its 51 classes in turn; ours is the last
+    for (i = 0; i <= PR_ALL_IN_ONE; i++)
+	seed *= 69069u;
+    boomseed = seed;
 }
 
 

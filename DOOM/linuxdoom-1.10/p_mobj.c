@@ -808,6 +808,20 @@ void P_SpawnMapThing (mapthing_t* mthing)
     // check for apropriate skill level
     if (!netgame && (mthing->options & 16) )
 	return;
+
+    // RDOOM: Boom's flags (killough 11/98, PrBoom+): not in deathmatch
+    // (32), not in co-op (64). Under the original rules, or when the
+    // reserved bit 256 is set (an editor's junk), those bits mean nothing.
+    {
+	int options = mthing->options;
+
+	if (demo_compatibility || (options & 256))
+	    options &= 1|2|4|8|16;
+	if ((options & 32) && deathmatch)
+	    return;
+	if ((options & 64) && netgame && !deathmatch)
+	    return;
+    }
 		
     if (gameskill == sk_baby)
 	bit = 1;
@@ -819,6 +833,11 @@ void P_SpawnMapThing (mapthing_t* mthing)
     if (!(mthing->options & bit) )
 	return;
 	
+    // RDOOM: MUSINFO's music changers (p_musinfo.c) aren't spawned
+    if (P_MusInfoThing (mthing->type, mthing->x << FRACBITS,
+			mthing->y << FRACBITS))
+	return;
+
     // find which type to spawn
     for (i=0 ; i< NUMMOBJTYPES ; i++)
 	if (mthing->type == mobjinfo[i].doomednum)

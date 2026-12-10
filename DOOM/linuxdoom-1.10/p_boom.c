@@ -22,6 +22,8 @@ int	compatibility_level = ultdoom_compatibility;
 int	demo_compatibility = 1;
 int	mbf_features;
 int	comp[COMP_TOTAL];
+int	game_boom;
+int	boom_demo;
 
 // The level (in PrBoom+'s list) at which each comp[] fix appeared:
 // below it, the switch is on (original behaviour). From PrBoom+'s
@@ -150,6 +152,7 @@ void P_DetectBoom (void)
 		printf ("P_DetectBoom: %.8s uses Boom features\n",
 			W_LumpName (i));
 	    }
+    game_boom = boom;
     G_SetBoomCompatibility (boom);
     printf ("P_DetectBoom: %s rules%s\n", boom ? "Boom" : "original", why);
 }

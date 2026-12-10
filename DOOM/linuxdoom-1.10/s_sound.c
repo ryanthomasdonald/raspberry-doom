@@ -222,10 +222,34 @@ void S_Start(void)
       S_StopChannel(cnum);
   
   // start new music for the level
+  S_LevelMusic ();	// RDOOM: split out (MUSINFO goes back to it)
+}
+
+//
+// RDOOM: start the level's own music (from S_Start)
+//
+void S_LevelMusic (void)
+{
+  int mnum;
+
   mus_paused = 0;
   
+    // RDOOM: UMAPINFO's music for this map
+    // (DOOM II maps too: this was only looked at for DOOM's)
+    {
+	umi_map_t *umi = UMI_Current (gameepisode, gamemap);
+	if (umi && umi->music[0] && W_CheckNumForName (umi->music) >= 0)
+	{
+	    S_ChangeMusicLump (umi->music, true);
+	    nextcleanup = 15;
+	    return;
+	}
+    }
+
+  // RDOOM: maps past MAP32 (Speed of Doom's MAP33) reuse the songs
+  // from the start (vanilla read past the DOOM II ones)
   if (gamemode == commercial)
-    mnum = mus_runnin + gamemap - 1;
+    mnum = mus_runnin + (gamemap - 1) % 32;
   else
   {
     int spmus[]=
@@ -243,17 +267,6 @@ void S_Start(void)
       mus_e1m9	// Tim		e4m9
     };
     
-    // RDOOM: UMAPINFO's music for this map
-    {
-	umi_map_t *umi = UMI_Current (gameepisode, gamemap);
-	if (umi && umi->music[0] && W_CheckNumForName (umi->music) >= 0)
-	{
-	    S_ChangeMusicLump (umi->music, true);
-	    nextcleanup = 15;
-	    return;
-	}
-    }
-
     // RDOOM: an episode past SIGIL's without UMAPINFO music: its own
     // D_ExMy if there (SIGIL II's), else episode 4's choice below
     if (gameepisode > 5)
