@@ -76,6 +76,8 @@ int main(void)
         make_wad(dirs[i], "noart5.wad", "PWAD", "E5M1 THINGS");
         make_wad(dirs[i], "nomusic5.wad", "PWAD", "E5M1 E5M2 E5M3 E5M4 E5M5 E5M6 E5M7 E5M8 E5M9 THINGS M_EPI5 D_E5M1 D_E5M2 D_E5M3 D_E5M4 D_E5M5 D_E5M6 D_E5M7 D_E5M8 WILV40 WILV41 WILV42 WILV43 WILV44 WILV45 WILV46 WILV47 WILV48");
         make_wad(dirs[i], "sigil2.wad", "PWAD", "E6M1 THINGS M_EPI6");
+        make_wad(dirs[i], "SIGIL_II_V1_0.WAD", "PWAD", "E6M1 THINGS M_EPI6 UMAPINFO");
+        make_wad(dirs[i], "umapinfo5.wad", "PWAD", "E5M1 THINGS UMAPINFO");
         make_wad(dirs[i], "mymaps.wad", "PWAD", "MAP01 THINGS MAP02");
         make_wad(dirs[i], "music.wad", "PWAD", "D_E1M1 D_RUNNIN");
         make_wad(dirs[i], "e4mod.wad", "PWAD", "E4M1 THINGS");
@@ -108,6 +110,13 @@ int main(void)
     expect(A, na, ka, "noart5.wad", NULL, "LACKS MAPS");
     expect(A, na, ka, "nomusic5.wad", NULL, "LACKS MAPS");
     expect(A, na, ka, "sigil2.wad", NULL, "EPISODE 6");
+    expect(A, na, ka, "SIGIL_II_V1_0.WAD", "DOOM.WAD", NULL);
+    expect(A, na, ka, "umapinfo5.wad", "DOOM.WAD", NULL);
+    {   /* an add-on in a folder, by its path */
+        char p[700];
+        snprintf(p, sizeof(p), "%s/SIGIL_II_V1_0.WAD", B);
+        expect(A, na, ka, p, "DOOM.WAD", NULL);
+    }
     expect(A, na, ka, "mymaps.wad", "doom2.wad", NULL);
     expect(A, na, ka, "music.wad", "DOOM.WAD", NULL);
     expect(A, na, ka, "e4mod.wad", "DOOM.WAD", NULL);
@@ -118,6 +127,7 @@ int main(void)
     expect(B, nb, kb, "music.wad", "my registered doom.wad", NULL);
     expect(B, nb, kb, "e4mod.wad", NULL, "ULTIMATE DOOM");
     expect(B, nb, kb, "SIGIL_v1_23.wad", NULL, "ULTIMATE DOOM");
+    expect(B, nb, kb, "SIGIL_II_V1_0.WAD", NULL, "ULTIMATE DOOM");
     printf("C: shareware only\n");
     expect(C, nc, kc, "SIGIL_COMPAT_v1_23.wad", NULL, "NOT SHAREWARE");
     expect(C, nc, kc, "mymaps.wad", NULL, "DOOM II");

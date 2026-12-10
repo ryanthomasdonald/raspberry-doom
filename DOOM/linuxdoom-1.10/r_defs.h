@@ -197,7 +197,7 @@ typedef struct line_s
 
     // Visual appearance: SideDefs.
     //  sidenum[1] will be -1 if one sided
-    short	sidenum[2];			
+    int		sidenum[2];	// RDOOM: int (read unsigned, 0xffff = -1)			
 
     // Neat. Another bounding box, for the extent
     //  of the LineDef.
@@ -231,8 +231,8 @@ typedef struct line_s
 typedef struct subsector_s
 {
     sector_t*	sector;
-    short	numlines;
-    short	firstline;
+    int		numlines;	// RDOOM: int (map indices are unsigned:
+    int		firstline;	//  limit-removing maps go past 32767)
     
 } subsector_t;
 

@@ -38,10 +38,12 @@ rcsid[] = "$Id: hu_stuff.c,v 1.4 1997/02/03 16:47:52 b1 Exp $";
 #include "s_sound.h"
 
 #include "doomstat.h"
+#include "deh.h"	// RDOOM
 
 // Data.
 #include "dstrings.h"
 #include "sounds.h"
+#include "umapinfo.h"	// RDOOM
 
 //
 // Locally used constants, shortcuts.
@@ -449,7 +451,13 @@ void HU_Start(void)
       case shareware:
       case registered:
       case retail:
-	s = HU_TITLE;
+	// RDOOM: episodes past SIGIL's have no built-in names (UMAPINFO's
+	// are used below)
+	if ((gameepisode-1)*9+gamemap-1 < (int) (sizeof(mapnames)/sizeof(*mapnames))
+	    && gameepisode <= 5)
+	    s = HU_TITLE;
+	else
+	    s = "";
 	break;
 
 /* FIXME
@@ -467,6 +475,21 @@ void HU_Start(void)
 	 break;
     }
     
+    s = DEH_String (s);		// RDOOM: DEHACKED level names
+    // RDOOM: UMAPINFO's "label: levelname" (label: the map's lump name)
+    {
+	static char	umititle[128];
+	umi_map_t*	umi = UMI_Current (gameepisode, gamemap);
+	if (umi && umi->levelname)
+	{
+	    if (umi->nolabel)
+		snprintf (umititle, sizeof(umititle), "%s", umi->levelname);
+	    else
+		snprintf (umititle, sizeof(umititle), "%s: %s",
+			  umi->label ? umi->label : umi->mapname, umi->levelname);
+	    s = umititle;
+	}
+    }
     while (*s)
 	HUlib_addCharToTextLine(&w_title, *(s++));
 
@@ -589,7 +612,7 @@ void HU_queueChatChar(char c)
 {
     if (((head + 1) & (QUEUESIZE-1)) == tail)
     {
-	plr->message = HUSTR_MSGU;
+	plr->message = DEH_String (HUSTR_MSGU);
     }
     else
     {
@@ -686,15 +709,15 @@ boolean HU_Responder(event_t *ev)
 		    {
 			num_nobrainers++;
 			if (num_nobrainers < 3)
-			    plr->message = HUSTR_TALKTOSELF1;
+			    plr->message = DEH_String (HUSTR_TALKTOSELF1);
 			else if (num_nobrainers < 6)
-			    plr->message = HUSTR_TALKTOSELF2;
+			    plr->message = DEH_String (HUSTR_TALKTOSELF2);
 			else if (num_nobrainers < 9)
-			    plr->message = HUSTR_TALKTOSELF3;
+			    plr->message = DEH_String (HUSTR_TALKTOSELF3);
 			else if (num_nobrainers < 32)
-			    plr->message = HUSTR_TALKTOSELF4;
+			    plr->message = DEH_String (HUSTR_TALKTOSELF4);
 			else
-			    plr->message = HUSTR_TALKTOSELF5;
+			    plr->message = DEH_String (HUSTR_TALKTOSELF5);
 		    }
 		}
 	    }

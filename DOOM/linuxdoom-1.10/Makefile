@@ -74,6 +74,8 @@ OBJS =					\
 		$(O)/f_finale.o		\
 		$(O)/f_wipe.o 		\
 		$(O)/d_main.o		\
+		$(O)/deh.o		\
+		$(O)/umapinfo.o	\
 		$(O)/d_net.o		\
 		$(O)/d_items.o		\
 		$(O)/g_game.o		\

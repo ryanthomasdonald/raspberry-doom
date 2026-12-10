@@ -86,6 +86,7 @@ extern  int		gameepisode;
 // RDOOM: episodes this game has (1 shareware, 3 registered, 4 Ultimate,
 // 5 with SIGIL.WAD loaded on The Ultimate Doom)
 extern  int		gameepisodes;
+extern  boolean		sigil_episode5;	// RDOOM: SIGIL's fifth episode (D_HasEpisode5)
 extern  int		gamemap;
 
 // Nightmare mode flag, single player.

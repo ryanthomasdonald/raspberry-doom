@@ -46,6 +46,8 @@ static const char rcsid[] = "$Id: d_main.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 
 #include "doomdef.h"
 #include "doomstat.h"
+#include "deh.h"	// RDOOM
+#include "umapinfo.h"	// RDOOM
 
 #include "dstrings.h"
 #include "sounds.h"
@@ -1281,6 +1283,8 @@ void D_DoomMain (void)
     printf ("W_Init: Init WADfiles.\n");
     W_InitMultipleFiles (wadfiles);
     D_SetSaveDir ();
+    DEH_Init ();	// RDOOM: DEHACKED lumps and -deh files
+    UMI_Init ();	// RDOOM: UMAPINFO lumps
     
 
     // Check for -file in shareware
@@ -1321,9 +1325,24 @@ void D_DoomMain (void)
     }
     if (gamemode == retail && D_HasEpisode5 ())
     {
+	sigil_episode5 = true;
 	gameepisodes = 5;
 	printf ("SIGIL: episode 5 added\n");
     }
+    // RDOOM: and UMAPINFO's episodes (SIGIL II's sixth) whose first map
+    // is there
+    if (gamemode != commercial)
+	for (p = 0; p < umi_numepisodes; p++)
+	{
+	    int ep, map;
+	    if (UMI_MapNumbers (umi_episodes[p].map, &ep, &map)
+		&& W_CheckNumForName (umi_episodes[p].map) >= 0
+		&& ep > gameepisodes && ep <= 9)
+	    {
+		gameepisodes = ep;
+		printf ("UMAPINFO: episode %d added\n", ep);
+	    }
+	}
 
     if (modifiedgame)
     {

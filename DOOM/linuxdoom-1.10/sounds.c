@@ -113,7 +113,8 @@ musicinfo_t S_music[] =
     { "e5m6", 0 },
     { "e5m7", 0 },
     { "e5m8", 0 },
-    { "e5m9", 0 }
+    { "e5m9", 0 },
+    { "", 0 },	// RDOOM: mus_umapinfo (named at play time)
 };
 
 

@@ -87,9 +87,9 @@ side_t*		sides;
 // Blockmap size.
 int		bmapwidth;
 int		bmapheight;	// size in mapblocks
-short*		blockmap;	// int for larger maps
+int*		blockmap;	// RDOOM: int (was short): see P_LoadBlockMap
 // offsets in blockmap are from here
-short*		blockmaplump;		
+int*		blockmaplump;		
 // origin of block map
 fixed_t		bmaporgx;
 fixed_t		bmaporgy;
@@ -156,6 +156,24 @@ void P_LoadVertexes (int lump)
 
 
 //
+// RDOOM: map indices are read unsigned, so limit-removing maps (more than
+// 32767 vertices, sidedefs, segs...) load: vanilla read them as signed
+// shorts and crashed past 32767. 0xffff stays "none" for sidedefs. An
+// index past its array is an error with the map's name, not a crash.
+//
+static char	p_mapname[9];	// the map being loaded, for errors
+static const char *P_MapName (void) { return p_mapname; }
+
+#define UIDX(x)		((int)(unsigned short)SHORT(x))
+
+static int P_Index (int i, int n, const char *what)
+{
+    if (i < 0 || i >= n)
+	I_Error ("Map %s: bad %s index %d (of %d)", P_MapName (), what, i, n);
+    return i;
+}
+
+//
 // P_LoadSegs
 //
 void P_LoadSegs (int lump)
@@ -177,24 +195,31 @@ void P_LoadSegs (int lump)
     li = segs;
     for (i=0 ; i<numsegs ; i++, li++, ml++)
     {
-	li->v1 = &vertexes[SHORT(ml->v1)];
-	li->v2 = &vertexes[SHORT(ml->v2)];
+	li->v1 = &vertexes[P_Index (UIDX(ml->v1), numvertexes, "vertex")];
+	li->v2 = &vertexes[P_Index (UIDX(ml->v2), numvertexes, "vertex")];
 					
 	li->angle = (SHORT(ml->angle))<<16;
 	li->offset = (SHORT(ml->offset))<<16;
-	linedef = SHORT(ml->linedef);
+	linedef = P_Index (UIDX(ml->linedef), numlines, "linedef");
 	ldef = &lines[linedef];
 	li->linedef = ldef;
-	side = SHORT(ml->side);
-	li->sidedef = &sides[ldef->sidenum[side]];
-	li->frontsector = sides[ldef->sidenum[side]].sector;
-	if (ldef-> flags & ML_TWOSIDED)
+	side = SHORT(ml->side) ? 1 : 0;
+	li->sidedef = &sides[P_Index (ldef->sidenum[side], numsides, "sidedef")];
+	li->frontsector = li->sidedef->sector;
+	// RDOOM: a two-sided flag without a second sidedef is treated as
+	// one-sided (vanilla read sides[-1])
+	if ((ldef-> flags & ML_TWOSIDED) && ldef->sidenum[side^1] != -1)
 	    li->backsector = sides[ldef->sidenum[side^1]].sector;
 	else
 	    li->backsector = 0;
     }
 	
     Z_Free (data);
+
+    // RDOOM: the subsectors (loaded first) must point inside the segs
+    for (i = 0; i < numsubsectors; i++)
+	if (subsectors[i].firstline + subsectors[i].numlines > numsegs)
+	    I_Error ("Map %s: subsector %d's segs past the end", P_MapName (), i);
 }
 
 
@@ -218,8 +243,8 @@ void P_LoadSubsectors (int lump)
     
     for (i=0 ; i<numsubsectors ; i++, ss++, ms++)
     {
-	ss->numlines = SHORT(ms->numsegs);
-	ss->firstline = SHORT(ms->firstseg);
+	ss->numlines = UIDX(ms->numsegs);
+	ss->firstline = UIDX(ms->firstseg);
     }
 	
     Z_Free (data);
@@ -379,8 +404,8 @@ void P_LoadLineDefs (int lump)
 	ld->flags = SHORT(mld->flags);
 	ld->special = SHORT(mld->special);
 	ld->tag = SHORT(mld->tag);
-	v1 = ld->v1 = &vertexes[SHORT(mld->v1)];
-	v2 = ld->v2 = &vertexes[SHORT(mld->v2)];
+	v1 = ld->v1 = &vertexes[P_Index (UIDX(mld->v1), numvertexes, "vertex")];
+	v2 = ld->v2 = &vertexes[P_Index (UIDX(mld->v2), numvertexes, "vertex")];
 	ld->dx = v2->x - v1->x;
 	ld->dy = v2->y - v1->y;
 	
@@ -418,8 +443,13 @@ void P_LoadLineDefs (int lump)
 	    ld->bbox[BOXTOP] = v1->y;
 	}
 
-	ld->sidenum[0] = SHORT(mld->sidenum[0]);
-	ld->sidenum[1] = SHORT(mld->sidenum[1]);
+	ld->sidenum[0] = UIDX(mld->sidenum[0]);
+	ld->sidenum[1] = UIDX(mld->sidenum[1]);
+	for (int s = 0; s < 2; s++)
+	    if (ld->sidenum[s] == 0xffff)
+		ld->sidenum[s] = -1;
+	    else
+		P_Index (ld->sidenum[s], numsides, "sidedef");
 
 	if (ld->sidenum[0] != -1)
 	    ld->frontsector = sides[ld->sidenum[0]].sector;
@@ -460,7 +490,7 @@ void P_LoadSideDefs (int lump)
 	sd->toptexture = R_TextureNumForName(msd->toptexture);
 	sd->bottomtexture = R_TextureNumForName(msd->bottomtexture);
 	sd->midtexture = R_TextureNumForName(msd->midtexture);
-	sd->sector = &sectors[SHORT(msd->sector)];
+	sd->sector = &sectors[P_Index (UIDX(msd->sector), numsectors, "sector")];
     }
 	
     Z_Free (data);
@@ -468,19 +498,164 @@ void P_LoadSideDefs (int lump)
 
 
 //
-// P_LoadBlockMap
+// RDOOM: the blockmap is kept as ints. Its offsets are read unsigned (up to
+// 65535 words, as limit-removing ports do: vanilla's signed shorts broke
+// past 64 KB) and, when the lump is missing, broken or too big for 16-bit
+// offsets to reach (Deus Vult's MAP05: 188 KB), it is rebuilt from the
+// linedefs. Needs the vertices and linedefs loaded.
 //
+static boolean P_BlockMapValid (const unsigned short *w, int count)
+{
+    int		cells, i, o;
+
+    if (count < 4)
+	return false;
+    cells = w[2] * w[3];
+    // past 64K words the offsets have wrapped (PrBoom+'s rule)
+    if (!cells || count < 4 + cells || count >= 0x10000)
+	return false;
+    for (i = 0; i < cells; i++)
+    {
+	o = w[4 + i];
+	if (o < 4 + cells || o >= count)
+	    return false;
+	while (o < count && w[o] != 0xffff)
+	    if (w[o++] >= numlines)
+		return false;
+	if (o >= count)
+	    return false;
+    }
+    return true;
+}
+
+// does the line (in map units) touch the block x0..x1, y0..y1?
+static boolean P_LineTouchesBox (const line_t *ld, int64_t x0, int64_t y0,
+				  int64_t x1, int64_t y1)
+{
+    int64_t	ax = ld->v1->x >> FRACBITS, ay = ld->v1->y >> FRACBITS;
+    int64_t	dx = (ld->v2->x >> FRACBITS) - ax, dy = (ld->v2->y >> FRACBITS) - ay;
+    int64_t	c[4][2] = { {x0, y0}, {x1, y0}, {x0, y1}, {x1, y1} };
+    int		pos = 0, neg = 0, i;
+
+    for (i = 0; i < 4; i++)
+    {
+	int64_t s = dx * (c[i][1] - ay) - dy * (c[i][0] - ax);
+	if (s > 0) pos++;
+	else if (s < 0) neg++;
+	else pos++, neg++;
+    }
+    return pos && neg;
+}
+
+static void P_CreateBlockMap (void)
+{
+    int		minx = INT_MAX, miny = INT_MAX, maxx = INT_MIN, maxy = INT_MIN;
+    int		w, h, i, x, y, total;
+    int*	count;
+    int**	cell;
+    int*	fill;
+    int*	bm;
+    int		o;
+
+    for (i = 0; i < numvertexes; i++)
+    {
+	int vx = vertexes[i].x >> FRACBITS, vy = vertexes[i].y >> FRACBITS;
+	if (vx < minx) minx = vx;
+	if (vx > maxx) maxx = vx;
+	if (vy < miny) miny = vy;
+	if (vy > maxy) maxy = vy;
+    }
+    if (!numvertexes)
+	minx = miny = maxx = maxy = 0;
+    minx -= 8;
+    miny -= 8;
+    w = ((maxx - minx) >> MAPBLOCKSHIFT - FRACBITS) + 1;
+    h = ((maxy - miny) >> MAPBLOCKSHIFT - FRACBITS) + 1;
+
+    // count, then fill, the lines touching each block
+    count = calloc (w * h, sizeof(int));
+    cell = calloc (w * h, sizeof(int*));
+    fill = calloc (w * h, sizeof(int));
+    if (!count || !cell || !fill)
+	I_Error ("P_CreateBlockMap: out of memory");
+    for (int pass = 0; pass < 2; pass++)
+    {
+	for (i = 0; i < numlines; i++)
+	{
+	    const line_t *ld = &lines[i];
+	    int bx0 = ((ld->bbox[BOXLEFT] >> FRACBITS) - minx) >> 7;
+	    int bx1 = ((ld->bbox[BOXRIGHT] >> FRACBITS) - minx) >> 7;
+	    int by0 = ((ld->bbox[BOXBOTTOM] >> FRACBITS) - miny) >> 7;
+	    int by1 = ((ld->bbox[BOXTOP] >> FRACBITS) - miny) >> 7;
+
+	    for (y = by0; y <= by1 && y < h; y++)
+		for (x = bx0; x <= bx1 && x < w; x++)
+		{
+		    int64_t X = minx + (x << 7), Y = miny + (y << 7);
+		    if (!P_LineTouchesBox (ld, X, Y, X + 127, Y + 127))
+			continue;
+		    if (pass == 0)
+			count[y * w + x]++;
+		    else
+			cell[y * w + x][fill[y * w + x]++] = i;
+		}
+	}
+	if (pass == 0)
+	    for (i = 0; i < w * h; i++)
+		if (count[i] && !(cell[i] = malloc (count[i] * sizeof(int))))
+		    I_Error ("P_CreateBlockMap: out of memory");
+    }
+
+    // header, offsets, then each list as vanilla's: 0, the lines, -1
+    total = 4 + w * h;
+    for (i = 0; i < w * h; i++)
+	total += count[i] + 2;
+    bm = Z_Malloc (total * sizeof(int), PU_LEVEL, 0);
+    bm[0] = minx;
+    bm[1] = miny;
+    bm[2] = w;
+    bm[3] = h;
+    o = 4 + w * h;
+    for (i = 0; i < w * h; i++)
+    {
+	bm[4 + i] = o;
+	bm[o++] = 0;
+	for (x = 0; x < count[i]; x++)
+	    bm[o++] = cell[i][x];
+	bm[o++] = -1;
+	free (cell[i]);
+    }
+    free (count);
+    free (cell);
+    free (fill);
+    blockmaplump = bm;
+    printf ("P_LoadBlockMap: %s's blockmap rebuilt (%dx%d)\n",
+	    P_MapName (), w, h);
+}
+
 void P_LoadBlockMap (int lump)
 {
     int		i;
     int		count;
+    unsigned short* raw;
 	
-    blockmaplump = W_CacheLumpNum (lump,PU_LEVEL);
-    blockmap = blockmaplump+4;
     count = W_LumpLength (lump)/2;
-
+    raw = W_CacheLumpNum (lump,PU_STATIC);
     for (i=0 ; i<count ; i++)
-	blockmaplump[i] = SHORT(blockmaplump[i]);
+	raw[i] = SHORT(raw[i]);
+
+    if (P_BlockMapValid (raw, count))
+    {
+	blockmaplump = Z_Malloc (count * sizeof(int), PU_LEVEL, 0);
+	blockmaplump[0] = (short)raw[0];	// the origin is signed
+	blockmaplump[1] = (short)raw[1];
+	for (i=2 ; i<count ; i++)
+	    blockmaplump[i] = raw[i] == 0xffff ? -1 : raw[i];
+    }
+    else
+	P_CreateBlockMap ();
+    Z_Free (raw);
+    blockmap = blockmaplump+4;
 		
     bmaporgx = blockmaplump[0]<<FRACBITS;
     bmaporgy = blockmaplump[1]<<FRACBITS;
@@ -493,6 +668,28 @@ void P_LoadBlockMap (int lump)
     memset (blocklinks, 0, count);
 }
 
+
+
+//
+// P_LoadReject
+// RDOOM: a REJECT lump shorter than the map needs (some node builders
+// leave it empty) is padded with zeros ("can see"); vanilla read past it.
+//
+static void P_LoadReject (int lump)
+{
+    int		need = (numsectors * numsectors + 7) / 8;
+    int		len = W_LumpLength (lump);
+
+    if (len >= need)
+    {
+	rejectmatrix = W_CacheLumpNum (lump, PU_LEVEL);
+	return;
+    }
+    rejectmatrix = Z_Malloc (need, PU_LEVEL, 0);
+    memset (rejectmatrix, 0, need);
+    if (len)
+	W_ReadLump (lump, rejectmatrix);
+}
 
 
 //
@@ -696,21 +893,23 @@ P_SetupLevel
     }
 
     lumpnum = W_GetNumForName (lumpname);
+    memcpy (p_mapname, lumpname, sizeof(p_mapname));
 	
     leveltime = 0;
 	
     // note: most of this ordering is important	
-    P_LoadBlockMap (lumpnum+ML_BLOCKMAP);
     P_LoadVertexes (lumpnum+ML_VERTEXES);
     P_LoadSectors (lumpnum+ML_SECTORS);
     P_LoadSideDefs (lumpnum+ML_SIDEDEFS);
 
     P_LoadLineDefs (lumpnum+ML_LINEDEFS);
+    P_LoadBlockMap (lumpnum+ML_BLOCKMAP);	// RDOOM: after the lines (may
+						//  be rebuilt from them)
     P_LoadSubsectors (lumpnum+ML_SSECTORS);
     P_LoadNodes (lumpnum+ML_NODES);
     P_LoadSegs (lumpnum+ML_SEGS);
 	
-    rejectmatrix = W_CacheLumpNum (lumpnum+ML_REJECT,PU_LEVEL);
+    P_LoadReject (lumpnum+ML_REJECT);
     P_GroupLines ();
     P_RemoveSlimeTrails ();	// RDOOM
 

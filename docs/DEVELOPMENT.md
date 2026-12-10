@@ -18,24 +18,18 @@ its sound goes over HDMI). The Pi 5 image builds but has never booted.
 
 ### Next session: start here
 
-State: **v1.4.0 is released**
-(https://github.com/ryanthomasdonald/raspberry-doom/releases/tag/v1.4.0,
-tag on `8eb200c`, #13): high detail (the 3D view and automap at 640x400,
-Smooth only, Video > DETAIL), slime trails removed (every mode), the
-RDOOMBOOT partition read-only except while a file is written, level-load
-frames left out of FPS/WORST, WADs read into the page cache. v1.3.0
-(tag on `49b724b`, #12): Smooth motion, multi-core scaling. v1.2.0
-(`8667ff6`, #11): stats. v1.1.0 (`d191a8c`, #10): 4:3 everywhere.
-v1.0.0 (`9f74a2f`): the MVP. All verified on a Pi 4 by the user. Next:
-**v1.5.0, launcher upgrades (menu revamp)**: key rebinding, music volume
-per soundfont, the options arranged by mode (see `docs/ROADMAP.md`).
-Then v1.6.0 (Sigil II + UMAPINFO), v1.7.0 (hardening), v2.0.0 (LAN).
-RAM budget: the whole system under 1 GB (every Pi 4).
-
-**v1.5.0 in progress** (`claude/v1.5-launcher`): Controls page, levels
-per soundfont, Video by mode, the (SHAREWARE) tag, all tested by the user
-on the Pi. **Before the review step: remind the user to test the
-per-soundfont music levels further** (their request, 2026-12-09).
+State: **v1.5.0 is released**
+(https://github.com/ryanthomasdonald/raspberry-doom/releases/tag/v1.5.0,
+tag on `9bf0145`, #14): the boot menu revamp (Controls page: every key and
+mouse button rebindable, kept in DOOM's .doomrc; music level per
+soundfont; Video by mode; doom1.wad marked SHAREWARE; a Multiplayer
+"coming in v2.0.0" page). v1.4.0 (`8eb200c`, #13): high detail, slime
+trails, read-only RDOOMBOOT. v1.3.0 (`49b724b`, #12): Smooth motion.
+v1.2.0 (`8667ff6`, #11): stats. v1.1.0 (`d191a8c`, #10): 4:3. v1.0.0
+(`9f74a2f`): the MVP. All verified on a Pi 4 by the user. Next:
+**v1.6.0, add-ons**: SIGIL II, UMAPINFO, DEHACKED, limit-removing maps,
+mod folders (planned with the user over a set of Doomworld favourites;
+see ROADMAP). Then v1.7.0 (Boom), v1.8.0 (hardening), v2.0.0 (LAN). RAM budget: the whole system under 1 GB (every Pi 4).
 
 **Roadmap to v2.0.0** (planned with the user after v1.1.0; the detailed
 plan per release, with work items, open questions, risks and tests, is

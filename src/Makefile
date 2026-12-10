@@ -16,7 +16,7 @@ DRM_LIBS   := $(shell $(PKG_CONFIG) --libs libdrm)
 
 PLATFORM_SRCS := platform/scale.c platform/video_drm.c platform/input_evdev.c
 
-LOADER_SRCS := loader/loader.c loader/art.c loader/strip.c loader/wad.c loader/settings.c loader/addon.c \
+LOADER_SRCS := loader/loader.c loader/art.c loader/strip.c loader/wad.c loader/settings.c loader/addon.c loader/mods.c \
                loader/bindings.c platform/scale.c platform/input_evdev.c platform/mixer.c platform/doomkeys.c
 ALSA_CFLAGS := $(shell $(PKG_CONFIG) --cflags alsa)
 ALSA_LIBS   := $(shell $(PKG_CONFIG) --libs alsa)
@@ -56,6 +56,9 @@ tests/test_modepick: tests/test_modepick.c platform/modepick.h
 tests/test_addon: tests/test_addon.c loader/addon.c loader/wad.c loader/*.h
 	$(CC) $(CFLAGS) -o $@ tests/test_addon.c loader/addon.c loader/wad.c
 
+tests/test_mods: tests/test_mods.c loader/mods.c loader/wad.c loader/*.h
+	$(CC) $(CFLAGS) -o $@ tests/test_mods.c loader/mods.c loader/wad.c
+
 tests/test_art: tests/test_art.c loader/art.c loader/wad.c loader/*.h
 	$(CC) $(CFLAGS) -o $@ tests/test_art.c loader/art.c loader/wad.c
 
@@ -74,13 +77,14 @@ tests/display-test-ppm: display-test/main.c platform/scale.c platform/video_ppm.
 	$(CC) $(CFLAGS) -o $@ display-test/main.c platform/scale.c \
 		platform/video_ppm.c platform/input_evdev.c -lm
 
-test: tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_modepick tests/test_strip tests/test_stats tests/display-test-ppm
+test: tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_strip tests/test_stats tests/display-test-ppm
 	mkdir -p tests/out
 	./tests/test_scale
 	./tests/test_mixer
 	./tests/test_mus ../WADs/doom1.wad
 	./tests/test_art ../WADs/doom1.wad
 	./tests/test_addon
+	./tests/test_mods
 	./tests/test_modepick
 	./tests/test_strip
 	./tests/test_stats
@@ -91,6 +95,6 @@ install: rdoom-display-test rdoom-loader
 	install -D -m 0755 rdoom-loader $(DESTDIR)/usr/bin/rdoom-loader
 
 clean:
-	rm -rf rdoom-display-test rdoom-loader tests/loader-ppm musrender tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_modepick tests/test_strip tests/test_stats tests/display-test-ppm tests/out
+	rm -rf rdoom-display-test rdoom-loader tests/loader-ppm musrender tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_strip tests/test_stats tests/display-test-ppm tests/out
 
 .PHONY: all test install clean

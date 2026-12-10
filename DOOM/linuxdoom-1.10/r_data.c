@@ -27,6 +27,7 @@
 static const char
 rcsid[] = "$Id: r_data.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 
+#include <strings.h>
 #include "i_system.h"
 #include "z_zone.h"
 
@@ -676,13 +677,21 @@ int R_FlatNumForName (char* name)
     int		i;
     char	namet[9];
 
-    i = W_CheckNumForName (name);
+    // RDOOM: looked up among the flats only (newest first), so a patch or
+    // sound with a flat's name can't be taken for it
+    for (i = lastflat; i >= firstflat; i--)
+	if (!strncasecmp (lumpinfo[i].name, name, 8))
+	    break;
 
-    if (i == -1)
+    // RDOOM: a missing (or non-flat) name draws the first flat, with a
+    // warning, as limit-removing ports do (vanilla quit; add-on maps can
+    // name flats from a texture pack the author had loaded)
+    if (i < firstflat || i > lastflat)
     {
 	namet[8] = 0;
 	memcpy (namet, name,8);
-	I_Error ("R_FlatNumForName: %s not found",namet);
+	printf ("R_FlatNumForName: %s not found\n", namet);
+	return 0;
     }
     return i - firstflat;
 }
@@ -723,10 +732,12 @@ int	R_TextureNumForName (char* name)
 	
     i = R_CheckTextureNumForName (name);
 
+    // RDOOM: a missing texture is "no texture", with a warning (vanilla
+    // quit; Deus Vult's MAP05 names one its WAD doesn't define)
     if (i==-1)
     {
-	I_Error ("R_TextureNumForName: %s not found",
-		 name);
+	printf ("R_TextureNumForName: %.8s not found\n", name);
+	return 0;
     }
     return i;
 }

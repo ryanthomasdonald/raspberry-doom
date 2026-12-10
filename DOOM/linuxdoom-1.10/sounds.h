@@ -176,6 +176,7 @@ typedef enum
     mus_e5m7,
     mus_e5m8,
     mus_e5m9,
+    mus_umapinfo,	// RDOOM: a music lump UMAPINFO names (S_ChangeMusicLump)
     NUMMUSIC
 } musicenum_t;
 

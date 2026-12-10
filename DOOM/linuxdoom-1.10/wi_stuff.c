@@ -418,17 +418,32 @@ boolean WI_Responder(event_t* ev)
 }
 
 
+// RDOOM: a level-name picture: UMAPINFO's (by name), else DOOM's own
+// (NULL when the WAD has none: add-ons may leave them out)
+static patch_t* WI_LevelPic (const char *name, int map)
+{
+    if (name && name[0] && W_CheckNumForName ((char *) name) >= 0)
+	return W_CacheLumpName ((char *) name, PU_CACHE);
+    if (map < 0 || map >= (gamemode == commercial ? NUMCMAPS : NUMMAPS))
+	return NULL;
+    return lnames[map];
+}
+
 // Draws "<Levelname> Finished!"
 void WI_drawLF(void)
 {
     int y = WI_TITLEY;
 
     // draw <LevelName> 
-    V_DrawPatch((ORIGWIDTH - SHORT(lnames[wbs->last]->width))/2,
-		y, FB, lnames[wbs->last]);
+    // RDOOM: UMAPINFO's levelpic, if any; a missing picture is skipped
+    patch_t *ln = WI_LevelPic (wbs->lastpic, wbs->last);
+    if (ln)
+    {
+	V_DrawPatch((ORIGWIDTH - SHORT(ln->width))/2, y, FB, ln);
+	y += (5*SHORT(ln->height))/4;
+    }
 
     // draw "Finished!"
-    y += (5*SHORT(lnames[wbs->last]->height))/4;
     
     V_DrawPatch((ORIGWIDTH - SHORT(finished->width))/2,
 		y, FB, finished);
@@ -445,11 +460,14 @@ void WI_drawEL(void)
     V_DrawPatch((ORIGWIDTH - SHORT(entering->width))/2,
 		y, FB, entering);
 
-    // draw level
-    y += (5*SHORT(lnames[wbs->next]->height))/4;
+    // draw level (RDOOM: UMAPINFO's levelpic; none: skipped, as is DOOM's
+    // own when the next map is in another episode)
+    patch_t *ln = WI_LevelPic (wbs->nextpic, wbs->nextother ? -1 : wbs->next);
+    if (!ln)
+	return;
+    y += (5*SHORT(ln->height))/4;
 
-    V_DrawPatch((ORIGWIDTH - SHORT(lnames[wbs->next]->width))/2,
-		y, FB, lnames[wbs->next]);
+    V_DrawPatch((ORIGWIDTH - SHORT(ln->width))/2, y, FB, ln);
 
 }
 
@@ -756,6 +774,13 @@ void WI_initShowNextLoc(void)
     acceleratestage = 0;
     cnt = SHOWNEXTLOCDELAY * TICRATE;
 
+    // RDOOM: UMAPINFO's enterpic behind "Entering ..."
+    if (wbs->enterpic[0] && W_CheckNumForName (wbs->enterpic) >= 0)
+    {
+	bg = W_CacheLumpName (wbs->enterpic, PU_CACHE);
+	V_DrawPatch (0, 0, 1, bg);
+    }
+
     WI_initAnimatedBack();
 }
 
@@ -961,7 +986,7 @@ void WI_updateDeathmatchStats(void)
 	{
 	    S_StartSound(0, sfx_slop);
 
-	    if ( gamemode == commercial)
+	    if ( gamemode == commercial || wbs->nonext)	// RDOOM: UMAPINFO
 		WI_initNoState();
 	    else
 		WI_initShowNextLoc();
@@ -1241,7 +1266,7 @@ void WI_updateNetgameStats(void)
 	if (acceleratestage)
 	{
 	    S_StartSound(0, sfx_sgcock);
-	    if ( gamemode == commercial )
+	    if ( gamemode == commercial || wbs->nonext )
 		WI_initNoState();
 	    else
 		WI_initShowNextLoc();
@@ -1417,7 +1442,7 @@ void WI_updateStats(void)
 	{
 	    S_StartSound(0, sfx_sgcock);
 
-	    if (gamemode == commercial)
+	    if (gamemode == commercial || wbs->nonext)
 		WI_initNoState();
 	    else
 		WI_initShowNextLoc();
@@ -1461,7 +1486,8 @@ void WI_drawStats(void)
     WI_drawTime(ORIGWIDTH/2 - SP_TIMEX, SP_TIMEY, cnt_time);
 
     // RDOOM: and SIGIL's (episode 5), which comes with par times
-    if (wbs->epsd < 3 || wbs->epsd == 4)
+    // (RDOOM: and any episode's from UMAPINFO or DEHACKED: SIGIL II)
+    if (wbs->epsd < 3 || wbs->partime > 0)
     {
 	V_DrawPatch(ORIGWIDTH/2 + SP_TIMEX, SP_TIMEY, FB, par);
 	WI_drawTime(ORIGWIDTH - SP_TIMEX, SP_TIMEY, cnt_par);
@@ -1558,6 +1584,14 @@ void WI_loadData(void)
 	strcpy(name, W_CheckNumForName ("SIGILINT") >= 0 ? "SIGILINT" : "INTERPIC");
     }
 
+    // RDOOM: UMAPINFO's exitpic; and a background that isn't there (an
+    // episode past 4 without SIGIL's picture) is INTERPIC, or the first
+    // episode's map (shareware has no INTERPIC)
+    if (wbs->exitpic[0] && W_CheckNumForName (wbs->exitpic) >= 0)
+	snprintf (name, sizeof(name), "%s", wbs->exitpic);
+    if (W_CheckNumForName (name) < 0)
+	strcpy (name, W_CheckNumForName ("INTERPIC") >= 0 ? "INTERPIC" : "WIMAP0");
+
     // background
     bg = W_CacheLumpName(name, PU_CACHE);    
     V_DrawPatch(0, 0, 1, bg);
@@ -1582,7 +1616,8 @@ void WI_loadData(void)
 	for (i=0 ; i<NUMCMAPS ; i++)
 	{								
 	    sprintf(name, "CWILV%2.2d", i);
-	    lnames[i] = W_CacheLumpName(name, PU_STATIC);
+	    // RDOOM: missing ones (add-ons) are skipped when drawn
+	    lnames[i] = W_CheckNumForName(name) >= 0 ? W_CacheLumpName(name, PU_STATIC) : NULL;
 	}					
     }
     else
@@ -1592,7 +1627,7 @@ void WI_loadData(void)
 	for (i=0 ; i<NUMMAPS ; i++)
 	{
 	    sprintf(name, "WILV%d%d", wbs->epsd, i);
-	    lnames[i] = W_CacheLumpName(name, PU_STATIC);
+	    lnames[i] = W_CheckNumForName(name) >= 0 ? W_CacheLumpName(name, PU_STATIC) : NULL;
 	}
 
 	// you are here
@@ -1723,7 +1758,8 @@ void WI_unloadData(void)
     if (gamemode == commercial)
     {
   	for (i=0 ; i<NUMCMAPS ; i++)
-	    Z_ChangeTag(lnames[i], PU_CACHE);
+	    if (lnames[i])
+		Z_ChangeTag(lnames[i], PU_CACHE);
     }
     else
     {
@@ -1733,7 +1769,8 @@ void WI_unloadData(void)
 	Z_ChangeTag(splat, PU_CACHE);
 
 	for (i=0 ; i<NUMMAPS ; i++)
-	    Z_ChangeTag(lnames[i], PU_CACHE);
+	    if (lnames[i])
+		Z_ChangeTag(lnames[i], PU_CACHE);
 	
 	if (wbs->epsd < 3)
 	{

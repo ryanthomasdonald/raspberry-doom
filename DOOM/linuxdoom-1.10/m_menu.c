@@ -57,11 +57,13 @@ rcsid[] = "$Id: m_menu.c,v 1.7 1997/02/03 22:45:10 b1 Exp $";
 #include "s_sound.h"
 
 #include "doomstat.h"
+#include "deh.h"	// RDOOM
 
 // Data.
 #include "sounds.h"
 
 #include "m_menu.h"
+#include "umapinfo.h"	// RDOOM
 
 
 
@@ -279,10 +281,13 @@ enum
     ep3,
     ep4,
     ep5,	// RDOOM: SIGIL
-    ep_end
+    ep_end = 8	// RDOOM: (the count is set by M_InitEpisodes)
 } episodes_e;
 
-menuitem_t EpisodeMenu[]=
+// RDOOM: up to 8 entries, filled in by M_InitEpisodes: DOOM's own, SIGIL's
+// (E5), and UMAPINFO's (SIGIL II's E6); each starts at epi_start[]
+#define MAXEPI	8
+menuitem_t EpisodeMenu[MAXEPI]=
 {
     {1,"M_EPI1", M_Episode,'k'},
     {1,"M_EPI2", M_Episode,'t'},
@@ -290,6 +295,22 @@ menuitem_t EpisodeMenu[]=
     {1,"M_EPI4", M_Episode,'t'},
     {1,"M_EPI5", M_Episode,'s'}	// RDOOM: SIGIL (its own graphic)
 };
+static int	epi_start[MAXEPI][2] = { {1,1}, {2,1}, {3,1}, {4,1}, {5,1} };
+static char	epi_text[MAXEPI][33];	// drawn when there is no picture
+static patch_t*	epi_patch[MAXEPI];	// a picture made here (M_SigilTwoPic)
+static int	epi_y[MAXEPI];		// each row's top, from EpiDef.y (M_RowY)
+
+// RDOOM: a menu row's top. The episode menu's rows are as tall as their
+// pictures need (SIGIL's lettering drips down to 18-19 rows, DOOM's 16-row
+// spacing would draw each picture over the last rows of the one above);
+// every other menu keeps DOOM's 16.
+extern menu_t	EpiDef;
+static int M_RowY (menu_t *menu, int i)
+{
+    if (menu == &EpiDef && i >= 0 && i < MAXEPI)
+	return menu->y + epi_y[i];
+    return menu->y + i*LINEHEIGHT;
+}
 
 menu_t  EpiDef =
 {
@@ -597,7 +618,7 @@ void M_LoadGame (int choice)
 {
     if (netgame)
     {
-	M_StartMessage(LOADNET,NULL,false);
+	M_StartMessage(DEH_String (LOADNET),NULL,false);
 	return;
     }
 	
@@ -662,7 +683,7 @@ void M_SaveGame (int choice)
 {
     if (!usergame)
     {
-	M_StartMessage(SAVEDEAD,NULL,false);
+	M_StartMessage(DEH_String (SAVEDEAD),NULL,false);
 	return;
     }
 	
@@ -731,13 +752,13 @@ void M_QuickLoad(void)
 {
     if (netgame)
     {
-	M_StartMessage(QLOADNET,NULL,false);
+	M_StartMessage(DEH_String (QLOADNET),NULL,false);
 	return;
     }
 	
     if (quickSaveSlot < 0)
     {
-	M_StartMessage(QSAVESPOT,NULL,false);
+	M_StartMessage(DEH_String (QSAVESPOT),NULL,false);
 	return;
     }
     sprintf(tempstring,QLPROMPT,savegamestrings[quickSaveSlot]);
@@ -876,11 +897,12 @@ void M_NewGame(int choice)
 {
     if (netgame && !demoplayback)
     {
-	M_StartMessage(NEWGAME,NULL,false);
+	M_StartMessage(DEH_String (NEWGAME),NULL,false);
 	return;
     }
 	
-    if ( gamemode == commercial )
+    // RDOOM: DOOM II has an episode menu only if UMAPINFO gives one
+    if ( gamemode == commercial && EpiDef.numitems == 0 )
 	M_SetupNextMenu(&NewDef);
     else
 	M_SetupNextMenu(&EpiDef);
@@ -894,7 +916,180 @@ int     epi;
 
 void M_DrawEpisode(void)
 {
+    int		i;
+
     V_DrawPatchDirect (54,38,0,W_CacheLumpName("M_EPISOD",PU_CACHE));
+    // RDOOM: an episode without a menu picture is written out
+    for (i = 0; i < EpiDef.numitems; i++)
+	if (epi_patch[i])
+	    V_DrawPatchDirect (EpiDef.x, M_RowY (&EpiDef, i), 0, epi_patch[i]);
+	else if (!EpisodeMenu[i].name[0])
+	    M_WriteText (EpiDef.x, M_RowY (&EpiDef, i) + 3, epi_text[i]);
+}
+
+//
+// RDOOM: SIGIL II's menu entry next to SIGIL's: SIGIL II's own picture
+// (M_EPI6, "SIGIL II") is drawn in a larger, different lettering than
+// SIGIL's (M_EPI5, "Sigil"), which looks out of place in one list. So,
+// with both loaded, its entry is SIGIL's picture followed by the "II" of
+// its own (its last word: the columns after the last gap of 4 or more),
+// built here from the WADs on the card.
+//
+static int M_PatchColumnLen (const byte *col)
+{
+    const byte *p = col;
+    while (*p != 0xff)
+	p += p[1] + 4;
+    return p - col + 1;
+}
+
+static patch_t *M_SigilTwoPic (void)
+{
+    patch_t	*a, *b, *out;
+    int		wa, wb, start, gap = 0, x, w, size, o;
+    const int	space = 8;		// between "Sigil" and "II"
+    static const byte empty = 0xff;
+
+    if (W_CheckNumForName ("M_EPI5") < 0 || W_CheckNumForName ("M_EPI6") < 0)
+	return NULL;
+    a = W_CacheLumpName ("M_EPI5", PU_STATIC);
+    b = W_CacheLumpName ("M_EPI6", PU_STATIC);
+    wa = SHORT(a->width);
+    wb = SHORT(b->width);
+
+    // the last word of M_EPI6: after its last run of 4+ empty columns
+    for (start = -1, x = 0; x < wb; x++)
+    {
+	const byte *c = (const byte *) b + LONG(b->columnofs[x]);
+	if (*c == 0xff)
+	    gap++;
+	else
+	{
+	    if (gap >= 4 && x > gap)
+		start = x;
+	    gap = 0;
+	}
+    }
+    out = NULL;
+    if (start > 0)
+    {
+	w = wa + space + (wb - start);
+	size = 8 + 4 * w;
+	for (x = 0; x < wa; x++)
+	    size += M_PatchColumnLen ((const byte *) a + LONG(a->columnofs[x]));
+	size += space;
+	for (x = start; x < wb; x++)
+	    size += M_PatchColumnLen ((const byte *) b + LONG(b->columnofs[x]));
+	out = Z_Malloc (size, PU_STATIC, 0);
+	out->width = SHORT(w);
+	out->height = SHORT(SHORT(a->height) > SHORT(b->height) ? SHORT(a->height) : SHORT(b->height));
+	out->leftoffset = a->leftoffset;
+	out->topoffset = a->topoffset;
+	o = 8 + 4 * w;
+	for (x = 0; x < w; x++)
+	{
+	    const byte *c = x < wa ? (const byte *) a + LONG(a->columnofs[x])
+		: x < wa + space ? &empty
+		: (const byte *) b + LONG(b->columnofs[start + x - wa - space]);
+	    int len = M_PatchColumnLen (c);
+	    out->columnofs[x] = LONG(o);
+	    memcpy ((byte *) out + o, c, len);
+	    o += len;
+	}
+	printf ("M_Init: SIGIL II's menu entry in SIGIL's lettering\n");
+    }
+    Z_ChangeTag (a, PU_CACHE);
+    Z_ChangeTag (b, PU_CACHE);
+    return out;
+}
+
+//
+// RDOOM: the episode menu: the game's own episodes (1 shareware, 3
+// registered, 4 Ultimate; DOOM II none), SIGIL's fifth (D_HasEpisode5,
+// gameepisodes 5), then each UMAPINFO "episode" entry whose first map is
+// there; "episode = clear" leaves only UMAPINFO's. Each starts at its
+// map (epi_start: episode, map).
+//
+static void M_AddEpisode (const char *pic, const char *text, int key, int ep, int map)
+{
+    int n = EpiDef.numitems;
+
+    if (n >= MAXEPI)
+	return;
+    for (int i = 0; i < n; i++)
+	if (epi_start[i][0] == ep && epi_start[i][1] == map)
+	{
+	    // the same start again (SIGIL's own UMAPINFO): its name only
+	    snprintf (epi_text[i], sizeof(epi_text[i]), "%s", text);
+	    return;
+	}
+    EpisodeMenu[n].status = 1;
+    EpisodeMenu[n].routine = M_Episode;
+    EpisodeMenu[n].alphaKey = key;
+    if (pic && pic[0] && W_CheckNumForName ((char *) pic) >= 0)
+	snprintf (EpisodeMenu[n].name, sizeof(EpisodeMenu[n].name), "%.8s", pic);
+    else
+	EpisodeMenu[n].name[0] = 0;
+    // SIGIL II under SIGIL: "Sigil" + its "II" (M_SigilTwoPic)
+    epi_patch[n] = NULL;
+    if (ep == 6 && n > 0 && epi_start[n-1][0] == 5 && pic
+	&& !strcasecmp (pic, "M_EPI6")
+	&& (epi_patch[n] = M_SigilTwoPic ()) != NULL)
+	EpisodeMenu[n].name[0] = 0;
+    snprintf (epi_text[n], sizeof(epi_text[n]), "%s", text);
+    for (char *c = epi_text[n]; *c; c++)
+	*c = toupper (*c);
+    epi_start[n][0] = ep;
+    epi_start[n][1] = map;
+    EpiDef.numitems = n + 1;
+}
+
+static void M_InitEpisodes (void)
+{
+    int		own, i;
+
+    switch (gamemode)
+    {
+      case shareware:	own = 3; break;	// 2 and 3 lead to the order screen
+      case registered:	own = 3; break;
+      // (SIGIL's fifth only when it's there: SIGIL II alone raises
+      // gameepisodes to 6 without an episode 5)
+      case retail:	own = sigil_episode5 ? 5 : 4; break;
+      default:		own = 0; break;	// DOOM II: none
+    }
+    if (umi_episodes_cleared)
+	own = 0;
+    EpiDef.numitems = own;	// the first ones are the static table's
+    for (i = 0; i < umi_numepisodes; i++)
+    {
+	int ep, map;
+	char lump[9];
+	if (!UMI_MapNumbers (umi_episodes[i].map, &ep, &map))
+	    continue;
+	snprintf (lump, sizeof(lump), "%s", umi_episodes[i].map);
+	if (W_CheckNumForName (lump) < 0)
+	    continue;
+	M_AddEpisode (umi_episodes[i].pic, umi_episodes[i].name,
+		      umi_episodes[i].key, ep, map);
+    }
+    // each row as tall as its picture plus one blank row (DOOM's own are
+    // 15 high on 16: unchanged), then the list moved up if it would run
+    // off the bottom
+    epi_y[0] = 0;
+    for (i = 0; i + 1 < EpiDef.numitems; i++)
+    {
+	int h = 8;
+	if (epi_patch[i])
+	    h = SHORT(epi_patch[i]->height);
+	else if (EpisodeMenu[i].name[0])
+	    h = SHORT(((patch_t *) W_CacheLumpName (EpisodeMenu[i].name, PU_CACHE))->height);
+	epi_y[i + 1] = epi_y[i] + (h + 1 > LINEHEIGHT ? h + 1 : LINEHEIGHT);
+    }
+    if (EpiDef.numitems > 6)
+	EpiDef.y = 55;
+    while (EpiDef.numitems && EpiDef.y > 55
+	   && EpiDef.y + epi_y[EpiDef.numitems - 1] + 20 > 196)
+	EpiDef.y--;
 }
 
 void M_VerifyNightmare(int ch)
@@ -902,7 +1097,7 @@ void M_VerifyNightmare(int ch)
     if (ch != 'y')
 	return;
 		
-    G_DeferedInitNew(nightmare,epi+1,1);
+    G_DeferedInitNew(nightmare,epi_start[epi][0],epi_start[epi][1]);
     M_ClearMenus ();
 }
 
@@ -910,11 +1105,11 @@ void M_ChooseSkill(int choice)
 {
     if (choice == nightmare)
     {
-	M_StartMessage(NIGHTMARE,M_VerifyNightmare,true);
+	M_StartMessage(DEH_String (NIGHTMARE),M_VerifyNightmare,true);
 	return;
     }
 	
-    G_DeferedInitNew(choice,epi+1,1);
+    G_DeferedInitNew(choice,epi_start[epi][0],epi_start[epi][1]);
     M_ClearMenus ();
 }
 
@@ -923,7 +1118,7 @@ void M_Episode(int choice)
     if ( (gamemode == shareware)
 	 && choice)
     {
-	M_StartMessage(SWSTRING,NULL,false);
+	M_StartMessage(DEH_String (SWSTRING),NULL,false);
 	M_SetupNextMenu(&ReadDef1);
 	return;
     }
@@ -984,9 +1179,9 @@ void M_ChangeMessages(int choice)
     showMessages = 1 - showMessages;
 	
     if (!showMessages)
-	players[consoleplayer].message = MSGOFF;
+	players[consoleplayer].message = DEH_String (MSGOFF);
     else
-	players[consoleplayer].message = MSGON ;
+	players[consoleplayer].message = DEH_String (MSGON);
 
     message_dontfuckwithme = true;
 }
@@ -1016,11 +1211,11 @@ void M_EndGame(int choice)
 	
     if (netgame)
     {
-	M_StartMessage(NETEND,NULL,false);
+	M_StartMessage(DEH_String (NETEND),NULL,false);
 	return;
     }
 	
-    M_StartMessage(ENDGAME,M_EndGameResponse,true);
+    M_StartMessage(DEH_String (ENDGAME),M_EndGameResponse,true);
 }
 
 
@@ -1108,11 +1303,11 @@ void M_QuitDOOM(int choice)
   // glued messages together into lines too long for M_Drawer (the cause of
   // a "buffer overflow detected" abort when quitting).
   if (language != english )
-    sprintf(endstring,"%s\n\n"DOSY, endmsg[0] );
+    sprintf(endstring,"%s\n\n"DOSY, DEH_String (endmsg[0]));
   else if (gamemode == commercial)
-    sprintf(endstring,"%s\n\n"DOSY, endmsg[8 + gametic % 7]);
+    sprintf(endstring,"%s\n\n"DOSY, DEH_String (endmsg[8 + gametic % 7]));
   else
-    sprintf(endstring,"%s\n\n"DOSY, endmsg[1 + gametic % 7]);
+    sprintf(endstring,"%s\n\n"DOSY, DEH_String (endmsg[1 + gametic % 7]));
   
   M_StartMessage(endstring,M_QuitResponse,true);
 }
@@ -1151,9 +1346,9 @@ void M_ChangeDetail(int choice)
     /*R_SetViewSize (screenblocks, detailLevel);
 
     if (!detailLevel)
-	players[consoleplayer].message = DETAILHI;
+	players[consoleplayer].message = DEH_String (DETAILHI);
     else
-	players[consoleplayer].message = DETAILLO;*/
+	players[consoleplayer].message = DEH_String (DETAILLO);*/
 }
 
 
@@ -1800,15 +1995,15 @@ void M_Drawer (void)
 
     for (i=0;i<max;i++)
     {
+	y = M_RowY (currentMenu, i);	// RDOOM: (was += LINEHEIGHT)
 	if (currentMenu->menuitems[i].name[0])
 	    V_DrawPatchDirect (x,y,0,
 			       W_CacheLumpName(currentMenu->menuitems[i].name ,PU_CACHE));
-	y += LINEHEIGHT;
     }
 
     
     // DRAW SKULL
-    V_DrawPatchDirect(x + SKULLXOFF,currentMenu->y - 5 + itemOn*LINEHEIGHT, 0,
+    V_DrawPatchDirect(x + SKULLXOFF,M_RowY (currentMenu, itemOn) - 5, 0,
 		      W_CacheLumpName(skullName[whichSkull],PU_CACHE));
 
 }
@@ -1885,21 +2080,13 @@ void M_Init (void)
 	ReadDef1.y = 165;
 	ReadMenu1[0].routine = M_FinishReadThis;
 	break;
-      case shareware:
-	// Episode 2 and 3 are handled,
-	//  branching to an ad screen.
-      case registered:
-	// We need to remove the fourth episode.
-	// RDOOM: (and the fifth)
-	EpiDef.numitems = 3;
-	break;
-      case retail:
-	// RDOOM: four episodes, five with SIGIL.WAD
-	EpiDef.numitems = gameepisodes;
-	break;
       default:
 	break;
     }
+    // RDOOM: the episode menu (DOOM's, SIGIL's, UMAPINFO's)
+    M_InitEpisodes ();
+    if (gamemode == commercial && EpiDef.numitems)
+	NewDef.prevMenu = &EpiDef;
     
 }
 
