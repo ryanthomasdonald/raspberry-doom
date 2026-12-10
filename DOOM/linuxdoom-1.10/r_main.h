@@ -29,6 +29,9 @@
 
 #ifdef __GNUG__
 #pragma interface
+// RDOOM: draw with another set of colormaps (Boom, type 242)
+void R_SetFullColormap (lighttable_t* cm);
+
 #endif
 
 
@@ -101,6 +104,7 @@ extern	int		detailshift;
 extern void		(*colfunc) (void);
 extern void		(*basecolfunc) (void);
 extern void		(*fuzzcolfunc) (void);
+extern void		(*tlcolfunc) (void);	// RDOOM: Boom's translucency
 // No shadow effects on floors.
 extern void		(*spanfunc) (void);
 

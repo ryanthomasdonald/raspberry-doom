@@ -95,6 +95,23 @@ byte*			dc_source;
 // just for profiling 
 int			dccount;
 
+// RDOOM: the height of the texture being drawn, for wrapping it (vanilla
+// always wrapped at 128 rows: taller textures, common in Boom-era maps,
+// repeated their top half; other heights tiled wrongly). 128 draws
+// exactly as vanilla did.
+int			dc_texheight = 128;
+
+// a texel row in [0, height) from a fixed-point row
+static inline fixed_t R_WrapFrac (fixed_t frac, fixed_t heightfrac)
+{
+    if (frac < 0)
+	while ((frac += heightfrac) < 0);
+    else
+	while (frac >= heightfrac)
+	    frac -= heightfrac;
+    return frac;
+}
+
 //
 // A column is a vertical slice/span from a wall texture that,
 //  given the DOOM style restrictions on the view orientation,
@@ -135,6 +152,34 @@ void R_DrawColumn (void)
     // Inner loop that does the actual texture mapping,
     //  e.g. a DDA-lile scaling.
     // This is as fast as it gets.
+    if (dc_texheight != 128 && dc_texheight > 0)
+    {
+	// RDOOM: any height (as Boom/PrBoom+ do)
+	int	mask = dc_texheight - 1;
+
+	if (dc_texheight & mask)	// not a power of two
+	{
+	    fixed_t hf = dc_texheight << FRACBITS;
+
+	    frac = R_WrapFrac (frac, hf);
+	    do
+	    {
+		*dest = dc_colormap[dc_source[frac>>FRACBITS]];
+		dest += SCREENWIDTH;
+		if ((frac += fracstep) >= hf)
+		    frac = R_WrapFrac (frac, hf);
+	    } while (count--);
+	}
+	else
+	    do
+	    {
+		*dest = dc_colormap[dc_source[(frac>>FRACBITS)&mask]];
+		dest += SCREENWIDTH;
+		frac += fracstep;
+	    } while (count--);
+	return;
+    }
+
     do 
     {
 	// Re-map color indices from wall texture column
@@ -245,6 +290,28 @@ void R_DrawColumnLow (void)
     fracstep = dc_iscale; 
     frac = dc_texturemid + (dc_yl-centery)*fracstep;
     
+    if (dc_texheight != 128 && dc_texheight > 0)
+    {
+	// RDOOM: any height (see R_DrawColumn)
+	int	mask = dc_texheight - 1;
+	fixed_t hf = dc_texheight << FRACBITS;
+
+	if (dc_texheight & mask)
+	    frac = R_WrapFrac (frac, hf);
+	do
+	{
+	    int row = dc_texheight & mask ? frac>>FRACBITS : (frac>>FRACBITS)&mask;
+
+	    *dest2 = *dest = dc_colormap[dc_source[row]];
+	    dest += SCREENWIDTH;
+	    dest2 += SCREENWIDTH;
+	    frac += fracstep;
+	    if ((dc_texheight & mask) && frac >= hf)
+		frac = R_WrapFrac (frac, hf);
+	} while (count--);
+	return;
+    }
+
     do 
     {
 	// Hack. Does not work corretly.
@@ -253,6 +320,102 @@ void R_DrawColumnLow (void)
 	dest2 += SCREENWIDTH;
 	frac += fracstep; 
 
+    } while (count--);
+}
+
+
+//
+// RDOOM: Boom's translucency (killough 4/11/98, from PrBoom+): each
+// pixel is tranmap[background * 256 + foreground]. The standard table
+// is the WAD's TRANMAP lump, or one made from the palette as Boom makes
+// it (66% foreground), built the first time it's needed.
+//
+byte*		tranmap;		// the table for the current column
+byte*		main_tranmap;		// the standard one
+
+byte* R_MainTranmap (void)
+{
+    int		lump, fg, bg, i;
+    byte*	pal;
+
+    if (main_tranmap)
+	return main_tranmap;
+    lump = W_CheckNumForName ("TRANMAP");
+    if (lump >= 0 && W_LumpLength (lump) == 65536)
+    {
+	main_tranmap = Z_Malloc (65536, PU_STATIC, 0);
+	W_ReadLump (lump, main_tranmap);
+	return main_tranmap;
+    }
+    main_tranmap = Z_Malloc (65536, PU_STATIC, 0);
+    pal = W_CacheLumpName ("PLAYPAL", PU_STATIC);
+    for (bg = 0; bg < 256; bg++)
+	for (fg = 0; fg < 256; fg++)
+	{
+	    // 66% of the foreground, 34% of the background (Boom's
+	    // tran_filter_pct); the nearest palette colour
+	    int r = (pal[fg*3] * 66 + pal[bg*3] * 34) / 100;
+	    int g = (pal[fg*3+1] * 66 + pal[bg*3+1] * 34) / 100;
+	    int b = (pal[fg*3+2] * 66 + pal[bg*3+2] * 34) / 100;
+	    int best = 0, bestd = 0x7fffffff;
+
+	    for (i = 0; i < 256 && bestd; i++)
+	    {
+		int dr = pal[i*3] - r, dg = pal[i*3+1] - g, db = pal[i*3+2] - b;
+		int d = dr*dr + dg*dg + db*db;
+
+		if (d < bestd)
+		    bestd = d, best = i;
+	    }
+	    main_tranmap[bg*256 + fg] = best;
+	}
+    Z_ChangeTag (pal, PU_CACHE);
+    return main_tranmap;
+}
+
+void R_DrawTLColumn (void)
+{
+    int		count = dc_yh - dc_yl;
+    byte*	dest;
+    fixed_t	frac, fracstep;
+
+    if (count < 0)
+	return;
+    dest = ylookup[dc_yl] + columnofs[dc_x];
+    fracstep = dc_iscale;
+    frac = dc_texturemid + (dc_yl-centery)*fracstep;
+    do
+    {
+	*dest = tranmap[(*dest<<8) + dc_colormap[dc_source[(frac>>FRACBITS)&127]]];
+	dest += SCREENWIDTH;
+	frac += fracstep;
+    } while (count--);
+}
+
+void R_DrawTLColumnLow (void)
+{
+    int		count = dc_yh - dc_yl;
+    int		x;
+    byte*	dest;
+    byte*	dest2;
+    fixed_t	frac, fracstep;
+
+    if (count < 0)
+	return;
+    x = dc_x << 1;
+    dest = ylookup[dc_yl] + columnofs[x];
+    dest2 = ylookup[dc_yl] + columnofs[x+1];
+    fracstep = dc_iscale;
+    frac = dc_texturemid + (dc_yl-centery)*fracstep;
+    do
+    {
+	byte c = dc_colormap[dc_source[(frac>>FRACBITS)&127]];
+
+	*dest = tranmap[(*dest<<8) + c];
+	*dest2 = tranmap[(*dest2<<8) + c];
+	dest += SCREENWIDTH;
+	dest2 += SCREENWIDTH;
+	frac += fracstep;
     } while (count--);
 }
 
@@ -359,7 +522,7 @@ void R_DrawFuzzColumn (void)
 	//  a pixel that is either one column
 	//  left or right of the current one.
 	// Add index from colormap to index.
-	*dest = colormaps[6*256+dest[fuzzoffset[fuzzpos]*SCREENWIDTH]]; 
+	*dest = fullcolormap[6*256+dest[fuzzoffset[fuzzpos]*SCREENWIDTH]]; 
 
 	// Clamp table lookup index.
 	if (++fuzzpos == FUZZTABLE) 

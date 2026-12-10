@@ -462,6 +462,10 @@ typedef struct vissprite_s
     lighttable_t*	colormap;
    
     int			mobjflags;
+
+    // RDOOM: Boom's: the thing's sector's heightsec, for clipping at
+    // deep water and fake ceilings (killough 3/27/98), or -1
+    int			heightsec;
     
 } vissprite_t;
 
@@ -519,8 +523,9 @@ typedef struct
 typedef struct visplane_s
 {
   fixed_t		height;
-  int			picnum;
+  int			picnum;		// RDOOM: or a line | PL_SKYFLAT
   int			lightlevel;
+  fixed_t		xoffs, yoffs;	// RDOOM: Boom's scrolling flats
   int			minx;
   int			maxx;
   

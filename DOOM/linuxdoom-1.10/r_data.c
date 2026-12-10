@@ -28,6 +28,7 @@ static const char
 rcsid[] = "$Id: r_data.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 
 #include <strings.h>
+#include <stdlib.h>
 #include "i_system.h"
 #include "z_zone.h"
 
@@ -633,9 +634,33 @@ void R_InitSpriteLumps (void)
 //
 // R_InitColormaps
 //
+//
+// RDOOM: Boom's extra colormaps (killough 4/4/98): the lumps between
+// C_START and C_END markers, used by type 242 lines (water and the like
+// tinting the view). Number 0 is COLORMAP.
+//
+int		numcolormaps = 1;
+lighttable_t**	colormaplist;			// [numcolormaps]
+static int*	colormaplumps;			// [numcolormaps]: lump, or -1
+lighttable_t*	fullcolormap;			// the one in use
+
+static lighttable_t* R_LoadColormap (int lump)
+{
+    // 256-byte aligned, all 34 maps even if the lump is short
+    int		length = W_LumpLength (lump);
+    byte*	p = Z_Malloc (34*256 + 255, PU_STATIC, 0);
+
+    p = (byte *)(((intptr_t)p + 255) & ~(intptr_t)0xff);
+    memset (p, 0, 34*256);
+    if (length > 34*256)
+	length = 34*256;
+    memcpy (p, W_CacheLumpNum (lump, PU_CACHE), length);
+    return p;
+}
+
 void R_InitColormaps (void)
 {
-    int	lump, length;
+    int	lump, length, i, in = 0, n = 0;
     
     // Load in the light tables, 
     //  256 byte align tables.
@@ -644,6 +669,47 @@ void R_InitColormaps (void)
     colormaps = Z_Malloc (length, PU_STATIC, 0); 
     colormaps = (byte *)( ((intptr_t)colormaps + 255)&~(intptr_t)0xff); 
     W_ReadLump (lump,colormaps); 
+    fullcolormap = colormaps;
+
+    // RDOOM: Boom's, from every WAD's C_START/C_END range
+    for (i = 0; i < numlumps; i++)
+	if (!strncasecmp (lumpinfo[i].name, "C_START", 8))
+	    in = 1;
+	else if (!strncasecmp (lumpinfo[i].name, "C_END", 8))
+	    in = 0;
+	else if (in && lumpinfo[i].size >= 256)
+	    n++;
+    colormaplist = malloc ((n + 1) * sizeof(*colormaplist));
+    colormaplumps = malloc ((n + 1) * sizeof(*colormaplumps));
+    if (!colormaplist || !colormaplumps)
+	I_Error ("R_InitColormaps: out of memory");
+    colormaplist[0] = colormaps;
+    colormaplumps[0] = -1;
+    for (i = 0, in = 0; i < numlumps; i++)
+	if (!strncasecmp (lumpinfo[i].name, "C_START", 8))
+	    in = 1;
+	else if (!strncasecmp (lumpinfo[i].name, "C_END", 8))
+	    in = 0;
+	else if (in && lumpinfo[i].size >= 256)
+	{
+	    colormaplumps[numcolormaps] = i;
+	    colormaplist[numcolormaps++] = R_LoadColormap (i);
+	}
+}
+
+//
+// RDOOM: a colormap's number (Boom's R_ColormapNumForName), -1 if none
+//
+int R_ColormapNumForName (const char* name)
+{
+    int		i;
+
+    if (!strncasecmp (name, "COLORMAP", 8))
+	return 0;
+    for (i = numcolormaps - 1; i > 0; i--)	// newest first
+	if (!strncasecmp (lumpinfo[colormaplumps[i]].name, name, 8))
+	    return i;
+    return -1;
 }
 
 

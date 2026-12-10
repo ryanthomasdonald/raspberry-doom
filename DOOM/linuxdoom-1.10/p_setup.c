@@ -781,6 +781,11 @@ void P_LoadLineDefs (int lump)
 		ld->sidenum[s] = -1;
 	    else
 		P_Index (ld->sidenum[s], numsides, "sidedef");
+	// RDOOM: Boom's: the special overloads its first side's texture
+	// names (see P_LoadSideDefs2)
+	if (ld->sidenum[0] != -1 && ld->special)
+	    sides[ld->sidenum[0]].special = ld->special;
+
 	// RDOOM: a two-sided flag without a second sidedef is cleared, as
 	// in Boom (code testing the flag then reads the missing back side)
 	if (ld->sidenum[1] == -1)
@@ -822,12 +827,104 @@ void P_LoadSideDefs (int lump)
     {
 	sd->textureoffset = SHORT(msd->textureoffset)<<FRACBITS;
 	sd->rowoffset = SHORT(msd->rowoffset)<<FRACBITS;
-	sd->toptexture = R_TextureNumForName(msd->toptexture);
-	sd->bottomtexture = R_TextureNumForName(msd->bottomtexture);
-	sd->midtexture = R_TextureNumForName(msd->midtexture);
 	sd->sector = &sectors[P_Index (UIDX(msd->sector), numsectors, "sector")];
+	// RDOOM: textures in P_LoadSideDefs2, once the lines are known
     }
 	
+    Z_Free (data);
+}
+
+//
+// RDOOM: Boom's type 260 (killough 4/11/98, PrBoom+'s P_LoadLineDefs2):
+// translucent middle textures, on this line (tag 0) or on every line
+// with its tag. tranlump: -1 none, 0 the standard table, n lump n-1.
+//
+static void P_SetTranslucentLines (void)
+{
+    int		i, j;
+
+    if (demo_compatibility)
+	return;
+    for (i = 0; i < numlines; i++)
+	if (lines[i].special == 260)
+	{
+	    int lump = sides[lines[i].sidenum[0]].special;
+
+	    if (!lines[i].tag)
+		lines[i].tranlump = lump;
+	    else
+		for (j = 0; j < numlines; j++)
+		    if (lines[j].tag == lines[i].tag)
+			lines[j].tranlump = lump;
+	}
+}
+
+//
+// RDOOM: the sides' textures (PrBoom+'s P_LoadSideDefs2, killough
+// 4/4/98): after the lines, because under Boom rules a line's special can
+// make its first side's texture names mean something else:
+//  - 242 (deep water...): colormap names (WATERMAP...) give the control
+//    sector's colormaps under, between and above its heights;
+//  - 260 (translucent middle texture): a 64KB lump named as the middle
+//    texture is the translucency table to use (else the standard one).
+//
+void P_LoadSideDefs2 (int lump)
+{
+    byte*		data = W_CacheLumpNum (lump,PU_STATIC);
+    int			i;
+    mapsidedef_t*	msd = (mapsidedef_t *)data;
+    side_t*		sd = sides;
+
+    for (i=0 ; i<numsides ; i++, msd++, sd++)
+    {
+	sector_t*	sec = sd->sector;
+
+	switch (demo_compatibility ? 0 : sd->special)
+	{
+	  case 242:		// colormaps, or textures if not colormaps
+	    sd->bottomtexture =
+		(sec->bottommap = R_ColormapNumForName (msd->bottomtexture)) < 0 ?
+		sec->bottommap = 0, R_TextureNumForName (msd->bottomtexture) : 0;
+	    sd->midtexture =
+		(sec->midmap = R_ColormapNumForName (msd->midtexture)) < 0 ?
+		sec->midmap = 0, R_TextureNumForName (msd->midtexture) : 0;
+	    sd->toptexture =
+		(sec->topmap = R_ColormapNumForName (msd->toptexture)) < 0 ?
+		sec->topmap = 0, R_TextureNumForName (msd->toptexture) : 0;
+	    break;
+
+	  case 260:		// translucency table, or a texture
+	  {
+	    int	l = strncasecmp ("TRANMAP", msd->midtexture, 8) ?
+		    W_CheckNumForName (msd->midtexture) : -1;
+
+	    if (!strncasecmp ("TRANMAP", msd->midtexture, 8))
+	    {
+		sd->special = 0;	// the standard table
+		sd->midtexture = 0;
+	    }
+	    else if (l >= 0 && W_LumpLength (l) == 65536)
+	    {
+		sd->special = l + 1;	// that lump
+		sd->midtexture = 0;
+	    }
+	    else
+	    {
+		sd->special = 0;
+		sd->midtexture = R_TextureNumForName (msd->midtexture);
+	    }
+	    sd->toptexture = R_TextureNumForName (msd->toptexture);
+	    sd->bottomtexture = R_TextureNumForName (msd->bottomtexture);
+	    break;
+	  }
+
+	  default:
+	    sd->toptexture = R_TextureNumForName (msd->toptexture);
+	    sd->bottomtexture = R_TextureNumForName (msd->bottomtexture);
+	    sd->midtexture = R_TextureNumForName (msd->midtexture);
+	    break;
+	}
+    }
     Z_Free (data);
 }
 
@@ -1246,6 +1343,8 @@ P_SetupLevel
     P_LoadSideDefs (lumpnum+ML_SIDEDEFS);
 
     P_LoadLineDefs (lumpnum+ML_LINEDEFS);
+    P_LoadSideDefs2 (lumpnum+ML_SIDEDEFS);	// RDOOM: Boom's overloading
+    P_SetTranslucentLines ();			// RDOOM: Boom's 260
     P_LoadBlockMap (lumpnum+ML_BLOCKMAP);	// RDOOM: after the lines (may
 						//  be rebuilt from them)
     P_LoadBSP (lumpnum);			// RDOOM: vanilla or extended

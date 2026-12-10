@@ -49,6 +49,12 @@ void R_PrecacheLevel (void);
 int R_FlatNumForName (char* name);
 int R_CheckFlatNumForName (const char* name);	// RDOOM: -1 if none
 
+// RDOOM: Boom's colormaps (C_START..C_END; 0 is COLORMAP)
+extern int		numcolormaps;
+extern lighttable_t**	colormaplist;
+extern lighttable_t*	fullcolormap;	// the one the view uses now
+int R_ColormapNumForName (const char* name);
+
 
 // Called by P_Ticker for switches and animations,
 // returns the texture number for the texture name.

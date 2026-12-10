@@ -65,6 +65,11 @@ void R_ClearDrawSegs (void);
 void R_RenderBSPNode (int bspnum);
 
 
+// RDOOM: Boom's deep water / fake ceilings (type 242)
+sector_t* R_FakeFlat (sector_t* sec, sector_t* tempsec,
+		      int* floorlightlevel, int* ceilinglightlevel,
+		      boolean back);
+
 #endif
 //-----------------------------------------------------------------------------
 //

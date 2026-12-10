@@ -198,7 +198,10 @@ typedef enum
     //  use a translation table for player colormaps
     MF_TRANSLATION  	= 0xc000000,
     // Hmm ???.
-    MF_TRANSSHIFT	= 26
+    MF_TRANSSHIFT	= 26,
+
+    // RDOOM: Boom's: drawn translucent (DEHACKED "TRANSLUCENT")
+    MF_TRANSLUCENT	= (int)0x80000000
 
 } mobjflag_t;
 

@@ -38,6 +38,10 @@ rcsid[] = "$Id: r_segs.c,v 1.3 1997/01/29 20:10:19 b1 Exp $";
 #include "doomstat.h"
 
 #include "r_local.h"
+#include "p_boom.h"	// RDOOM: demo_compatibility
+#include "w_wad.h"
+#include "z_zone.h"
+#include "r_bsp.h"
 #include "r_sky.h"
 
 
@@ -119,8 +123,23 @@ R_RenderMaskedSegRange
     frontsector = curline->frontsector;
     backsector = curline->backsector;
     texnum = texturetranslation[curline->sidedef->midtexture];
-	
-    lightnum = (frontsector->lightlevel >> LIGHTSEGSHIFT)+extralight;
+
+    // RDOOM: Boom's translucent middle textures (type 260, killough
+    // 4/11/98): the standard table, or a lump named on the line's side
+    if (curline->linedef->tranlump >= 0 && !demo_compatibility)
+    {
+	colfunc = tlcolfunc;
+	tranmap = curline->linedef->tranlump > 0
+	    ? W_CacheLumpNum (curline->linedef->tranlump - 1, PU_CACHE)
+	    : R_MainTranmap ();
+    }
+
+    // RDOOM: the light of Boom's fake sector (242), as PrBoom+ does
+    {
+	static sector_t	tempsec;
+	lightnum = (R_FakeFlat (frontsector, &tempsec, NULL, NULL, false)
+		    ->lightlevel >> LIGHTSEGSHIFT)+extralight;
+    }
 
     if (curline->v1->y == curline->v2->y)
 	lightnum--;
@@ -187,7 +206,7 @@ R_RenderMaskedSegRange
 	}
 	spryscale += rw_scalestep;
     }
-	
+    colfunc = basecolfunc;	// RDOOM: after translucency
 }
 
 
@@ -289,6 +308,7 @@ void R_RenderSegLoop (void)
 	    dc_yh = yh;
 	    dc_texturemid = rw_midtexturemid;
 	    dc_source = R_GetColumn(midtexture,texturecolumn);
+	    dc_texheight = textureheight[midtexture]>>FRACBITS;	// RDOOM
 	    colfunc ();
 	    ceilingclip[rw_x] = viewheight;
 	    floorclip[rw_x] = -1;
@@ -311,6 +331,7 @@ void R_RenderSegLoop (void)
 		    dc_yh = mid;
 		    dc_texturemid = rw_toptexturemid;
 		    dc_source = R_GetColumn(toptexture,texturecolumn);
+		    dc_texheight = textureheight[toptexture]>>FRACBITS;
 		    colfunc ();
 		    ceilingclip[rw_x] = mid;
 		}
@@ -341,6 +362,7 @@ void R_RenderSegLoop (void)
 		    dc_texturemid = rw_bottomtexturemid;
 		    dc_source = R_GetColumn(bottomtexture,
 					    texturecolumn);
+		    dc_texheight = textureheight[bottomtexture]>>FRACBITS;
 		    colfunc ();
 		    floorclip[rw_x] = mid;
 		}
