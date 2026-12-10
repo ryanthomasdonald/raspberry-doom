@@ -34,7 +34,8 @@ cp "${BOARD_DIR}/bootfs/rdoom.env" "${BINARIES_DIR}/rdoom.env"
 FW_CONFIG="$(sed -n 's/^BR2_PACKAGE_RPI_FIRMWARE_CONFIG_FILE="\(.*\)"$/\1/p' "${BR2_CONFIG}")"
 BOARD_ENV="${BOARD_DIR}/../$(basename "$(dirname "${FW_CONFIG}")")/rdoom.env"
 if [ -n "${FW_CONFIG}" ] && [ -f "${BOARD_ENV}" ]; then
-	grep -E '^[A-Z_][A-Z0-9_]*=' "${BOARD_ENV}" | while IFS= read -r line; do
+	# (not a pipe into the loop: its exit must stop the build)
+	while IFS= read -r line; do
 		key="${line%%=*}"
 		if ! grep -q "^${key}=" "${BINARIES_DIR}/rdoom.env"; then
 			echo "post-image: ${key} (from ${BOARD_ENV}) is not in rdoom.env" >&2
@@ -43,7 +44,7 @@ if [ -n "${FW_CONFIG}" ] && [ -f "${BOARD_ENV}" ]; then
 		# (| as the delimiter; escape the replacement's \ & |)
 		val="$(printf '%s' "${line}" | sed 's/[\\&|]/\\&/g')"
 		sed -i "s|^${key}=.*|${val}|" "${BINARIES_DIR}/rdoom.env"
-	done
+	done < <(grep -E '^[A-Z_][A-Z0-9_]*=' "${BOARD_ENV}")
 fi
 
 FILES=()
