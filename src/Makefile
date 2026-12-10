@@ -53,6 +53,9 @@ tests/test_strip: tests/test_strip.c loader/strip.c loader/*.h
 tests/test_modepick: tests/test_modepick.c platform/modepick.h
 	$(CC) $(CFLAGS) -o $@ tests/test_modepick.c
 
+tests/test_cardpick: tests/test_cardpick.c platform/cardpick.h
+	$(CC) $(CFLAGS) -o $@ tests/test_cardpick.c
+
 tests/test_addon: tests/test_addon.c loader/addon.c loader/wad.c loader/*.h
 	$(CC) $(CFLAGS) -o $@ tests/test_addon.c loader/addon.c loader/wad.c
 
@@ -77,7 +80,7 @@ tests/display-test-ppm: display-test/main.c platform/scale.c platform/video_ppm.
 	$(CC) $(CFLAGS) -o $@ display-test/main.c platform/scale.c \
 		platform/video_ppm.c platform/input_evdev.c -lm
 
-test: tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_strip tests/test_stats tests/display-test-ppm
+test: tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/display-test-ppm
 	mkdir -p tests/out
 	./tests/test_scale
 	./tests/test_mixer
@@ -86,6 +89,7 @@ test: tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test
 	./tests/test_addon
 	./tests/test_mods
 	./tests/test_modepick
+	./tests/test_cardpick
 	./tests/test_strip
 	./tests/test_stats
 	RDOOM_FAKE_OUT=tests/out/display-test-portrait.ppm ./tests/display-test-ppm
@@ -95,6 +99,6 @@ install: rdoom-display-test rdoom-loader
 	install -D -m 0755 rdoom-loader $(DESTDIR)/usr/bin/rdoom-loader
 
 clean:
-	rm -rf rdoom-display-test rdoom-loader tests/loader-ppm musrender tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_strip tests/test_stats tests/display-test-ppm tests/out
+	rm -rf rdoom-display-test rdoom-loader tests/loader-ppm musrender tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/display-test-ppm tests/out
 
 .PHONY: all test install clean

@@ -1,4 +1,5 @@
-# Raspberry DOOM - Raspberry Pi 5 (BCM2712, Cortex-A76)
+# Raspberry DOOM - Raspberry Pi 5 (BCM2712, Cortex-A76), HDMI output.
+# Same image as the Pi 4's; sound over HDMI or USB (the Pi 5 has no jack).
 BR2_aarch64=y
 BR2_cortex_a76=y
 
@@ -70,7 +71,10 @@ BR2_PACKAGE_RDOOM_LOADER=y
 
 # Bring-up/debug tools (drop for release)
 BR2_PACKAGE_EVTEST=y
-# Standard ALSA tools for checking sound by hand (aplay, speaker-test)
+# Standard ALSA tools for checking sound by hand (HDMI goes through
+# alsa-lib's "hdmi:" device, which converts to the IEC958 frames vc4 takes):
+#   aplay -D hdmi:CARD=vc4hdmi0,DEV=0 /usr/share/rdoom/test-tone.wav
+#   speaker-test -D plughw:CARD=Device -c 2 -t sine      (a USB sound card)
 BR2_PACKAGE_ALSA_UTILS=y
 BR2_PACKAGE_ALSA_UTILS_APLAY=y
 BR2_PACKAGE_ALSA_UTILS_AMIXER=y

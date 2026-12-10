@@ -9,8 +9,11 @@ anything. The user-facing overview is in `README.md`.
 **Hardware direction (decided after the proof of concept):** the main target
 is a **Raspberry Pi 4 Model B + any 1920x1200 HDMI monitor + the Pi 4's
 built-in 3.5 mm jack**: cheap, standard parts with no audio HAT to buy. The
-**Pi 5 + Touch Display 2** is the deluxe option (the Pi 5 has no jack, so
-its sound goes over HDMI). The Pi 5 image builds but has never booted.
+**Pi 5** has its own image (v1.6.0) with the same features, also on an
+HDMI monitor: it has no jack, so its sound goes over HDMI, or to a USB
+sound card when one is plugged in (`RDOOM_AUDIO_CARD=auto`, the Pi 5's
+default; `src/platform/cardpick.h`). The Touch Display 2 is an option in
+its `config.txt`. The Pi 5 image builds but has never booted.
 
 | Branch | Contents | State |
 |--------|----------|-------|
@@ -233,6 +236,16 @@ mixer unit tests.
     headroom is digital: one full-volume sound peaks at -9 dBFS (effects
     master level `RA_SFX_GAIN_Q8`, -3 dB, set by ear against SC-55 music) and the sum
     clamps at full scale.
+  - Pi 5 (no jack): `RDOOM_AUDIO_CARD=auto` tries a USB sound card, then
+    HDMI (`vc4hdmi0`, then `vc4hdmi1`: the first port whose screen takes
+    sound), then the jack (`cardpick.h`, unit tested). vc4's HDMI only
+    takes IEC958 subframes, not S16, so HDMI is opened through alsa-lib's
+    `hdmi:CARD=n,DEV=0` (its `cards/vc4-hdmi.conf` does the conversion in
+    software); USB through `plughw:` with resampling allowed, as many USB
+    DACs offer only 48 kHz or 24-bit. A USB audio interface already in
+    sysfs makes `ra_init` wait (up to 3 s) for its card, so a DAC that
+    enumerates after HDMI still wins. An HDMI port refuses sound while
+    its output is off, so a pass with no card opened is retried for ~3 s.
   - s_sound.c now keeps private 0..127 volumes and the menu passes 0..15 x 8,
     as DOS DOOM did. linuxdoom had dropped the x8, so effects were quiet and
     never attenuated with distance.

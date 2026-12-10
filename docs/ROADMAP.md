@@ -20,7 +20,8 @@ group, **X.0.0** a milestone.
 | **v2.0.0** | **LAN multiplayer** |
 
 After v2.0.0: gamepad support; two keys per action; multiplayer
-improvements (see v2.0.0). Back burner: Pi 5 + Touch Display 2. Patches
+improvements (see v2.0.0). Back burner: testing the Pi 5 image (v1.6.0)
+on hardware, and the Touch Display 2 on it. Patches
 whenever convenient: see "v1.x.y" below.
 
 ---
