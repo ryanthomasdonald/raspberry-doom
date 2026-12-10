@@ -413,6 +413,11 @@ R_PointToDist
 	dy = temp;
     }
 	
+    // RDOOM: the viewer exactly on the point (vanilla indexed past the
+    // table: FixedDiv (0, 0) overflows), as PrBoom+
+    if (!dx)
+	return 0;
+
     angle = (tantoangle[ FixedDiv(dy,dx)>>DBITS ]+ANG90) >> ANGLETOFINESHIFT;
 
     // use as cosine

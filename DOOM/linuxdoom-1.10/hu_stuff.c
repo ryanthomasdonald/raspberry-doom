@@ -471,7 +471,10 @@ void HU_Start(void)
 	
       case commercial:
       default:
-	 s = HU_TITLE2;
+	 // RDOOM: maps past MAP32 (Speed of Doom's MAP33) have no
+	 // built-in name (vanilla read past the table)
+	 s = gamemap >= 1 && gamemap <= (int) (sizeof(mapnames2)/sizeof(*mapnames2))
+	     ? HU_TITLE2 : "";
 	 break;
     }
     

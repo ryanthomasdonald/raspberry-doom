@@ -49,7 +49,8 @@ rcsid[] = "$Id: m_bbox.c,v 1.1 1997/02/03 22:45:10 b1 Exp $";
 
 
 
-int	mb_used = 32;	// RDOOM: was 6; 64-bit structures are larger and we have RAM to spare
+int	mb_used = 64;	// RDOOM: was 6; 64-bit structures are larger, and Boom-era maps
+			//  (Ancient Aliens MAP29) need 48MB; the zone touches RAM as used
 
 
 void

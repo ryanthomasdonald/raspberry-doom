@@ -198,8 +198,8 @@ R_RenderMaskedSegRange
 	    dc_iscale = 0xffffffffu / (unsigned)spryscale;
 	    
 	    // draw the texture
-	    col = (column_t *)( 
-		(byte *)R_GetColumn(texnum,maskedtexturecol[dc_x]) -3);
+	    // RDOOM: posts even where patches overlap (see r_data.c)
+	    col = R_GetMaskedColumn (texnum, maskedtexturecol[dc_x]);
 			
 	    R_DrawMaskedColumn (col);
 	    maskedtexturecol[dc_x] = MAXSHORT;

@@ -781,6 +781,16 @@ void P_LoadLineDefs (int lump)
 		ld->sidenum[s] = -1;
 	    else
 		P_Index (ld->sidenum[s], numsides, "sidedef");
+	// RDOOM: a line without a front side gets sidedef 0, with a note, as
+	// in Boom (killough 11/98; Ancient Aliens MAP21 has one)
+	if (ld->sidenum[0] == -1)
+	{
+	    printf ("P_LoadLineDefs: map %s line %d has no front side\n",
+		    P_MapName (), i);
+	    ld->sidenum[0] = 0;
+	    ld->frontsector = sides[0].sector;
+	}
+
 	// RDOOM: Boom's: the special overloads its first side's texture
 	// names (see P_LoadSideDefs2)
 	if (ld->sidenum[0] != -1 && ld->special)

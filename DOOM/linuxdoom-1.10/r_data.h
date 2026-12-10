@@ -49,6 +49,9 @@ void R_PrecacheLevel (void);
 int R_FlatNumForName (char* name);
 int R_CheckFlatNumForName (const char* name);	// RDOOM: -1 if none
 
+// RDOOM: a texture column as posts (see-through middle textures)
+column_t* R_GetMaskedColumn (int tex, int col);
+
 // RDOOM: Boom's colormaps (C_START..C_END; 0 is COLORMAP)
 extern int		numcolormaps;
 extern lighttable_t**	colormaplist;
