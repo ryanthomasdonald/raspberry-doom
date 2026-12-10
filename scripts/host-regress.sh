@@ -232,6 +232,44 @@ done
 [ $hr_ok = 1 ] && ok "hi-res: demos in sync at 640x400 (${hr_got# } tics); classic stays 320x200" \
 	|| bad "hi-res: demo sync or the Smooth-only rule failed (${hr_got# })"
 
+echo ">>> Boom (v1.7.0): a test map through Boom's specials, rules and drawing"
+# tools/boom/boomtest.py: eight rooms (generalized floor, lift and door,
+# conveyor, translucent wall, sky transfer, ice, wind, silent teleport,
+# fake floor, light transfer, exit) and a Boom 2.02 demo running through
+# them, on a stand-in IWAD made from the shareware. Its world state once
+# a second and two frames are pinned: a change to Boom's rules or
+# drawing changes them (as the demo tic counts above guard vanilla's).
+python3 -I "${ROOT}/tools/episode5/standin.py" "${ROOT}/WADs/doom1.wad" \
+	"${WORK}/ult.wad" "${WORK}/sig.wad" >/dev/null
+python3 -I "${ROOT}/tools/boom/boomtest.py" "${WORK}/boomtest.wad" "${WORK}/boomtest.lmp"
+boom_run() {	# boom_run <frames> <frame file> <args...>: classic, 320x200
+	local f="$1" o="$2"; shift 2
+	( cd "${WORK}" && HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
+		RDOOM_FAKE_FRAME="$f" RDOOM_FAKE_OUT="$o" RDOOM_STATEHASH=1 \
+		timeout 120 "${DOOM}" -iwad ult.wad "$@" 2>&1 )
+}
+boom_want="STATEHASH map 1.1 tic 35 things 2 hash a44350c09519f3cb
+STATEHASH map 1.1 tic 70 things 2 hash 51db37c2fee39ae1"
+out=$(boom_run 999999 /dev/null -file boomtest.wad -timedemo boomtest || true)
+if echo "$out" | grep -q "P_DetectBoom: Boom rules" &&
+   [ "$(echo "$out" | grep -a '^STATEHASH')" = "${boom_want}" ]; then
+	ok "boom: Boom rules; the demo plays through to the exit as pinned"
+else
+	bad "boom: $(echo "$out" | grep -a '^STATEHASH' | tr '\n' ' ') $(echo "$out" | grep -a 'Error' | grep -v timed | head -1)"
+fi
+boom_run 45 "${WORK}/b45.ppm" -file boomtest.wad -playdemo boomtest >/dev/null || true
+boom_run 75 "${WORK}/b75.ppm" -file boomtest.wad -playdemo boomtest >/dev/null || true
+got="$(md5sum < "${WORK}/b45.ppm" | cut -c1-32) $(md5sum < "${WORK}/b75.ppm" | cut -c1-32)"
+[ "$got" = "26ee616d5d546677a2e11d23d7fc3090 1bf414398a0d31af4cd1ebd4804058cb" ] \
+	&& ok "boom: drawn as pinned (translucent wall, sky transfer, lowered floors)" \
+	|| bad "boom: frames changed ($got)"
+# the same map with DeePBSP nodes (32-bit indices) draws the same frame
+python3 -I "${ROOT}/tools/boom/nodeconv.py" "${WORK}/boomtest.wad" E1M1 "${WORK}/boomdeep.wad" deepbsp
+boom_run 45 "${WORK}/d45.ppm" -file boomdeep.wad -playdemo boomtest >/dev/null || true
+cmp -s "${WORK}/b45.ppm" "${WORK}/d45.ppm" \
+	&& ok "extended nodes: DeePBSP draws the same frame" \
+	|| bad "extended nodes: DeePBSP frame differs"
+
 echo ">>> Smooth framerate on a simulated 60 Hz panel"
 for mode in 1 0; do
 	RDOOM_UNCAPPED=$mode RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_STATS=1 \
@@ -507,6 +545,36 @@ GDB
 		ok "quit prompt: 28 messages drawn under ASan"
 	else
 		bad "quit prompt: a quit message overflowed"
+	fi
+
+	echo ">>> Boom (v1.7.0) under the sanitizers, and its savegames"
+	if { HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=1 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_PANEL=320x200 \
+		RDOOM_FAKE_FRAME=999999 timeout 300 "${WORK}/asan/rdoom" -iwad "${WORK}/ult.wad" \
+		-file "${WORK}/boomtest.wad" -timedemo "${WORK}/boomtest" 2>&1 || true; } \
+		| grep -E "ERROR|runtime error" | grep -vE "${filter}" | grep -q .; then
+		bad "sanitizers: the Boom test demo"; else ok "sanitizers: the Boom test demo (smooth)"; fi
+	# saved at tic 30 (doors, lift and scrollers moving), loaded: the next
+	# second's world must equal an uninterrupted run's (Boom's thinkers,
+	# fields and the random state are in the save)
+	cat > "${WORK}/bsave.gdb" <<GDB
+set pagination off
+break P_Ticker if leveltime == 30
+run
+delete
+call G_SaveGame(1, "BOOM")
+continue
+GDB
+	( cd "${WORK}" && HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
+		RDOOM_FAKE_OUT=/dev/null RDOOM_SAVEDIR="${WORK}/bsaves" RDOOM_STATEHASH=1 RDOOM_FAKE_FRAME=200 \
+		gdb -q -batch -x bsave.gdb --args "${DOOM}" -iwad ult.wad -file boomtest.wad -warp 1 1 -skill 3 2>&1 \
+		| grep -a STATEHASH > bsaved.txt || true
+	  HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
+		RDOOM_FAKE_OUT=/dev/null RDOOM_SAVEDIR="${WORK}/bsaves" RDOOM_STATEHASH=1 RDOOM_FAKE_FRAME=100 \
+		"${DOOM}" -iwad ult.wad -file boomtest.wad -loadgame 1 2>&1 | grep -a STATEHASH > bloaded.txt || true )
+	if [ -s "${WORK}/bloaded.txt" ] && [ "$(head -2 "${WORK}/bloaded.txt")" = "$(grep -a 'tic \(35\|70\) ' "${WORK}/bsaved.txt")" ]; then
+		ok "boom: save at tic 30, load: the same world after (tics 35, 70)"
+	else
+		bad "boom: save/load: saved='$(tr '\n' ' ' < "${WORK}/bsaved.txt")' loaded='$(tr '\n' ' ' < "${WORK}/bloaded.txt")'"
 	fi
 
 	echo ">>> Interpolation leaves the simulation untouched (demo1, tic 1500)"

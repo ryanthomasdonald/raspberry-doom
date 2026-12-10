@@ -35,7 +35,12 @@ soundfont; Video by mode; doom1.wad marked SHAREWARE; a Multiplayer
 trails, read-only RDOOMBOOT. v1.3.0 (`49b724b`, #12): Smooth motion.
 v1.2.0 (`8667ff6`, #11): stats. v1.1.0 (`d191a8c`, #10): 4:3. v1.0.0
 (`9f74a2f`): the MVP. All verified on a Pi 4 by the user. Next:
-**v1.7.0, Boom compatibility** (branch `claude/v1.7-boom`; see ROADMAP).
+**v1.7.0, Boom compatibility**, in progress on `claude/v1.7-boom` (see
+ROADMAP's v1.7.0 for what's done and what isn't): PrBoom+'s specials
+ported, Boom's drawing, extended nodes, MUSINFO, savegame version 4.
+Vanilla games unchanged (`RDOOM_STATEHASH=1` prints a world checksum
+once a second; compare two builds on a demo). Boom tests:
+`tools/boom/boomtest.py` (in host-regress), `tools/boom/nodeconv.py`.
 Then v1.8.0 (hardening), v2.0.0 (LAN). RAM budget: the whole system under 1 GB (every Pi 4).
 
 **Roadmap to v2.0.0** (planned with the user after v1.1.0; the detailed

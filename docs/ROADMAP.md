@@ -15,7 +15,7 @@ group, **X.0.0** a milestone.
 | v1.4.0 | Hi-res rendering |
 | v1.5.0 | Launcher upgrades (menu revamp) |
 | v1.6.0 | Add-ons: Sigil II, UMAPINFO, DEHACKED, limit-removing maps, mod folders (released; first Pi 5 image) |
-| v1.7.0 | Boom compatibility |
+| v1.7.0 | Boom compatibility (in progress) |
 | v1.8.0 | Hardening: optimisations, loose ends |
 | **v2.0.0** | **LAN multiplayer** |
 
@@ -407,12 +407,60 @@ and Deus Vult play from folders dropped in as downloaded.
 **Goal**: the Boom-format add-ons most of today's community maps use
 (Speed of Doom, Community Chest 2, Ancient Aliens in the user's set).
 
-**Work** (outline, to plan after v1.6.0): generalized linedef and
-sector specials; Boom line/sector extras (scrollers, friction, pushers,
-transfers: 242 fake floors, 260 translucency, 271/272 skies); ANIMATED
-and SWITCHES lumps; extended nodes (XNOD/ZNOD); MBF additions (code
-pointers, friends), MBF21 if the lift allows; Classic mode stays
-vanilla-exact for vanilla maps (demo tests).
+*Built on `claude/v1.7-boom` (in progress; checked on the host, not yet
+on a Pi).* The approach: PrBoom+'s special-effects code (`p_spec.c`,
+`p_floor.c`, `p_ceilng.c`, `p_doors.c`, `p_plats.c`, `p_lights.c`,
+`p_switch.c`, `p_telept.c`, `p_genlin.c`), ported whole: it keeps the
+original rules and Boom's behind a compatibility level, and its original
+rules play vanilla demos in sync. Two levels here (`p_boom.h`): a game
+whose add-ons hold Boom maps (line types past 141, Boom sector bits or
+thing flags; `P_DetectBoom`) gets Boom 2.02's rules, any other game the
+original's. Vanilla demos always play by the original rules.
+
+Done:
+1. Extended nodes: DeePBSP, ZDoom's XNOD and ZNOD (zlib); GL-only nodes
+   refused with a message (the loader marks them ZDOOM ONLY).
+2. Generalized and numbered Boom line types, Boom's separate floor /
+   ceiling / lighting movers, sector flag bits (damage, secret, friction,
+   push), scrollers (all of them, vanilla's 48 included: interpolated in
+   Smooth), Boom 2.02's friction, pushers and MT_PUSH/MT_PULL, silent
+   and line teleporters, elevators; sector touch lists (Boom rules only).
+3. Drawing: fake floors and ceilings (242) with C_START/C_END colormaps,
+   sprites clipped at them; light from other sectors (213, 261); scrolling
+   flats; sky transfers (271, 272); translucent middle textures (260,
+   TRANMAP or one made from the palette) and TRANSLUCENT things; tall
+   textures and skies at their own height; multi-patch see-through
+   textures; patches checked before use.
+4. ANIMATED and SWITCHES lumps (the original tables built in); Boom's
+   thing flags; MUSINFO; UMAPINFO music for DOOM II maps too.
+5. Savegames version 4: Boom's thinkers and fields, the random state;
+   version 3 saves (v1.1-v1.6) still load (the same game as in v1.6).
+6. Loader: Boom maps and extended nodes play (no tag); NEEDS MBF21 for a
+   COMPLVL lump asking for it.
+7. Boom-format demos (2.00-2.02) play with -playdemo/-timedemo (header,
+   Boom's seeded random numbers, 4-bit weapons), as a test tool: the
+   title screen skips them.
+
+Checked (host): shareware demos and all 8 Freedoom demos identical to
+v1.6 tic for tic (world state once a second, `RDOOM_STATEHASH`); every
+map of the three WADs (97) runs 700 tics under ASan/UBSan (fixes found
+that way: textures read past a patch, flats taken for patches, a line
+without a front side, the viewer exactly on a vertex, MAP33's name, zone
+48MB for Ancient Aliens MAP29); saves on five Boom maps reload exactly;
+`tools/boom/boomtest.py` (a Boom test map and demo) in host-regress.
+
+Not yet (later releases):
+- Boom's changes to monster and player behaviour behind `comp_*` (e.g.
+  monsters remembering targets, stuck-in-door fixes): the WADs' own
+  Boom demos drift out of sync after 15-70 s. A reference engine
+  (dsda-doom, packaged as prboom-plus) would find the first difference
+  tic by tic.
+- MBF (code pointers, friends/dogs, MBF's DEHACKED extensions) and MBF21.
+- ZDoom's MAPINFO (Speed of Doom and Ancient Aliens carry one: level
+  names come from their DEHACKED instead; Speed of Doom's MAP33 isn't
+  reachable).
+
+---
 
 ---
 
