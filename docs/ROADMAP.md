@@ -322,7 +322,14 @@ DEHACKED lump of their own (their level names), now applied. SIGIL's
 own UMAPINFO now drives episode 5 too: same data as the built-in table,
 except that E5M8 shows its stats before the story text, as modern ports
 do. Stand-in tests: tools/episode6 (under ASan), test_mods, a launcher
-check for a folder add-on. Next: the Pi.*
+check for a folder add-on. On the Pi (user): SIGIL II E6M1 60 FPS at
+both details (RENDER 2.9/4.3 ms, SCALE 3.5/5.7 ms); the user's mod
+folders as uploaded; Deus Vult MAP05 30-48 FPS, logic-bound (empty
+REJECT, for v1.8.0). Found in testing and fixed: IDCLEV in DOOM II
+(linuxdoom's episode 0), saves losing targets/tracers (crash loading a
+save mid-attack), far sprites past their picture, SIGIL II's menu entry
+in SIGIL's lettering with rows as tall as their pictures; in review:
+SIGIL II alone stopped at startup.*
 
 **Planning pass** (the user's "top-10 smattering" of Doomworld
 favourites, plus SIGIL II, analysed before coding; kept in the
