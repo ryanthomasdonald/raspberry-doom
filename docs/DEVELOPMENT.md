@@ -13,7 +13,8 @@ built-in 3.5 mm jack**: cheap, standard parts with no audio HAT to buy. The
 HDMI monitor: it has no jack, so its sound goes over HDMI, or to a USB
 sound card when one is plugged in (`RDOOM_AUDIO_CARD=auto`, the Pi 5's
 default; `src/platform/cardpick.h`). The Touch Display 2 is an option in
-its `config.txt`. The Pi 5 image builds but has never booted.
+its `config.txt`. The Pi 5 image was verified on hardware by the user
+(v1.6.0). Every release ships both images, Pi 4 and Pi 5.
 
 | Branch | Contents | State |
 |--------|----------|-------|
@@ -21,18 +22,21 @@ its `config.txt`. The Pi 5 image builds but has never booted.
 
 ### Next session: start here
 
-State: **v1.5.0 is released**
-(https://github.com/ryanthomasdonald/raspberry-doom/releases/tag/v1.5.0,
-tag on `9bf0145`, #14): the boot menu revamp (Controls page: every key and
+State: **v1.6.0 is released, for the Pi 4 and the Pi 5**
+(https://github.com/ryanthomasdonald/raspberry-doom/releases/tag/v1.6.0,
+tag on `f3802e4`, #15 + #16): add-ons (SIGIL II as episode 6, UMAPINFO,
+DEHACKED/BEX, limit-removing maps, mod folders) and the first Pi 5
+image. Every release from now on ships both images: run
+`scripts/release.sh vX` and then `RDOOM_BOARD=pi5 scripts/release.sh vX`
+(one combined SHA256SUMS). v1.5.0 (`9bf0145`, #14): the boot menu revamp (Controls page: every key and
 mouse button rebindable, kept in DOOM's .doomrc; music level per
 soundfont; Video by mode; doom1.wad marked SHAREWARE; a Multiplayer
 "coming in v2.0.0" page). v1.4.0 (`8eb200c`, #13): high detail, slime
 trails, read-only RDOOMBOOT. v1.3.0 (`49b724b`, #12): Smooth motion.
 v1.2.0 (`8667ff6`, #11): stats. v1.1.0 (`d191a8c`, #10): 4:3. v1.0.0
 (`9f74a2f`): the MVP. All verified on a Pi 4 by the user. Next:
-**v1.6.0, add-ons**: SIGIL II, UMAPINFO, DEHACKED, limit-removing maps,
-mod folders (planned with the user over a set of Doomworld favourites;
-see ROADMAP). Then v1.7.0 (Boom), v1.8.0 (hardening), v2.0.0 (LAN). RAM budget: the whole system under 1 GB (every Pi 4).
+**v1.7.0, Boom compatibility** (branch `claude/v1.7-boom`; see ROADMAP).
+Then v1.8.0 (hardening), v2.0.0 (LAN). RAM budget: the whole system under 1 GB (every Pi 4).
 
 **Roadmap to v2.0.0** (planned with the user after v1.1.0; the detailed
 plan per release, with work items, open questions, risks and tests, is

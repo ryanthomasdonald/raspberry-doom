@@ -14,14 +14,15 @@ group, **X.0.0** a milestone.
 | v1.3.0 | Smooth motion at 60 Hz (+ multi-core scaler) |
 | v1.4.0 | Hi-res rendering |
 | v1.5.0 | Launcher upgrades (menu revamp) |
-| v1.6.0 | Add-ons: Sigil II, UMAPINFO, DEHACKED, limit-removing maps, mod folders |
+| v1.6.0 | Add-ons: Sigil II, UMAPINFO, DEHACKED, limit-removing maps, mod folders (released; first Pi 5 image) |
 | v1.7.0 | Boom compatibility |
 | v1.8.0 | Hardening: optimisations, loose ends |
 | **v2.0.0** | **LAN multiplayer** |
 
 After v2.0.0: gamepad support; two keys per action; multiplayer
-improvements (see v2.0.0). Back burner: testing the Pi 5 image (v1.6.0)
-on hardware, and the Touch Display 2 on it. Patches
+improvements (see v2.0.0). Every release ships two images, Pi 4 and
+Pi 5 (the Pi 5's verified by the user with v1.6.0). Back burner: the
+Touch Display 2 on the Pi 5. Patches
 whenever convenient: see "v1.x.y" below.
 
 ---
@@ -312,7 +313,8 @@ survives reboots; switching soundfonts brings back each one's level.
 **Goal**: community add-ons go on the card as downloaded (unzipped, one
 folder each) and play; SIGIL II becomes episode 6 of The Ultimate Doom.
 
-*Built on `claude/v1.6-addons`: all six work items done and checked on the
+*Released (#15, #16, tag on `f3802e4`), with the first Pi 5 image.
+Built on `claude/v1.6-addons`: all six work items done and checked on the
 host against the user's set (kept in the scratchpad) on Freedoom 1/2
 (free, BSD) as base games: Deus Vult MAP05 (blockmap rebuilt), Eternal
 Doom (its own sprites and status bar), AV MAP20 with its fix and patch

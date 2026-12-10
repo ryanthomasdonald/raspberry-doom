@@ -65,7 +65,7 @@ Any other HDMI screen works too, always in 4:3 at its full height (see
 below): a 1080p TV or monitor gets 1440x1080. The Pi 5 image has the
 same features and settings as the Pi 4's. Its sound goes to the screen's
 speakers over HDMI, or to a USB sound card when one is plugged in
-(`RDOOM_AUDIO_CARD=auto`). It hasn't been tested on hardware yet. For the
+(`RDOOM_AUDIO_CARD=auto`); verified on hardware with v1.6.0. For the
 Touch Display 2, uncomment its two lines in the boot partition's
 `config.txt`.
 
@@ -203,8 +203,8 @@ into the game, has run stably through overnight demo loops and repeated power
 cycles, renders at a smooth 60 FPS, and plays sound effects through the
 headphone jack with music through FluidSynth and a General MIDI soundfont
 (verified on hardware, including a user-supplied SC-55 soundfont). The Pi 5
-image (HDMI monitor, sound over HDMI or USB) builds but hasn't been tested
-on hardware yet.
+image (HDMI monitor, sound over HDMI or USB) is verified on hardware too
+(v1.6.0).
 
 The image boots into the **loader**, a boot menu drawn with DOOM's own title
 picture (dimmed, in true colour), menu lettering, fonts, skull cursor and
@@ -548,14 +548,15 @@ frames bit-identical to the x86-64 build.
     read-only except while saving (done; verified on a Pi 4).
 11. **v1.5.0**: menu upgrades: key rebinding, music volume per soundfont,
     options arranged by mode.
-12. **v1.6.0**: add-ons: SIGIL II as episode 6, community WADs dropped
+12. **v1.6.0** (released; Pi 4 and Pi 5): add-ons: SIGIL II as episode 6, community WADs dropped
     in as folders (UMAPINFO, DEHACKED, limit-removing maps).
 13. **v1.7.0**: Boom compatibility (most of today's community maps).
 14. **v1.8.0**: hardening: every optimisation and loose end tied up
     before LAN play.
 15. **v2.0.0**: LAN multiplayer between two Pis.
 
-Later: gamepad support; the Pi 5 + Touch Display 2. The detailed plan is
+Later: gamepad support; two keys per action; the Touch Display 2 on the
+Pi 5. Every release ships a Pi 4 and a Pi 5 image. The detailed plan is
 in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Licence
