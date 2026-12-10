@@ -5,8 +5,8 @@
   </picture>
 </h1>
 
-A single-purpose firmware image that turns a **Raspberry Pi 4** into a DOOM
-machine. There is no desktop, no package manager and no general-purpose OS:
+A single-purpose firmware image that turns a **Raspberry Pi 4** or
+**Raspberry Pi 5** into a DOOM machine. There is no desktop, no package manager and no general-purpose OS:
 the Pi boots a minimal [Buildroot](https://buildroot.org) Linux system whose
 only job is to run DOOM fullscreen on the attached display.
 
@@ -17,11 +17,16 @@ soundfont for the music. No X11, Wayland or SDL.
 
 ## Quick start
 
-You need a Raspberry Pi 4, a microSD card (1 GB or more), an HDMI monitor,
-a USB keyboard and mouse, and headphones or speakers for the 3.5 mm jack.
+You need a Raspberry Pi 4 or 5, a microSD card (1 GB or more), an HDMI
+monitor, a USB keyboard and mouse, and for sound: on a Pi 4, headphones or
+speakers for the 3.5 mm jack; on a Pi 5 (which has no jack), a monitor or
+TV with speakers, or a USB sound card.
 
-1. **Download** the image, `raspberry-doom-pi4-<version>.img.xz`, from the
-   [Releases page](https://github.com/ryanthomasdonald/raspberry-doom/releases).
+1. **Download** the image for your board from the
+   [Releases page](https://github.com/ryanthomasdonald/raspberry-doom/releases):
+   `raspberry-doom-pi4-<version>.img.xz` for a Pi 4,
+   `raspberry-doom-pi5-<version>.img.xz` for a Pi 5. They are not
+   interchangeable.
 2. **Flash it** with [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
    *Choose OS* → *Use custom* → the downloaded file → your card → *Write*.
    (Skip Imager's "OS customisation": this image doesn't use it.)
@@ -51,14 +56,18 @@ The goal is hardware anyone can put together cheaply from standard parts:
 
 | Part    | Main target | Deluxe option |
 |---------|-------------|---------------|
-| Board   | **Raspberry Pi 4 Model B** (any RAM size) | Raspberry Pi 5 |
-| Display | **Any 1920x1200 HDMI monitor** | Raspberry Pi Touch Display 2, 10.1" (1200x1920 DSI) |
-| Sound   | **The Pi 4's built-in 3.5 mm jack**; no extra hardware | HDMI audio (the Pi 5 has no jack) |
+| Board   | **Raspberry Pi 4 Model B** (any RAM size) | Raspberry Pi 5 (its own image) |
+| Display | **Any 1920x1200 HDMI monitor** | same; or the Raspberry Pi Touch Display 2, 10.1" (1200x1920 DSI) |
+| Sound   | **The Pi 4's built-in 3.5 mm jack**; no extra hardware | Pi 5: HDMI audio, or a USB sound card (it has no jack) |
 | Input   | USB keyboard + USB mouse | same |
 
 Any other HDMI screen works too, always in 4:3 at its full height (see
-below): a 1080p TV or monitor gets 1440x1080. The Pi 5 build
-(`RDOOM_BOARD=pi5`) is ready but hasn't been tested on hardware yet.
+below): a 1080p TV or monitor gets 1440x1080. The Pi 5 image has the
+same features and settings as the Pi 4's. Its sound goes to the screen's
+speakers over HDMI, or to a USB sound card when one is plugged in
+(`RDOOM_AUDIO_CARD=auto`). It hasn't been tested on hardware yet. For the
+Touch Display 2, uncomment its two lines in the boot partition's
+`config.txt`.
 
 ### 4:3 on every screen
 
@@ -98,7 +107,8 @@ src/platform/             hardware layer shared by all our programs
   video_drm.c             DRM/KMS output: dumb buffers, vsync page flips
   input_evdev.c           USB keyboard/mouse via evdev, hotplug via inotify
   mixer.c                 sound effect mixer (16 voices, 44.1 kHz stereo)
-  audio_alsa.c            sound output via alsa-lib (Pi 4 headphone jack)
+  audio_alsa.c            sound output via alsa-lib (Pi 4 jack, HDMI, USB)
+  cardpick.h              which sound card to use (unit tested)
   audio_wav.c             host-only stand-in that records the mix to a WAV
   mus.c                   DOOM MUS music sequencer (pure C, unit tested)
   music.c                 music through FluidSynth + a soundfont, mixed in
@@ -110,7 +120,8 @@ src/tools/musrender.c     host tool: render a WAD's music to WAV (try soundfonts
 buildroot/                Buildroot external tree (BR2_EXTERNAL)
   configs/                raspberry_doom_pi5_defconfig, raspberry_doom_pi4_defconfig
   board/common/           inittab, launcher, rdoom.env, image scripts, kernel bits
-  board/pi5/, board/pi4/  per-board config.txt and cmdline.txt
+  board/pi5/, board/pi4/  per-board config.txt and cmdline.txt (and Pi 5
+                          rdoom.env defaults)
   package/                our Buildroot packages
 SoundFonts/                soundfonts for the music (bundled: TimGM6mb.sf2, GPL-2)
 scripts/build.sh          one-command image build
@@ -136,7 +147,7 @@ WAD in the repository's `WADs/` folder goes onto the SD card (see
 `output-pi4/images/sdcard.img`. Write it to a microSD card with Raspberry Pi
 Imager ("Use custom") or `dd`.
 
-For the Raspberry Pi 5 (deluxe option):
+For the Raspberry Pi 5:
 
 ```bash
 RDOOM_BOARD=pi5 scripts/build.sh
@@ -153,14 +164,17 @@ plus debugging tools. For an image to give to other people:
 RDOOM_RELEASE=1 scripts/build.sh
 ```
 
-The release image (`output-pi4-release/images/sdcard.img`) adds
+The release image (`output-pi4-release/images/sdcard.img`; with
+`RDOOM_BOARD=pi5`, `output-pi5-release/`) adds
 `buildroot/configs/release.fragment`: no login anywhere, no network or SSH,
 no debugging tools. It runs DOOM and nothing else.
 
 `scripts/release.sh v1.0.0` (on a clean checkout of the tag) builds what a
-GitHub release publishes, in `dist/`: the compressed release image, a
-sources archive (Buildroot's `legal-info`: the source code, licences and
-a manifest of every package in the image) and `SHA256SUMS`. The image
+GitHub release publishes, in `dist/`, and `RDOOM_BOARD=pi5
+scripts/release.sh v1.0.0` the same for the Pi 5: for each board the
+compressed release image, a sources archive (Buildroot's `legal-info`: the source code, licences and
+a manifest of every package in the image), and one `SHA256SUMS` for
+both boards' files. The image
 records its version in `/etc/rdoom-version`.
 
 Other Buildroot targets go through the same script, for example
@@ -188,8 +202,9 @@ messages go to the serial console only).
 into the game, has run stably through overnight demo loops and repeated power
 cycles, renders at a smooth 60 FPS, and plays sound effects through the
 headphone jack with music through FluidSynth and a General MIDI soundfont
-(verified on hardware, including a user-supplied SC-55 soundfont). The Pi 5 + Touch Display 2 image builds but
-hasn't been tested on hardware yet.
+(verified on hardware, including a user-supplied SC-55 soundfont). The Pi 5
+image (HDMI monitor, sound over HDMI or USB) builds but hasn't been tested
+on hardware yet.
 
 The image boots into the **loader**, a boot menu drawn with DOOM's own title
 picture (dimmed, in true colour), menu lettering, fonts, skull cursor and
@@ -324,7 +339,7 @@ partition, which the menu edits and DOOM rewrites when you quit.
 | `RDOOM_CPU_GOVERNOR` | the CPU clock policy while DOOM runs: `performance` (default: full clock, steadier frame times) or `ondemand` (drops the clock between frames; the menu always uses it) |
 | `RDOOM_STATS` | `off` (default); `simple` = FPS, frame time, GAME and temperature in DOOM's own font, top right; `verbose` = the stats panel (below). The older `RDOOM_SHOW_FPS=1` means `simple` |
 | `RDOOM_AUDIO` | `1` (default) = sound on; `0` = off |
-| `RDOOM_AUDIO_CARD` | output: `Headphones` (Pi 4 jack, default) or an HDMI card such as `vc4hdmi0` |
+| `RDOOM_AUDIO_CARD` | output: `Headphones` (Pi 4 jack, the Pi 4 default), `hdmi`, `usb`, `auto` (USB if plugged in, else HDMI, else the jack; the Pi 5 default) or a card such as `vc4hdmi1` |
 | `RDOOM_AUDIO_HW_DB` | jack hardware level in dB: `0` (default) is the loudest clean setting; lower it if needed |
 | `RDOOM_AUDIO_LATENCY_MS` | sound output buffering (default 60 ms) |
 | `RDOOM_AUDIO_DEVICE` | any ALSA device name, overriding `RDOOM_AUDIO_CARD` |

@@ -27,6 +27,24 @@ mkdir -p "${BINARIES_DIR}/SoundFonts"
 find "${SF_SRC}" -maxdepth 1 -type f \( -iname '*.sf2' -o -name 'README.md' \
 	-o -name 'COPYING.*' \) -exec cp {} "${BINARIES_DIR}/SoundFonts/" \;
 cp "${BOARD_DIR}/bootfs/rdoom.env" "${BINARIES_DIR}/rdoom.env"
+# Per-board defaults: board/<board>/rdoom.env (the board being the folder
+# of the defconfig's config.txt), if there is one, replaces the matching
+# KEY=value lines (the Pi 5, which has no jack, picks its sound card
+# automatically).
+FW_CONFIG="$(sed -n 's/^BR2_PACKAGE_RPI_FIRMWARE_CONFIG_FILE="\(.*\)"$/\1/p' "${BR2_CONFIG}")"
+BOARD_ENV="${BOARD_DIR}/../$(basename "$(dirname "${FW_CONFIG}")")/rdoom.env"
+if [ -n "${FW_CONFIG}" ] && [ -f "${BOARD_ENV}" ]; then
+	grep -E '^[A-Z_][A-Z0-9_]*=' "${BOARD_ENV}" | while IFS= read -r line; do
+		key="${line%%=*}"
+		if ! grep -q "^${key}=" "${BINARIES_DIR}/rdoom.env"; then
+			echo "post-image: ${key} (from ${BOARD_ENV}) is not in rdoom.env" >&2
+			exit 1
+		fi
+		# (| as the delimiter; escape the replacement's \ & |)
+		val="$(printf '%s' "${line}" | sed 's/[\\&|]/\\&/g')"
+		sed -i "s|^${key}=.*|${val}|" "${BINARIES_DIR}/rdoom.env"
+	done
+fi
 
 FILES=()
 for f in "${BINARIES_DIR}"/*.dtb "${BINARIES_DIR}"/rpi-firmware/*; do

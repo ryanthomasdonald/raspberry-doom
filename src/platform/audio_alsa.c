@@ -2,9 +2,11 @@
  * audio_alsa.c - audio.h backend for the device, using alsa-lib.
  *
  * Output: the Raspberry Pi 4's 3.5 mm jack (ALSA card "Headphones",
- * driver snd-bcm2835, enabled by dtparam=audio=on). Settings:
+ * driver snd-bcm2835, enabled by dtparam=audio=on), or on the Pi 5, which
+ * has no jack, HDMI or a USB sound card. Settings:
  *   RDOOM_AUDIO=0          no sound
- *   RDOOM_AUDIO_CARD=name  another card by name or number, e.g. "vc4hdmi0"
+ *   RDOOM_AUDIO_CARD=name  another card by name or number, e.g. "vc4hdmi0",
+ *                          or "auto" / "usb" / "hdmi" (see cardpick.h)
  *   RDOOM_AUDIO_DEVICE=dev any ALSA device string instead (e.g. "null")
  *   RDOOM_AUDIO_HW_DB=dB   the jack's hardware level (default 0, the max)
  *   RDOOM_AUDIO_LATENCY_MS output buffering (default 60)
@@ -22,8 +24,10 @@
  */
 #define _GNU_SOURCE
 #include "audio.h"
+#include "cardpick.h"
 
 #include <alsa/asoundlib.h>
+#include <dirent.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -142,6 +146,120 @@ static void *audio_thread(void *arg)
     return NULL;
 }
 
+#define MAX_CARDS 16
+
+/* The registered sound cards: number, id and driver. */
+static int scan_cards(cp_card *c, int max)
+{
+    int n = 0, card = -1;
+    while (n < max && snd_card_next(&card) == 0 && card >= 0) {
+        char hw[16];
+        snd_ctl_t *ctl;
+        snd_ctl_card_info_t *info;
+        snd_ctl_card_info_alloca(&info);
+        snprintf(hw, sizeof(hw), "hw:%d", card);
+        if (snd_ctl_open(&ctl, hw, 0) < 0)
+            continue;
+        if (snd_ctl_card_info(ctl, info) == 0) {
+            c[n].index = card;
+            snprintf(c[n].id, sizeof(c[n].id), "%s", snd_ctl_card_info_get_id(info));
+            snprintf(c[n].driver, sizeof(c[n].driver), "%s",
+                     snd_ctl_card_info_get_driver(info));
+            n++;
+        }
+        snd_ctl_close(ctl);
+    }
+    return n;
+}
+
+/* A USB device with an audio interface (class 01) is plugged in: its card
+ * may still be on its way (the driver is loaded by mdev at boot). */
+static int usb_audio_plugged(void)
+{
+    DIR *d = opendir("/sys/bus/usb/devices");
+    if (!d)
+        return 0;
+    struct dirent *e;
+    int found = 0;
+    while (!found && (e = readdir(d))) {
+        if (!strchr(e->d_name, ':'))
+            continue;       /* interfaces are named like 1-1.2:1.0 */
+        char path[300], cls[8] = "";
+        snprintf(path, sizeof(path), "/sys/bus/usb/devices/%s/bInterfaceClass", e->d_name);
+        FILE *f = fopen(path, "r");
+        if (f) {
+            if (fgets(cls, sizeof(cls), f) && strtol(cls, NULL, 16) == 1)
+                found = 1;
+            fclose(f);
+        }
+    }
+    closedir(d);
+    return found;
+}
+
+/* Open name as the output; 0 on success (A.pcm set). */
+static int open_device(const char *name, int resample)
+{
+    snprintf(A.name, sizeof(A.name), "%s", name);
+    int err = snd_pcm_open(&A.pcm, A.name, SND_PCM_STREAM_PLAYBACK, 0);
+    if (err < 0) {
+        fprintf(stderr, "audio: %s: %s\n", A.name, snd_strerror(err));
+        A.pcm = NULL;
+        return -1;
+    }
+    const char *l = getenv("RDOOM_AUDIO_LATENCY_MS");
+    unsigned latency_us = (unsigned)((l && *l ? atoi(l) : 60) * 1000);
+    err = snd_pcm_set_params(A.pcm, SND_PCM_FORMAT_S16_LE,
+                             SND_PCM_ACCESS_RW_INTERLEAVED, 2, RA_OUT_RATE,
+                             resample, latency_us);
+    if (err < 0) {
+        fprintf(stderr, "audio: %s: %s\n", A.name, snd_strerror(err));
+        snd_pcm_close(A.pcm);
+        A.pcm = NULL;
+        return -1;
+    }
+    return 0;
+}
+
+/* RDOOM_AUDIO_CARD=auto/usb/hdmi: wait for the cards (up to 3 s; longer
+ * for a USB sound card that is plugged in but not registered yet), then
+ * try them in cardpick.h's order. An HDMI port refuses sound until its
+ * screen is on, so a failed pass is retried for a few seconds. Returns
+ * the card number opened, or -1. */
+static int open_auto(const char *want)
+{
+    cp_card c[MAX_CARDS];
+    int order[MAX_CARDS];
+    int n = 0, k = 0;
+    int usb_wait = usb_audio_plugged();
+    for (int i = 0; i < 30; i++) {
+        n = scan_cards(c, MAX_CARDS);
+        k = cp_order(c, n, want, order, MAX_CARDS);
+        int have_usb = k > 0 && cp_kind_of(&c[order[0]]) == CP_USB;
+        if (k > 0 && (!usb_wait || have_usb))
+            break;
+        usleep(100 * 1000);
+    }
+    for (int pass = 0; pass < 10 && k > 0; pass++) {
+        for (int j = 0; j < k; j++) {
+            char dev[64];
+            cp_device(&c[order[j]], dev, sizeof(dev));
+            if (open_device(dev, cp_resample(&c[order[j]])) == 0) {
+                fprintf(stderr, "audio: card %d \"%s\" (%s)\n", c[order[j]].index,
+                        c[order[j]].id, c[order[j]].driver);
+                return c[order[j]].index;
+            }
+        }
+        usleep(300 * 1000);
+        n = scan_cards(c, MAX_CARDS);
+        k = cp_order(c, n, want, order, MAX_CARDS);
+    }
+    fprintf(stderr, "audio: no usable sound card for RDOOM_AUDIO_CARD=%s; "
+            "running silent. Cards present:\n", want);
+    list_cards();
+    return -1;
+}
+
 int ra_init(void)
 {
     const char *e = getenv("RDOOM_AUDIO");
@@ -152,12 +270,20 @@ int ra_init(void)
 
     int card = -1;
     const char *dev = getenv("RDOOM_AUDIO_DEVICE");
+    const char *want = getenv("RDOOM_AUDIO_CARD");
+    if (!want || !*want)
+        want = "Headphones";
     if (dev && *dev) {
-        snprintf(A.name, sizeof(A.name), "%s", dev);
+        if (open_device(dev, 0) < 0) {
+            fprintf(stderr, "audio: running silent\n");
+            return -1;
+        }
+    } else if (!strcasecmp(want, "auto") || !strcasecmp(want, "usb") ||
+               !strcasecmp(want, "hdmi")) {
+        card = open_auto(want);
+        if (card < 0)
+            return -1;
     } else {
-        const char *want = getenv("RDOOM_AUDIO_CARD");
-        if (!want || !*want)
-            want = "Headphones";
         card = wait_for_card(want);
         if (card < 0) {
             fprintf(stderr, "audio: no ALSA card \"%s\"; running silent. "
@@ -165,28 +291,21 @@ int ra_init(void)
             list_cards();
             return -1;
         }
-        /* hw: talk to the card directly: no software mixing/resampling */
+        /* the device this kind of card needs (the jack: hw:, directly) */
+        cp_card c[MAX_CARDS];
+        int n = scan_cards(c, MAX_CARDS), resample = 0;
         snprintf(A.name, sizeof(A.name), "hw:%d,0", card);
-    }
-
-    int err = snd_pcm_open(&A.pcm, A.name, SND_PCM_STREAM_PLAYBACK, 0);
-    if (err < 0) {
-        fprintf(stderr, "audio: %s: %s; running silent\n", A.name,
-                snd_strerror(err));
-        A.pcm = NULL;
-        return -1;
-    }
-    const char *l = getenv("RDOOM_AUDIO_LATENCY_MS");
-    unsigned latency_us = (unsigned)((l && *l ? atoi(l) : 60) * 1000);
-    err = snd_pcm_set_params(A.pcm, SND_PCM_FORMAT_S16_LE,
-                             SND_PCM_ACCESS_RW_INTERLEAVED, 2, RA_OUT_RATE,
-                             0 /* no resampling */, latency_us);
-    if (err < 0) {
-        fprintf(stderr, "audio: %s: %s; running silent\n", A.name,
-                snd_strerror(err));
-        snd_pcm_close(A.pcm);
-        A.pcm = NULL;
-        return -1;
+        char name[64];
+        snprintf(name, sizeof(name), "%s", A.name);
+        for (int i = 0; i < n; i++)
+            if (c[i].index == card) {
+                cp_device(&c[i], name, sizeof(name));
+                resample = cp_resample(&c[i]);
+            }
+        if (open_device(name, resample) < 0) {
+            fprintf(stderr, "audio: running silent\n");
+            return -1;
+        }
     }
     if (card >= 0)
         set_hw_volume(card);
