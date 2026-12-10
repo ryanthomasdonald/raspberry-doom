@@ -669,6 +669,19 @@ void R_InitData (void)
 
 
 //
+// RDOOM: a flat's number, or -1 (no warning)
+//
+int R_CheckFlatNumForName (const char* name)
+{
+    int		i;
+
+    for (i = lastflat; i >= firstflat; i--)
+	if (!strncasecmp (lumpinfo[i].name, name, 8))
+	    return i - firstflat;
+    return -1;
+}
+
+//
 // R_FlatNumForName
 // Retrieval, get a flat number for a flat name.
 //

@@ -47,6 +47,7 @@ void R_PrecacheLevel (void);
 // Floor/ceiling opaque texture tiles,
 // lookup by name. For animation?
 int R_FlatNumForName (char* name);
+int R_CheckFlatNumForName (const char* name);	// RDOOM: -1 if none
 
 
 // Called by P_Ticker for switches and animations,

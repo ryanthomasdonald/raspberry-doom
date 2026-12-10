@@ -307,6 +307,15 @@ void P_LoadSectors (int lump)
 	ss->special = SHORT(ms->special);
 	ss->tag = SHORT(ms->tag);
 	ss->thinglist = NULL;
+	// RDOOM: Boom's fields (PrBoom+'s P_LoadSectors)
+	ss->iSectorID = i;
+	ss->heightsec = -1;		// sector used to get floor and ceiling height
+	ss->floorlightsec = -1;		// sector used to get floor lighting
+	ss->ceilinglightsec = -1;	// sector used to get ceiling lighting
+	ss->bottommap = ss->midmap = ss->topmap = 0;	// dynamic colormaps
+	ss->friction = ORIG_FRICTION;
+	ss->movefactor = ORIG_FRICTION_FACTOR;
+	ss->prevsec = ss->nextsec = -1;
     }
 	
     Z_Free (data);
@@ -759,6 +768,12 @@ void P_LoadLineDefs (int lump)
 	    ld->bbox[BOXTOP] = v1->y;
 	}
 
+	// RDOOM: Boom's fields (PrBoom+'s P_LoadLineDefs)
+	ld->iLineID = i;
+	ld->tranlump = -1;		// no translucency by default
+	ld->soundorg.x = ld->bbox[BOXLEFT] / 2 + ld->bbox[BOXRIGHT] / 2;
+	ld->soundorg.y = ld->bbox[BOXTOP] / 2 + ld->bbox[BOXBOTTOM] / 2;
+
 	ld->sidenum[0] = UIDX(mld->sidenum[0]);
 	ld->sidenum[1] = UIDX(mld->sidenum[1]);
 	for (int s = 0; s < 2; s++)
@@ -1198,6 +1213,7 @@ P_SetupLevel
 
     // UNUSED W_Profile ();
     P_InitThinkers ();
+    P_InitSecnodes ();		// RDOOM: Boom's (their memory is PU_LEVEL)
 
     // if working with a devlopment map, reload it
     W_Reload ();			

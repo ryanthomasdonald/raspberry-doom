@@ -55,12 +55,57 @@ static fixed_t*		savedsectors;	// floor, ceiling pairs
 static int		numsavedsectors;
 static int		maxsavedsectors;
 
-// Scrolling walls (line special 48): their texture offsets.
-extern int		numlinespecials;
-extern line_t**		linespeciallist;
-static fixed_t*		savedscroll;
-static int		numsavedscroll;
-static int		maxsavedscroll;
+// Scrolling walls and flats (Boom's scrollers, and vanilla's line type
+// 48, all T_Scroll thinkers now): the surfaces they move, each once.
+typedef struct
+{
+    int		kind;		// sc_side, sc_floor or sc_ceiling
+    int		index;		// side or sector
+    fixed_t	x, y;		// live offsets, while drawing
+} scrolled_t;
+
+static scrolled_t*	scrolled;
+static int		numscrolled;
+static int		maxscrolled;
+static int*		scrollmark;	// per side, then per sector: serial
+static int		maxscrollmark;
+static int		scrollserial;
+
+static void AddScrolled (int kind, int index)
+{
+    int		m = kind == sc_side ? index : numsides + index * 2 + (kind == sc_ceiling);
+
+    if (m >= maxscrollmark)
+	return;
+    if (scrollmark[m] == scrollserial)
+	return;				// already listed
+    scrollmark[m] = scrollserial;
+    if (numscrolled == maxscrolled)
+    {
+	maxscrolled = maxscrolled ? maxscrolled * 2 : 64;
+	scrolled = realloc (scrolled, maxscrolled * sizeof(*scrolled));
+	if (!scrolled)
+	    I_Error ("R_InterpSnapshot: out of memory");
+    }
+    scrolled[numscrolled].kind = kind;
+    scrolled[numscrolled].index = index;
+    numscrolled++;
+    if (kind == sc_side)
+    {
+	sides[index].oldtextureoffset = sides[index].textureoffset;
+	sides[index].oldrowoffset = sides[index].rowoffset;
+    }
+    else if (kind == sc_floor)
+    {
+	sectors[index].oldfloor_xoffs = sectors[index].floor_xoffs;
+	sectors[index].oldfloor_yoffs = sectors[index].floor_yoffs;
+    }
+    else
+    {
+	sectors[index].oldceiling_xoffs = sectors[index].ceiling_xoffs;
+	sectors[index].oldceiling_yoffs = sectors[index].ceiling_yoffs;
+    }
+}
 
 static fixed_t		savedviewz[MAXPLAYERS];
 static fixed_t		savedpsp[MAXPLAYERS][NUMPSPRITES][2];
@@ -113,6 +158,21 @@ static angle_t MouseAngle (player_t* pl, fixed_t frac)
 }
 
 
+//
+// RDOOM: a thing that just teleported (Boom's silent teleporters can
+// move it a short way) is drawn at its new place at once
+//
+void R_InterpSnapMobj (mobj_t* mo)
+{
+    mo->oldx = mo->x;
+    mo->oldy = mo->y;
+    mo->oldz = mo->z;
+    mo->oldangle = mo->angle;
+    if (mo->player && mo->player->mo == mo)
+	mo->player->oldviewz = mo->player->viewz;
+}
+
+
 void R_InterpReset (void)
 {
     snapshot_valid = false;
@@ -124,8 +184,28 @@ void R_InterpSnapshot (void)
     thinker_t*	th;
     int		i, p, s;
 
+    // the scrolled surfaces (marks: one per side, two per sector)
+    if (numsides + numsectors * 2 > maxscrollmark)
+    {
+	maxscrollmark = numsides + numsectors * 2;
+	scrollmark = realloc (scrollmark, maxscrollmark * sizeof(*scrollmark));
+	if (!scrollmark)
+	    I_Error ("R_InterpSnapshot: out of memory");
+	memset (scrollmark, 0, maxscrollmark * sizeof(*scrollmark));
+    }
+    scrollserial++;
+    numscrolled = 0;
+
     for (th = thinkercap.next ; th != &thinkercap ; th = th->next)
     {
+	if (th->function.acp1 == (actionf_p1) T_Scroll)
+	{
+	    scroll_t* sc = (scroll_t *) th;
+	    if (sc->type == sc_side || sc->type == sc_floor
+		|| sc->type == sc_ceiling)
+		AddScrolled (sc->type, sc->affectee);
+	    continue;
+	}
 	if (th->function.acp1 != (actionf_p1) P_MobjThinker)
 	    continue;
 	mobj_t* mo = (mobj_t *) th;
@@ -234,22 +314,40 @@ void R_InterpBegin (fixed_t frac)
 				       sec->ceilingheight, frac);
     }
 
-    // scrolling walls: P_UpdateSpecials moves them a texel a tic; draw
-    // them the part of that texel back that the frame is short of the tic
-    if (numlinespecials > maxsavedscroll)
+    // scrolling walls and flats: drawn where they are between tics
+    for (i = 0 ; i < numscrolled ; i++)
     {
-	maxsavedscroll = numlinespecials;
-	savedscroll = realloc (savedscroll, maxsavedscroll * sizeof(*savedscroll));
-	if (!savedscroll)
-	    I_Error ("R_InterpBegin: out of memory");
-    }
-    numsavedscroll = numlinespecials;
-    for (i = 0 ; i < numlinespecials ; i++)
-    {
-	side_t* side = &sides[linespeciallist[i]->sidenum[0]];
-	savedscroll[i] = side->textureoffset;
-	if (linespeciallist[i]->special == 48)
-	    side->textureoffset -= FRACUNIT - frac;
+	scrolled_t* sc = &scrolled[i];
+	fixed_t	*x, *y, ox, oy;
+
+	if (sc->kind == sc_side)
+	{
+	    x = &sides[sc->index].textureoffset;
+	    y = &sides[sc->index].rowoffset;
+	    ox = sides[sc->index].oldtextureoffset;
+	    oy = sides[sc->index].oldrowoffset;
+	}
+	else if (sc->kind == sc_floor)
+	{
+	    x = &sectors[sc->index].floor_xoffs;
+	    y = &sectors[sc->index].floor_yoffs;
+	    ox = sectors[sc->index].oldfloor_xoffs;
+	    oy = sectors[sc->index].oldfloor_yoffs;
+	}
+	else
+	{
+	    x = &sectors[sc->index].ceiling_xoffs;
+	    y = &sectors[sc->index].ceiling_yoffs;
+	    ox = sectors[sc->index].oldceiling_xoffs;
+	    oy = sectors[sc->index].oldceiling_yoffs;
+	}
+	sc->x = *x;
+	sc->y = *y;
+	if (!Jumped (ox, *x) && !Jumped (oy, *y))
+	{
+	    *x = Lerp (ox, *x, frac);
+	    *y = Lerp (oy, *y, frac);
+	}
     }
 
     // view height (bobbing, stairs) and weapon sprites (bob, raise/lower)
@@ -298,8 +396,26 @@ void R_InterpEnd (void)
 	sectors[i].floorheight = savedsectors[i*2];
 	sectors[i].ceilingheight = savedsectors[i*2+1];
     }
-    for (i = numsavedscroll - 1 ; i >= 0 ; i--)	// (a side may repeat)
-	sides[linespeciallist[i]->sidenum[0]].textureoffset = savedscroll[i];
+    for (i = 0 ; i < numscrolled ; i++)
+    {
+	scrolled_t* sc = &scrolled[i];
+
+	if (sc->kind == sc_side)
+	{
+	    sides[sc->index].textureoffset = sc->x;
+	    sides[sc->index].rowoffset = sc->y;
+	}
+	else if (sc->kind == sc_floor)
+	{
+	    sectors[sc->index].floor_xoffs = sc->x;
+	    sectors[sc->index].floor_yoffs = sc->y;
+	}
+	else
+	{
+	    sectors[sc->index].ceiling_xoffs = sc->x;
+	    sectors[sc->index].ceiling_yoffs = sc->y;
+	}
+    }
     for (p = 0 ; p < MAXPLAYERS ; p++)
     {
 	if (!playeringame[p])

@@ -92,7 +92,13 @@ void P_CalcHeight (player_t* player)
     
     player->bob >>= 2;
 
-    if (player->bob>MAXBOB)
+    // RDOOM: Boom 2.02 calmed the bobbing on ice
+    if (!demo_compatibility && player->mo->friction > ORIG_FRICTION)
+    {
+	if (player->bob > (MAXBOB>>2))
+	    player->bob = MAXBOB>>2;
+    }
+    else if (player->bob>MAXBOB)
 	player->bob = MAXBOB;
 
     if ((player->cheats & CF_NOMOMENTUM) || !onground)
@@ -161,11 +167,27 @@ void P_MovePlayer (player_t* player)
     //  if not onground.
     onground = (player->mo->z <= player->mo->floorz);
 	
+    if (!demo_compatibility)
+    {
+	// RDOOM: Boom rules: ice and mud change how hard you push off
+	if (onground)
+	{
+	    int movefactor = P_GetMoveFactor (player->mo);
+
+	    if (cmd->forwardmove)
+		P_Thrust (player, player->mo->angle, cmd->forwardmove*movefactor);
+	    if (cmd->sidemove)
+		P_Thrust (player, player->mo->angle-ANG90, cmd->sidemove*movefactor);
+	}
+    }
+    else
+    {
     if (cmd->forwardmove && onground)
 	P_Thrust (player, player->mo->angle, cmd->forwardmove*2048);
     
     if (cmd->sidemove && onground)
 	P_Thrust (player, player->mo->angle-ANG90, cmd->sidemove*2048);
+    }
 
     if ( (cmd->forwardmove || cmd->sidemove) 
 	 && player->mo->state == &states[S_PLAY] )

@@ -319,7 +319,7 @@ boolean P_Move (mobj_t*	actor)
 	    // if the special is not a door
 	    // that can be opened,
 	    // return false
-	    if (P_UseSpecialLine (actor, ld,0))
+	    if (P_UseSpecialLine (actor, ld, 0, false))
 		good = true;
 	}
 	return good;
@@ -590,7 +590,7 @@ void A_KeenDie (mobj_t* mo)
     }
 
     junk.tag = 666;
-    EV_DoDoor(&junk,open);
+    EV_DoDoor(&junk,openDoor);
 }
 
 
@@ -1643,8 +1643,8 @@ static void A_UmiBossDeath (mobj_t* mo, const umi_map_t* umi)
 	    short special = lines[0].special, tag = lines[0].tag;
 	    lines[0].special = umi->boss[k].special;
 	    lines[0].tag = umi->boss[k].tag;
-	    if (!P_UseSpecialLine (players[i].mo, &lines[0], 0))
-		P_CrossSpecialLine (0, 0, players[i].mo);
+	    if (!P_UseSpecialLine (players[i].mo, &lines[0], 0, true))
+		P_CrossSpecialLine (&lines[0], 0, players[i].mo, true);
 	    lines[0].special = special;
 	    lines[0].tag = tag;
 	}

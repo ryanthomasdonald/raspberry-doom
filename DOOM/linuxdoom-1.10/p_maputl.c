@@ -347,6 +347,14 @@ void P_LineOpening (line_t* linedef)
 //
 void P_UnsetThingPosition (mobj_t* thing)
 {
+    // RDOOM: Boom rules keep the sectors it touches (P_SetThingPosition
+    // updates the list, or P_RemoveMobj frees it)
+    if (!demo_compatibility)
+    {
+	sector_list = thing->touching_sectorlist;
+	thing->touching_sectorlist = NULL;
+    }
+
     int		blockx;
     int		blocky;
 
@@ -419,6 +427,15 @@ P_SetThingPosition (mobj_t* thing)
 	    sec->thinglist->sprev = thing;
 
 	sec->thinglist = thing;
+
+	// RDOOM: Boom rules: the sectors it touches (PrBoom+, phares
+	// 3/16/98)
+	if (!demo_compatibility)
+	{
+	    P_CreateSecNodeList (thing, thing->x, thing->y);
+	    thing->touching_sectorlist = sector_list;
+	    sector_list = NULL;
+	}
     }
 
     

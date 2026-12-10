@@ -524,11 +524,11 @@ void R_ProjectSprite (mobj_t* thing)
 		 thing->sprite);
 #endif
     sprdef = &sprites[thing->sprite];
-#ifdef RANGECHECK
+    // RDOOM: a sprite with no pictures (Boom's invisible TNT1, or one a
+    // DEHACKED patch names but no WAD has) isn't drawn (vanilla read past
+    // the end, or stopped with RANGECHECK)
     if ( (thing->frame&FF_FRAMEMASK) >= sprdef->numframes )
-	I_Error ("R_ProjectSprite: invalid sprite frame %i : %i ",
-		 thing->sprite, thing->frame);
-#endif
+	return;
     sprframe = &sprdef->spriteframes[ thing->frame & FF_FRAMEMASK];
 
     if (sprframe->rotate)

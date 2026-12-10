@@ -86,7 +86,9 @@ void M_StartMessage (char* string, void* routine, boolean input);
 // RDOOM: savegames hold raw 64-bit structures; bump this whenever their
 // layout changes so that older saves are refused instead of misread.
 // (Was "version 110".) Must fit VERSIONSIZE (16) bytes.
-#define RDOOM_SAVEVERSION	"rdoom save 3"	// 3: 8-byte padding
+#define RDOOM_SAVEVERSION	"rdoom save 4"	// 3: 8-byte padding
+						// 4: Boom (v1.7)
+#define RDOOM_SAVEVERSION3	"rdoom save 3"	// still read (p_saveg.c)
 
 
 
@@ -1428,6 +1430,15 @@ void G_DoLoadGame (void)
     // RDOOM: vanilla returned silently on a bad version (the menu just
     // closed, and the buffer was never freed) and read a too-short file
     // past its end. Say why instead.
+    // RDOOM: version 3 saves (v1.1 to v1.6) still load: their structures
+    // are those of today without the Boom fields (see p_saveg.c)
+    savegame_version = 4;
+    if (length >= SAVEHEADERSIZE && memcmp (save_p, vcheck, VERSIONSIZE))
+    {
+	memset (vcheck,0,sizeof(vcheck));
+	sprintf (vcheck,RDOOM_SAVEVERSION3);
+	savegame_version = 3;
+    }
     if (length < SAVEHEADERSIZE
 	|| memcmp (save_p, vcheck, VERSIONSIZE)) 
     {
@@ -1466,6 +1477,7 @@ void G_DoLoadGame (void)
     // dearchive all the modifications
     P_UnArchivePlayers (); 
     P_UnArchiveWorld (); 
+    P_UnArchiveWorldBoom ();	// RDOOM: version 4
     P_UnArchiveThinkers (); 
     P_UnArchiveSpecials (); 
  
@@ -1539,6 +1551,7 @@ void G_DoSaveGame (void)
  
     P_ArchivePlayers (); 
     P_ArchiveWorld (); 
+    P_ArchiveWorldBoom ();	// RDOOM
     P_ArchiveThinkers (); 
     P_ArchiveSpecials (); 
 	 

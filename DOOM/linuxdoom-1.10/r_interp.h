@@ -28,6 +28,9 @@ void R_InterpSnapshot (void);
 // previous tic to interpolate from until the next snapshot.
 void R_InterpReset (void);
 
+struct mobj_s;
+void R_InterpSnapMobj (struct mobj_s* mo);	// after a teleport
+
 // Bracket the drawing of one frame. R_InterpBegin moves things to their
 // interpolated positions (frac: 0 = previous tic, FRACUNIT = current);
 // R_InterpEnd restores the real values. Game code must not run between

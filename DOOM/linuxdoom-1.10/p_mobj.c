@@ -113,6 +113,7 @@ void P_ExplodeMissile (mobj_t* mo)
 
 void P_XYMovement (mobj_t* mo) 
 { 	
+    fixed_t	startx = mo->x, starty = mo->y;	// RDOOM: Boom's friction
     fixed_t 	ptryx;
     fixed_t	ptryy;
     player_t*	player;
@@ -233,11 +234,64 @@ void P_XYMovement (mobj_t* mo)
 	mo->momx = 0;
 	mo->momy = 0;
     }
+    else if (!demo_compatibility)
+    {
+	// RDOOM: Boom 2.02's friction (PrBoom+, phares 9/10/98): set by
+	// friction thinkers for icy or muddy floors (else ORIG_FRICTION).
+	// Stuck against a wall on ice, the original friction applies, so
+	// the bobbing calms down but the player can still break free.
+	if (startx == mo->x && starty == mo->y)
+	{
+	    mo->momx = FixedMul (mo->momx, ORIG_FRICTION);
+	    mo->momy = FixedMul (mo->momy, ORIG_FRICTION);
+	}
+	else
+	{
+	    mo->momx = FixedMul (mo->momx, mo->friction);
+	    mo->momy = FixedMul (mo->momy, mo->friction);
+	}
+	mo->friction = ORIG_FRICTION;	// reset to normal for next tic
+    }
     else
     {
 	mo->momx = FixedMul (mo->momx, FRICTION);
 	mo->momy = FixedMul (mo->momy, FRICTION);
     }
+}
+
+//
+// RDOOM: Boom 2.02's P_GetMoveFactor (PrBoom+, phares 3/19/98): how
+// hard the player pushes off an icy or muddy floor (vanilla: 2048).
+// On mud you start off slowly, then speed up as you get better footing.
+//
+int P_GetMoveFactor (mobj_t* mo)
+{
+    int		movefactor = ORIG_FRICTION_FACTOR;
+    int		friction, momentum;
+
+    if (demo_compatibility || (mo->flags & (MF_NOGRAVITY | MF_NOCLIP)))
+	return movefactor;
+    friction = mo->friction;
+    if (friction == ORIG_FRICTION)		// normal floor
+	;
+    else if (friction > ORIG_FRICTION)		// ice
+    {
+	movefactor = mo->movefactor;
+	mo->movefactor = ORIG_FRICTION_FACTOR;	// reset
+    }
+    else					// sludge
+    {
+	momentum = P_AproxDistance (mo->momx, mo->momy);
+	movefactor = mo->movefactor;
+	if (momentum > MORE_FRICTION_MOMENTUM<<2)
+	    movefactor <<= 3;
+	else if (momentum > MORE_FRICTION_MOMENTUM<<1)
+	    movefactor <<= 2;
+	else if (momentum > MORE_FRICTION_MOMENTUM)
+	    movefactor <<= 1;
+	mo->movefactor = ORIG_FRICTION_FACTOR;	// reset
+    }
+    return movefactor;
 }
 
 //
@@ -504,6 +558,8 @@ P_SpawnMobj
 	mobj->reactiontime = info->reactiontime;
     
     mobj->lastlook = P_Random () % MAXPLAYERS;
+    mobj->friction = ORIG_FRICTION;		// RDOOM: Boom's
+    mobj->movefactor = ORIG_FRICTION_FACTOR;
     // do not set the state with P_SetMobjState,
     // because action routines can not be called yet
     st = &states[info->spawnstate];
@@ -567,6 +623,13 @@ void P_RemoveMobj (mobj_t* mobj)
 	
     // unlink from sector and block lists
     P_UnsetThingPosition (mobj);
+
+    // RDOOM: and from the sectors it touched (Boom rules)
+    if (sector_list)
+    {
+	P_DelSeclist (sector_list);
+	sector_list = NULL;
+    }
     
     // stop any playing sound
     S_StopSound (mobj);

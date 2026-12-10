@@ -211,6 +211,14 @@ extern	line_t*		ceilingline;
 boolean P_CheckPosition (mobj_t *thing, fixed_t x, fixed_t y);
 boolean P_TryMove (mobj_t* thing, fixed_t x, fixed_t y);
 boolean P_TeleportMove (mobj_t* thing, fixed_t x, fixed_t y);
+void	P_CalcHeight (player_t* player);	// RDOOM: p_user.c
+int	P_GetMoveFactor (mobj_t* mo);		// RDOOM: Boom's (p_mobj.c)
+
+// RDOOM: Boom's sector nodes (p_secnode.c)
+extern msecnode_t*	sector_list;
+void	P_InitSecnodes (void);
+void	P_DelSeclist (msecnode_t* node);
+void	P_CreateSecNodeList (mobj_t* thing, fixed_t x, fixed_t y);
 void	P_SlideMove (mobj_t* mo);
 boolean P_CheckSight (mobj_t* t1, mobj_t* t2);
 void 	P_UseLines (player_t* player);
