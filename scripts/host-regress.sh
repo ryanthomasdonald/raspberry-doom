@@ -460,6 +460,19 @@ EP6 back in E1M1: spider 3000 title "E1M1: Patched Hangar"'
 		bad "add-ons: $(diff <(grep '^EP6' "${WORK}/ep6.txt") <(echo "${ep6_want}") | head -3 | tr '\n' ' ') $(grep -E 'ERROR|runtime error' "${WORK}/ep6.txt" | grep -vE "${filter}" | head -1)"
 	fi
 
+	# an episode-6 add-on without SIGIL: no episode 5 in the menu (it once
+	# asked for SIGIL's menu picture and stopped)
+	if HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
+		RDOOM_FAKE_FRAME=40 RDOOM_FAKE_OUT="${WORK}/ep6solo.ppm" RDOOM_SAVEDIR="${WORK}/saves6s" \
+		ASAN_OPTIONS=detect_leaks=0 timeout 300 "${WORK}/asan/rdoom" -iwad "${WORK}/ult.wad" \
+		-file "${WORK}/ep6.wad" -warp 6 1 > "${WORK}/ep6solo.txt" 2>&1 &&
+	   grep -q "UMAPINFO: episode 6 added" "${WORK}/ep6solo.txt" &&
+	   grep -q "wrote frame 40" "${WORK}/ep6solo.txt"; then
+		ok "add-ons: episode 6 without SIGIL's episode 5 starts"
+	else
+		bad "add-ons: episode 6 alone: $(grep -E 'Error|ERROR' "${WORK}/ep6solo.txt" | head -1)"
+	fi
+
 	echo ">>> Quit prompt: every quit message draws cleanly (DOOM and DOOM II modes)"
 	# id's dstrings.c lost two commas, gluing messages into lines that
 	# overflowed M_Drawer's line buffer ("buffer overflow detected" on quit).

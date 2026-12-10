@@ -460,8 +460,9 @@ void WI_drawEL(void)
     V_DrawPatch((ORIGWIDTH - SHORT(entering->width))/2,
 		y, FB, entering);
 
-    // draw level (RDOOM: UMAPINFO's levelpic; none: skipped)
-    patch_t *ln = WI_LevelPic (wbs->nextpic, wbs->next);
+    // draw level (RDOOM: UMAPINFO's levelpic; none: skipped, as is DOOM's
+    // own when the next map is in another episode)
+    patch_t *ln = WI_LevelPic (wbs->nextpic, wbs->nextother ? -1 : wbs->next);
     if (!ln)
 	return;
     y += (5*SHORT(ln->height))/4;

@@ -1159,6 +1159,7 @@ void G_DoCompleted (void)
     memset (wminfo.exitpic, 0, sizeof(wminfo.exitpic));
     memset (wminfo.enterpic, 0, sizeof(wminfo.enterpic));
     wminfo.nonext = false;
+    wminfo.nextother = false;
     if (umi)
     {
 	const char *target = secretexit && umi->nextsecret[0] ? umi->nextsecret
@@ -1170,6 +1171,7 @@ void G_DoCompleted (void)
 	    umi_map_t *n = UMI_Find (target);
 	    wminfo.next = mp - 1;
 	    umi_nextepisode = ep;
+	    wminfo.nextother = gamemode != commercial && ep != gameepisode;
 	    if (n)
 	    {
 		memcpy (wminfo.nextpic, n->levelpic, 9);

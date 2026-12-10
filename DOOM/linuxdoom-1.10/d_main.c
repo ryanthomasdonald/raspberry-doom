@@ -1325,6 +1325,7 @@ void D_DoomMain (void)
     }
     if (gamemode == retail && D_HasEpisode5 ())
     {
+	sigil_episode5 = true;
 	gameepisodes = 5;
 	printf ("SIGIL: episode 5 added\n");
     }

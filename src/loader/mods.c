@@ -507,15 +507,23 @@ int mods_scan(const char *dir, mod_entry **out)
                 size_t l = strlen(label);
                 snprintf(label + l, sizeof(label) - l, " + %.30s", names[a]);
             }
-            char paths[8][MOD_PATH];
+            /* each part with its own fix WADs, in episode order; the
+             * first part's patch (one -deh per game) */
+            mod_entry parts[8];
             for (int a = 0; a < k; a++)
-                snprintf(paths[a], MOD_PATH, "%s", L.e[idx[a]].path);
+                parts[a] = L.e[idx[a]];
             mod_entry *e = add(&L);             /* (may move L.e) */
             snprintf(e->label, sizeof(e->label), "%s", label);
-            snprintf(e->path, sizeof(e->path), "%s", paths[0]);
-            snprintf(e->key, sizeof(e->key), "together:%.480s", paths[0]);
-            for (int a = 1; a < k && e->nextra < MOD_MAXEXTRA; a++)
-                snprintf(e->extra[e->nextra++], MOD_PATH, "%s", paths[a]);
+            snprintf(e->path, sizeof(e->path), "%s", parts[0].path);
+            snprintf(e->key, sizeof(e->key), "together:%.480s", parts[0].path);
+            for (int a = 0; a < k; a++) {
+                if (a && e->nextra < MOD_MAXEXTRA)
+                    snprintf(e->extra[e->nextra++], MOD_PATH, "%s", parts[a].path);
+                for (int x = 0; x < parts[a].nextra && e->nextra < MOD_MAXEXTRA; x++)
+                    snprintf(e->extra[e->nextra++], MOD_PATH, "%s", parts[a].extra[x]);
+                if (!e->deh[0] && parts[a].deh[0])
+                    snprintf(e->deh, sizeof(e->deh), "%s", parts[a].deh);
+            }
         }
     }
 

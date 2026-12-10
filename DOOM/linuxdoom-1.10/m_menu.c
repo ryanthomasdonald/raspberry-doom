@@ -1052,7 +1052,9 @@ static void M_InitEpisodes (void)
     {
       case shareware:	own = 3; break;	// 2 and 3 lead to the order screen
       case registered:	own = 3; break;
-      case retail:	own = gameepisodes >= 5 ? 5 : 4; break;
+      // (SIGIL's fifth only when it's there: SIGIL II alone raises
+      // gameepisodes to 6 without an episode 5)
+      case retail:	own = sigil_episode5 ? 5 : 4; break;
       default:		own = 0; break;	// DOOM II: none
     }
     if (umi_episodes_cleared)

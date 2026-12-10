@@ -217,6 +217,7 @@ typedef struct
     // RDOOM: UMAPINFO: no "entering" screen (the game ends after this
     // map); level-name pictures and backgrounds ("" = DOOM's own)
     boolean	nonext;
+    boolean	nextother;	// the next map is in another episode
     char	lastpic[9];
     char	nextpic[9];
     char	exitpic[9];

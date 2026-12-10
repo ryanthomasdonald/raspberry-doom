@@ -840,6 +840,7 @@ void F_Drawer (void)
 			 W_CacheLumpName("ENDPIC",PU_CACHE));
 	    break;
 	  case 5:	// RDOOM: SIGIL's EndPic (its own CREDIT picture)
+	  default:	// (and later episodes that name none)
 	    V_DrawPatch (0,0,0,
 			 W_CacheLumpName("CREDIT",PU_CACHE));
 	    break;
