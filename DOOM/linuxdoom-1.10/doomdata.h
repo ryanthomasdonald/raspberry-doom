@@ -175,7 +175,8 @@ typedef struct
 // BSP node structure.
 
 // Indicate a leaf.
-#define	NF_SUBSECTOR	0x8000
+#define	ML_NF_SUBSECTOR	0x8000	// RDOOM: in the map lump; in memory
+					//  node_t uses NF_SUBSECTOR (r_defs.h)
 
 typedef struct
 {

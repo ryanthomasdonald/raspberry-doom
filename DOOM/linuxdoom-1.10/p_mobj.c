@@ -761,10 +761,18 @@ void P_SpawnMapThing (mapthing_t* mthing)
 	if (mthing->type == mobjinfo[i].doomednum)
 	    break;
 	
+    // RDOOM: an unknown type (another port's: a ZDoom music changer,
+    // an editor's camera...) is skipped with a note, as Boom ports do;
+    // vanilla stopped the game
     if (i==NUMMOBJTYPES)
-	I_Error ("P_SpawnMapThing: Unknown type %i at (%i, %i)",
-		 mthing->type,
-		 mthing->x, mthing->y);
+    {
+	static int	warned;
+
+	if (warned++ < 5)
+	    printf ("P_SpawnMapThing: unknown type %i at (%i, %i), skipped\n",
+		    mthing->type, mthing->x, mthing->y);
+	return;
+    }
 		
     // don't spawn keycards and players in deathmatch
     if (deathmatch && mobjinfo[i].flags & MF_NOTDMATCH)

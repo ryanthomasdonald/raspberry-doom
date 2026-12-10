@@ -47,6 +47,8 @@
 
 // Silhouette, needed for clipping Segs (mainly)
 // and sprites representing things.
+#define NF_SUBSECTOR	((int)0x80000000)	// RDOOM: node child is a subsector
+
 #define SIL_NONE		0
 #define SIL_BOTTOM		1
 #define SIL_TOP			2
@@ -278,7 +280,9 @@ typedef struct
     fixed_t	bbox[2][4];
 
     // If NF_SUBSECTOR its a subsector.
-    unsigned short children[2];
+    // RDOOM: 32 bits wide (extended nodes: more than 32767 nodes or
+    //  subsectors); vanilla maps' 0x8000 flag becomes NF_SUBSECTOR.
+    int		children[2];
     
 } node_t;
 
