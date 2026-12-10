@@ -78,6 +78,22 @@ int P_Random (void)
     return rndtable[prndindex];
 }
 
+// RDOOM: the random state, for savegames (vanilla didn't keep it: a
+// loaded game rolled differently from the saved one)
+void M_GetRandomState (int st[3])
+{
+    st[0] = rndindex;
+    st[1] = prndindex;
+    st[2] = (int)boomseed;
+}
+
+void M_SetRandomState (const int st[3])
+{
+    rndindex = st[0] & 0xff;
+    prndindex = st[1] & 0xff;
+    boomseed = (unsigned)st[2];
+}
+
 int M_Random (void)
 {
     rndindex = (rndindex+1)&0xff;

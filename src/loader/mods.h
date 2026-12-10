@@ -13,8 +13,10 @@
  *                                     are entries of their own.
  *
  * Entries that can't run say why (greyed, with a short tag):
- *   NEEDS BOOM     Boom line specials or extended nodes (v1.7.0)
- *   ZDOOM ONLY     Hexen-format or UDMF maps (ZDoom/GZDoom)
+ *   ZDOOM ONLY     Hexen-format or UDMF maps, or GL nodes only
+ *                  (ZDoom/GZDoom)
+ *   NEEDS MBF21    a COMPLVL lump asking for MBF21 (not yet here)
+ * (Boom maps and extended nodes play since v1.7.0: no tag.)
  *   UNZIP FIRST    a .zip (unzip it on a computer)
  *   UNPACK FIRST   only a self-extracting .exe, .rar or .7z inside
  * Two or more add-ons that only add episodes to The Ultimate Doom (SIGIL,

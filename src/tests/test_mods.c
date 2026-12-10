@@ -138,6 +138,11 @@ int main(void)
     snprintf(p, sizeof(p), "%s/boomy/boomy.wad", d);  make_wad(p, "PWAD", l, n);
     n = map(l, "MAP01", vanilla, "XNOD");
     snprintf(p, sizeof(p), "%s/xnodes.wad", d);  make_wad(p, "PWAD", l, n);
+    n = map(l, "MAP01", vanilla, "XGLN");
+    snprintf(p, sizeof(p), "%s/glnodes.wad", d);  make_wad(p, "PWAD", l, n);
+    static const char cl[] = "mbf21\n";
+    n = map(l, "MAP01", vanilla, NULL); l[n++] = (lump){ "COMPLVL", cl, sizeof(cl) - 1 };
+    snprintf(p, sizeof(p), "%s/mbf21.wad", d);  make_wad(p, "PWAD", l, n);
     n = map(l, "MAP01", vanilla, NULL);
     l[n++] = (lump){ "BEHAVIOR", "", 0 };
     snprintf(p, sizeof(p), "%s/void", d);  mkdir(p, 0755);
@@ -177,8 +182,10 @@ int main(void)
     expect(m, k, "av", "", 1, "/av/AV.DEH");
     expect(m, k, "eternal", "", 0, NULL);           /* two patches, neither named like it */
     expect(m, k, "eternal/CREDITS.WAD", "", 0, NULL);
-    expect(m, k, "boomy", "NEEDS BOOM", 0, NULL);
-    expect(m, k, "xnodes.wad", "NEEDS BOOM", 0, NULL);
+    expect(m, k, "boomy", "", 0, NULL);             /* v1.7.0: plays */
+    expect(m, k, "xnodes.wad", "", 0, NULL);
+    expect(m, k, "glnodes.wad", "ZDOOM ONLY", 0, NULL);
+    expect(m, k, "mbf21.wad", "NEEDS MBF21", 0, NULL);
     expect(m, k, "void", "ZDOOM ONLY", 0, NULL);
     expect(m, k, "udmf.wad", "ZDOOM ONLY", 0, NULL);
     expect(m, k, "smb/", "UNPACK FIRST", 0, NULL);
@@ -187,8 +194,8 @@ int main(void)
     expect(m, k, "DOOM + SIGIL + SIGIL II", "", 1, NULL);
     expect(m, k, "SIGIL_II_V1_0.WAD", "", 0, NULL);
     expect(m, k, "mymap.wad", "", 0, "/MYMAP.DEH");
-    if (k != 16) {
-        printf("FAIL: want 16 entries (no notes/, NULL.WAD, AVMOVFIX.WAD, ._hidden.wad)\n");
+    if (k != 18) {
+        printf("FAIL: want 18 entries (no notes/, NULL.WAD, AVMOVFIX.WAD, ._hidden.wad)\n");
         for (int i = 0; i < k; i++)
             printf("    %s\n", m[i].label);
         failures++;

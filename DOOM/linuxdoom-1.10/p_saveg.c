@@ -32,6 +32,7 @@ rcsid[] = "$Id: p_tick.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 
 // State.
 #include "doomstat.h"
+#include "m_random.h"	// RDOOM
 #include "r_state.h"
 
 byte*		save_p;
@@ -115,7 +116,7 @@ size_t P_ArchiveSize (void)
 	+ (size_t)numsectors * 7 * sizeof(short)		// world
 	+ (size_t)numlines * 13 * sizeof(short)
 	+ SAVEALIGN + (size_t)numsectors * 7 * sizeof(fixed_t)	// v4's
-	+ (size_t)numsides * 2 * sizeof(fixed_t)
+	+ (size_t)numsides * 2 * sizeof(fixed_t) + 3 * sizeof(int)
 	+ n * (1 + SAVEALIGN - 1 + biggest) + 2;		// thinkers, 2 end markers
 }
 
@@ -329,6 +330,8 @@ void P_ArchiveWorldBoom (void)
 	*put++ = sides[i].textureoffset;
 	*put++ = sides[i].rowoffset;
     }
+    M_GetRandomState (put);	// the random numbers' state
+    put += 3;
     save_p = (byte *)put;
 }
 
@@ -340,7 +343,7 @@ void P_UnArchiveWorldBoom (void)
     if (savegame_version < 4)
 	return;
     PADSAVEP();
-    P_SaveNeed (((size_t)numsectors * 7 + (size_t)numsides * 2) * sizeof(fixed_t));
+    P_SaveNeed (((size_t)numsectors * 7 + (size_t)numsides * 2 + 3) * sizeof(fixed_t));
     get = (fixed_t *)save_p;
     for (i = 0; i < numsectors; i++)
     {
@@ -357,6 +360,8 @@ void P_UnArchiveWorldBoom (void)
 	sides[i].textureoffset = *get++;
 	sides[i].rowoffset = *get++;
     }
+    M_SetRandomState (get);
+    get += 3;
     save_p = (byte *)get;
 }
 
