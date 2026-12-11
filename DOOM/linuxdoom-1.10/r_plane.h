@@ -82,6 +82,8 @@ R_CheckPlane
   int		start,
   int		stop );
 
+visplane_t* R_DupPlane (visplane_t* pl, int start, int stop);	// RDOOM
+
 
 
 #endif

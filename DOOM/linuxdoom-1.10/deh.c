@@ -594,6 +594,11 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 		    if (DEH_StateField (key) && !DEH_ValidState (&r, v))
 			break;
 		    *(int *) ((byte *) &mobjinfo[index] + deh_thing[i].offset) = v;
+		    if (!strcasecmp (key, "Bits"))
+		    {
+			extern boolean deh_bitsset[NUMMOBJTYPES];
+			deh_bitsset[index] = true;	// RDOOM: see r_things.c
+		    }
 		    break;
 		}
 	    if (i == COUNT(deh_thing))

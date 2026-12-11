@@ -408,23 +408,27 @@ R_CheckPlane
 	return pl;		
     }
 	
-    // make a new visplane
-    {
-	visplane_t*	np = NewVisplane ();
-	np->height = pl->height;
-	np->picnum = pl->picnum;
-	np->lightlevel = pl->lightlevel;
-	np->xoffs = pl->xoffs;
-	np->yoffs = pl->yoffs;
-	HashPlane (np);
-	pl = np;
-    }
-    pl->minx = start;
-    pl->maxx = stop;
+    return R_DupPlane (pl, start, stop);	// make a new visplane
+}
 
-    memset (pl->top,0xff,SCREENWIDTH*sizeof(pl->top[0]));	// (VP_NONE)
-		
-    return pl;
+//
+// R_DupPlane (cph 2003/04/18, from PrBoom+): a new, empty visplane with
+// pl's key, for the columns start..stop
+//
+visplane_t* R_DupPlane (visplane_t* pl, int start, int stop)
+{
+    visplane_t*	np = NewVisplane ();
+
+    np->height = pl->height;
+    np->picnum = pl->picnum;
+    np->lightlevel = pl->lightlevel;
+    np->xoffs = pl->xoffs;
+    np->yoffs = pl->yoffs;
+    HashPlane (np);
+    np->minx = start;
+    np->maxx = stop;
+    memset (np->top,0xff,SCREENWIDTH*sizeof(np->top[0]));	// (VP_NONE)
+    return np;
 }
 
 

@@ -471,6 +471,28 @@ R_DrawVisSprite
 // R_ProjectSprite
 // Generates a vissprite for a thing
 //  if it might be visible.
+
+//
+// RDOOM: Boom draws these things translucent by default (killough
+// 2/21/98, PrBoom+'s predefined_translucency, on unless comp_translucency);
+// a DEHACKED patch that sets a thing's Bits has the last word on it
+//
+boolean	deh_bitsset[NUMMOBJTYPES];
+
+static boolean R_BoomTranslucent (int type)
+{
+    switch (type)
+    {
+      case MT_FIRE: case MT_SMOKE: case MT_FATSHOT: case MT_BRUISERSHOT:
+      case MT_SPAWNFIRE: case MT_TROOPSHOT: case MT_HEADSHOT: case MT_PLASMA:
+      case MT_BFG: case MT_ARACHPLAZ: case MT_PUFF: case MT_TFOG: case MT_IFOG:
+      case MT_MISC12: case MT_INV: case MT_INS: case MT_MEGA:
+	return !deh_bitsset[type];
+      default:
+	return false;
+    }
+}
+
 //
 void R_ProjectSprite (mobj_t* thing)
 {
@@ -595,6 +617,8 @@ void R_ProjectSprite (mobj_t* thing)
     vis = R_NewVisSprite ();
     vis->heightsec = thing->subsector->sector->heightsec;	// RDOOM
     vis->mobjflags = thing->flags;
+    if (!demo_compatibility && R_BoomTranslucent (thing->type))
+	vis->mobjflags |= MF_TRANSLUCENT;
     vis->scale = xscale<<detailshift;
     vis->gx = thing->x;
     vis->gy = thing->y;

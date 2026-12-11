@@ -568,9 +568,16 @@ R_StoreWallRange
 	}
 	
 			
+	// RDOOM: Boom's additions (all neutral in vanilla maps): flat
+	// offsets, fake floors (242: else 2s normals bleed through deep
+	// water) and floor light from another sector (213)
 	if (worldlow != worldbottom 
 	    || backsector->floorpic != frontsector->floorpic
-	    || backsector->lightlevel != frontsector->lightlevel)
+	    || backsector->lightlevel != frontsector->lightlevel
+	    || backsector->floor_xoffs != frontsector->floor_xoffs
+	    || backsector->floor_yoffs != frontsector->floor_yoffs
+	    || frontsector->heightsec != -1
+	    || backsector->floorlightsec != frontsector->floorlightsec)
 	{
 	    markfloor = true;
 	}
@@ -583,7 +590,12 @@ R_StoreWallRange
 			
 	if (worldhigh != worldtop 
 	    || backsector->ceilingpic != frontsector->ceilingpic
-	    || backsector->lightlevel != frontsector->lightlevel)
+	    || backsector->lightlevel != frontsector->lightlevel
+	    || backsector->ceiling_xoffs != frontsector->ceiling_xoffs
+	    || backsector->ceiling_yoffs != frontsector->ceiling_yoffs
+	    || (frontsector->heightsec != -1
+		&& frontsector->ceilingpic != skyflatnum)
+	    || backsector->ceilinglightsec != frontsector->ceilinglightsec)
 	{
 	    markceiling = true;
 	}
@@ -739,11 +751,30 @@ R_StoreWallRange
     }
     
     // render it
+    // RDOOM: from PrBoom+: no plane (Boom's R_Subsector leaves one out)
+    // marks nothing; and when floor and ceiling are the same visplane
+    // (both sky, as with a sky transfer on both), the floor gets its own,
+    // or its marking overwrites the ceiling's and leaves a hall-of-mirrors
+    // hole (cph 2003/04/18)
     if (markceiling)
-	ceilingplane = R_CheckPlane (ceilingplane, rw_x, rw_stopx-1);
-    
+    {
+	if (ceilingplane)
+	    ceilingplane = R_CheckPlane (ceilingplane, rw_x, rw_stopx-1);
+	else
+	    markceiling = false;
+    }
+
     if (markfloor)
-	floorplane = R_CheckPlane (floorplane, rw_x, rw_stopx-1);
+    {
+	if (!floorplane)
+	    markfloor = false;
+	else if (markceiling && ceilingplane == floorplane)
+	    floorplane = R_DupPlane (floorplane, rw_x, rw_stopx-1);
+	else
+	    floorplane = R_CheckPlane (floorplane, rw_x, rw_stopx-1);
+    }
+
+
 
     R_RenderSegLoop ();
 
