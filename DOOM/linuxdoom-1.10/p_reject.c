@@ -1110,6 +1110,8 @@ void P_RejectTicker (void)
 	jobrunning = 0;
     }
     Install (job);
+    // (v1.8 testing: say so on screen, to know when it's in use)
+    players[consoleplayer].message = "SIGHT TABLE READY";
     {
 	long long	rejected = 0;
 	int		i;
