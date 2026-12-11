@@ -63,7 +63,7 @@
 				//  units (P_DivlineSide), so it can cross a
 				//  line a unit or so past its exact end
 #define REJ_MAXDEPTH	16384	// deeper chains: flood instead (conservative)
-#define REJ_BUDGET	20000000 // clip steps per source subsector, then flood
+#define REJ_BUDGET	50000000 // clip steps per source sector, then flood
 
 extern byte*	rejectmatrix;	// p_setup.c
 
@@ -92,7 +92,8 @@ typedef struct
     volatile int done;
     double	seconds;
     long long	clips;
-    int		floods;		// source subsectors that hit a limit
+    int		floods;		// source sectors that hit a limit
+    int		threads;	// workers (the game keeps playing meanwhile)
 } rejbuild_t;
 
 static rejbuild_t*	job;
@@ -350,15 +351,30 @@ static void FloodRow (rejbuild_t* b, byte* row, int from)
     free (seen);
 }
 
-static void* BuildThread (void* arg)
+//
+// One worker: the sectors a, a+step, a+2*step... Sources are a sector's
+// outer windows (from one of its cells into another sector's): a sight
+// line from inside the sector to anywhere else leaves it through one of
+// them (after its last time inside), so starting there covers it.
+//
+typedef struct
 {
-    rejbuild_t*	b = arg;
+    rejbuild_t*	b;
+    int		start, step;
+    int*	leavesof;	// cells, grouped by sector
+    int*	leaffirst;	// per sector: into leavesof
+    long long	clips;
+    int		floods;
+} worker_t;
+
+static void* Worker (void* arg)
+{
+    worker_t*	w = arg;
+    rejbuild_t*	b = w->b;
     int		rowbytes = (b->numsectors + 7) / 8;
     flow_t	f;
-    int		l, k, i, j;
-    struct timespec t0, t1;
+    int		a, i, k;
 
-    clock_gettime (CLOCK_MONOTONIC, &t0);
     memset (&f, 0, sizeof(f));
     f.b = b;
     f.onpath = calloc (b->numleaves + 1, 1);
@@ -368,35 +384,114 @@ static void* BuildThread (void* arg)
     if (!f.onpath || !f.memogen || !f.memon || !f.memo)
 	I_Error ("P_BuildReject: out of memory");
 
-    for (l = 0; l < b->numleaves && !b->cancel; l++)
+    for (a = w->start; a < b->numsectors && !b->cancel; a += w->step)
     {
-	f.row = b->vis + (size_t)b->leafsector[l] * rowbytes;
+	f.row = b->vis + (size_t)a * rowbytes;
 	f.steps = 0;
 	f.overflow = 0;
-	SETBIT (f.row, b->leafsector[l]);
-	f.onpath[l] = 1;
-	for (k = b->first[l]; k < b->first[l] + b->count[l] && !f.overflow; k++)
+	SETBIT (f.row, a);
+	for (i = w->leaffirst[a]; i < w->leaffirst[a + 1] && !f.overflow; i++)
 	{
-	    const lportal_t* s = &b->portals[k];
+	    int l = w->leavesof[i];
 
-	    SETBIT (f.row, b->leafsector[s->to]);
-	    f.gen++;
-	    f.first = s->s;
-	    Flow (&f, s->s, s->s, s->beyond, s->to, 1);
+	    for (k = b->first[l]; k < b->first[l] + b->count[l] && !f.overflow; k++)
+	    {
+		const lportal_t* s = &b->portals[k];
+
+		if (b->leafsector[s->to] == a)
+		    continue;		// inside the sector: not a source
+		SETBIT (f.row, b->leafsector[s->to]);
+		f.gen++;
+		f.first = s->s;
+		f.onpath[l] = 1;
+		Flow (&f, s->s, s->s, s->beyond, s->to, 1);
+		f.onpath[l] = 0;
+	    }
 	}
-	f.onpath[l] = 0;
-	b->clips += f.steps;
+	w->clips += f.steps;
 	if (f.overflow)
 	{
 	    memset (f.onpath, 0, b->numleaves + 1);
-	    b->floods++;
-	    FloodRow (b, f.row, l);
+	    w->floods++;
+	    for (i = w->leaffirst[a]; i < w->leaffirst[a + 1]; i++)
+		FloodRow (b, f.row, w->leavesof[i]);
 	}
     }
     free (f.onpath);
     free (f.memogen);
     free (f.memon);
     free (f.memo);
+    return NULL;
+}
+
+static void* BuildThread (void* arg)
+{
+    rejbuild_t*	b = arg;
+    int		rowbytes = (b->numsectors + 7) / 8;
+    int		nthreads = b->threads > 0 ? b->threads : 1;
+    pthread_t	th[16];
+    worker_t	w[16];
+    int*	leavesof = malloc ((b->numleaves + 1) * sizeof(int));
+    int*	leaffirst = calloc (b->numsectors + 2, sizeof(int));
+    int		i, j, l;
+    struct timespec t0, t1;
+
+    clock_gettime (CLOCK_MONOTONIC, &t0);
+    if (!leavesof || !leaffirst)
+	I_Error ("P_BuildReject: out of memory");
+    for (l = 0; l < b->numleaves; l++)
+	leaffirst[b->leafsector[l] + 1]++;
+    for (i = 0; i < b->numsectors; i++)
+	leaffirst[i + 1] += leaffirst[i];
+    {
+	int* fill = calloc (b->numsectors + 1, sizeof(int));
+	if (!fill)
+	    I_Error ("P_BuildReject: out of memory");
+	for (l = 0; l < b->numleaves; l++)
+	{
+	    int s = b->leafsector[l];
+	    leavesof[leaffirst[s] + fill[s]++] = l;
+	}
+	free (fill);
+    }
+
+    if (nthreads > 16)
+	nthreads = 16;
+    for (i = 0; i < nthreads; i++)
+    {
+	w[i].b = b;
+	w[i].start = i;
+	w[i].step = nthreads;
+	w[i].leavesof = leavesof;
+	w[i].leaffirst = leaffirst;
+	w[i].clips = 0;
+	w[i].floods = 0;
+	if (i > 0)
+	{
+	    pthread_attr_t attr;
+	    pthread_attr_init (&attr);
+	    pthread_attr_setstacksize (&attr, 64 << 20);
+	    if (pthread_create (&th[i], &attr, Worker, &w[i]) != 0)
+		w[i].step = 0;		// (not started)
+	    pthread_attr_destroy (&attr);
+	}
+    }
+    Worker (&w[0]);
+    for (i = 1; i < nthreads; i++)
+	if (w[i].step)
+	    pthread_join (th[i], NULL);
+	else
+	{
+	    w[i].step = nthreads;	// do its share here
+	    Worker (&w[i]);
+	}
+    for (i = 0; i < nthreads; i++)
+    {
+	b->clips += w[i].clips;
+	b->floods += w[i].floods;
+    }
+    free (leavesof);
+    free (leaffirst);
 
     // symmetric: a sight line runs both ways
     for (i = 0; i < b->numsectors && !b->cancel; i++)
@@ -906,6 +1001,12 @@ void P_RejectLevel (void)
 	return;
     job->numsectors = numsectors;
     job->numleaves = numsubsectors;
+    // workers: RDOOM_REJECTTHREADS, else 2 (the Pi's other cores scale
+    // the picture and mix the sound)
+    {
+	const char* t = getenv ("RDOOM_REJECTTHREADS");
+	job->threads = t ? atoi (t) : 2;
+    }
     job->leafsector = malloc (numsubsectors * sizeof(int));
     job->first = calloc (numsubsectors + 1, sizeof(int));
     job->count = calloc (numsubsectors + 1, sizeof(int));
