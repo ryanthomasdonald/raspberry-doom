@@ -576,6 +576,13 @@ both Pis have the best chance (the user's plan, during v1.4.0).
    single digits in High detail on the Pi (user, v1.6.0 testing), as in
    any software renderer; it stays stable and cool. Reasonable maps at
    60 FPS are the goal, not stress tests.
+6. Benchmark: Ancient Aliens' DEMO2 (MAP15, title screen) on the Pi 4 at
+   High detail and 60 FPS dips into the 50s in its big fights (user,
+   v1.7.0 testing; drawing now matches dsda-doom frame for frame). A host
+   profile of the demo: scaler 35% of the main thread, R_DrawSprite 8%
+   (hundreds of sprites clipped against many drawsegs), sight checks
+   about 6% (its maps all ship an empty REJECT, see 5). Same demo, same
+   settings, before and after each change.
 
 ---
 
