@@ -36,7 +36,8 @@ TV with speakers, or a USB sound card.
    `PLUTONIA.WAD`, and add-ons such as `SIGIL.WAD` and `SIGIL_II_V1_0.WAD`.
    A community add-on downloaded as a `.zip` (from doomworld.com, say):
    unzip it on your computer and copy the whole folder into `WADs`, as
-   it is; see [Add-ons](#add-ons). The shareware episode (`doom1.wad`) is
+   it is; see [Add-ons](#add-ons) (community add-ons are experimental:
+   results vary). The shareware episode (`doom1.wad`) is
    already there. The drive has room for about 450 MB of WADs and
    soundfonts.
 4. **Better music** (optional): copy a General MIDI soundfont (`.sf2`)
@@ -65,7 +66,7 @@ Any other HDMI screen works too, always in 4:3 at its full height (see
 below): a 1080p TV or monitor gets 1440x1080. The Pi 5 image has the
 same features and settings as the Pi 4's. Its sound goes to the screen's
 speakers over HDMI, or to a USB sound card when one is plugged in
-(`RDOOM_AUDIO_CARD=auto`). It hasn't been tested on hardware yet. For the
+(`RDOOM_AUDIO_CARD=auto`); verified on hardware with v1.6.0. For the
 Touch Display 2, uncomment its two lines in the boot partition's
 `config.txt`.
 
@@ -203,8 +204,8 @@ into the game, has run stably through overnight demo loops and repeated power
 cycles, renders at a smooth 60 FPS, and plays sound effects through the
 headphone jack with music through FluidSynth and a General MIDI soundfont
 (verified on hardware, including a user-supplied SC-55 soundfont). The Pi 5
-image (HDMI monitor, sound over HDMI or USB) builds but hasn't been tested
-on hardware yet.
+image (HDMI monitor, sound over HDMI or USB) is verified on hardware too
+(v1.6.0).
 
 The image boots into the **loader**, a boot menu drawn with DOOM's own title
 picture (dimmed, in true colour), menu lettering, fonts, skull cursor and
@@ -282,20 +283,41 @@ them as one game with six episodes. SIGIL II's tougher Spider Mastermind
 is its own: the base game's episodes play as they always have.
 `SIGIL_COMPAT.WAD` (which replaces episode 3) works too.
 
-**What plays**: add-ons made for DOOM, DOOM II and "limit-removing" ports:
-maps far past the original limits, DeHackEd/BEX patches, UMAPINFO, their
-own textures, flats, sprites, music and sounds. **Not yet**: add-ons that
-need **Boom** (or MBF/MBF21) features; most community maps from the 2000s
-on do, and they're coming in **v1.7.0**. Never: add-ons made for ZDoom or
-GZDoom (Hexen-format or UDMF maps, DECORATE/ZScript monsters). Entries
+**What plays**: add-ons made for DOOM, DOOM II, "limit-removing" ports
+and, since v1.7.0, **Boom** ("complevel 9", what most community maps from
+the 2000s on are made for): maps far past the original limits,
+DeHackEd/BEX patches, UMAPINFO, MUSINFO, their own textures, flats,
+sprites, colormaps, translucency tables, music and sounds; Boom's
+generalized doors, lifts, floors, ceilings, stairs and crushers, conveyors,
+ice and mud, wind and currents, deep water and fake ceilings, translucent
+walls, skies from walls, silent teleporters; ZDoom's and DeePBSP's
+extended nodes. A game whose add-ons hold Boom maps is played by Boom
+2.02's rules; any other game by the original rules, exactly as before.
+**Not yet**: MBF and MBF21 features (MBF's code pointers and helper dogs,
+MBF21's new monster and weapon abilities). Never: add-ons made for ZDoom
+or GZDoom (Hexen-format or UDMF maps, DECORATE/ZScript monsters). Entries
 that can't run are dimmed, with the reason after the name:
 
 | Tag | Meaning |
 |---|---|
-| `NEEDS BOOM` | Boom line types or extended nodes: wait for v1.7.0 |
-| `ZDOOM ONLY` | made for ZDoom/GZDoom: not supported |
+| `NEEDS MBF21` | asks for MBF21 (its `COMPLVL` lump): not supported yet |
+| `ZDOOM ONLY` | made for ZDoom/GZDoom (or has only GL nodes): not supported |
 | `UNZIP FIRST` | still a `.zip`: unzip it on a computer |
 | `UNPACK FIRST` | packed in a program (`.exe`) or `.rar`: unpack it on a computer (7-Zip opens both) |
+
+**Community add-ons are experimental.** id's own games and SIGIL are
+what this project is built and tested around; add-ons made by the
+community are supported on a best-effort basis, and that will stay true
+for a while: your results may vary. An add-on can push the engine into
+things the original games never did, or ask more of a Raspberry Pi than
+it has: a map with thousands of monsters awake at once (NUTS, for one)
+slows to a crawl, and big, detailed maps can dip below 60 fps where
+DOOM's own never do. Add-ons are only read, never changed, so the worst
+an add-on can do is play badly or stop with an error message; back at
+the boot menu, everything else plays as before. Each release is tried on
+a set of well-known add-ons (Ancient Aliens, Speed of Doom, Community
+Chest 2, Alien Vendetta, Eternal Doom, Deus Vult and others); if one
+misbehaves, an issue on GitHub naming it helps.
 
 ### Controls
 
@@ -417,6 +439,14 @@ in the source. In short:
   (`-deh`, `DEHACKED` lumps), UMAPINFO, add-on flats and sprites merged
   with the game's, map indices read unsigned and big blockmaps rebuilt
   (limit-removing maps), missing textures and music as warnings
+* **Boom** (v1.7.0): the special-effects code (`p_spec.c`, `p_floor.c`,
+  `p_ceilng.c`, `p_doors.c`, `p_plats.c`, `p_lights.c`, `p_switch.c`,
+  `p_telept.c`, `p_genlin.c`) is PrBoom+'s (GPL), which keeps the original
+  rules and Boom's behind a compatibility switch (`p_boom.h`); Boom's
+  rendering (fake floors, colormaps, translucency, sky transfers, scrolling
+  flats) and extended nodes from PrBoom+ too. Vanilla games play exactly as
+  before: the shareware demos and Freedoom's eight demos stay in sync tic
+  for tic.
 * **Modern toolchains**: builds with GCC 14/15; `-fsigned-char` (ARM's
   `char` is unsigned) and `-fwrapv` (the game logic relies on integer
   wraparound)
@@ -465,19 +495,24 @@ frames bit-identical to the x86-64 build.
   look and play exactly as before (demos stay in sync).
 * **Episodes 5 and 6** (SIGIL, SIGIL II) come from the add-ons' UMAPINFO;
   an episode-5 add-on without one needs all of `E5M1`-`E5M9`, their music,
-  level-name pictures and `M_EPI5` (SIGIL's data is built in for it). Tall
-  skies (SIGIL's 240-pixel ones) use the add-on's 128-pixel `_ZD` versions:
-  this renderer repeats skies every 128 rows.
-* **DeHackEd**: DOOM's own code pointers only (MBF's come with v1.7.0);
+  level-name pictures and `M_EPI5` (SIGIL's data is built in for it).
+  SIGIL's tall skies use the add-on's 128-pixel `_ZD` versions; since
+  v1.7.0 other tall skies and textures are drawn at their full height.
+* **DeHackEd**: DOOM's own code pointers only (not MBF's yet);
   `Sound`, `Sprite` and `Cheat` blocks are skipped. A patch inside an
   add-on that only adds episodes (SIGIL II) changes only those episodes.
+* **Boom**: Boom 2.02's map features and rules are in, and Boom-format
+  demos (versions 2.00-2.02) play in sync, on the title screen too. Not
+  in yet: MBF's and MBF21's additions.
 * **UMAPINFO**: per the spec, minus what needs engine features DOOM lacks
   (a `bossaction` runs DOOM's own line types).
 * **Savegames are not compatible with DOS DOOM.** Like linuxdoom, saves are
   raw memory structures, and those are laid out differently on 64-bit. Within
   Raspberry DOOM they work: a save reloaded in a fresh process reproduces the
-  level exactly (every object's position, health and state), and keeps
-  running cleanly under AddressSanitizer.
+  level exactly (every object's position, health and state, and since
+  v1.7.0 the random numbers' state: the game then goes on exactly as it
+  would have), and keeps running cleanly under AddressSanitizer. Saves
+  from v1.1.0 to v1.6.0 still load.
 * **Power-off**: there is no shutdown step: just pull the plug. The system
   partition is read-only, and so is the `RDOOMBOOT` partition except for
   the moment a save or a setting is written: then it is made writable,
@@ -548,20 +583,25 @@ frames bit-identical to the x86-64 build.
     read-only except while saving (done; verified on a Pi 4).
 11. **v1.5.0**: menu upgrades: key rebinding, music volume per soundfont,
     options arranged by mode.
-12. **v1.6.0**: add-ons: SIGIL II as episode 6, community WADs dropped
+12. **v1.6.0** (released; Pi 4 and Pi 5): add-ons: SIGIL II as episode 6, community WADs dropped
     in as folders (UMAPINFO, DEHACKED, limit-removing maps).
-13. **v1.7.0**: Boom compatibility (most of today's community maps).
+13. **v1.7.0** (in progress): Boom compatibility (most of today's
+    community maps).
 14. **v1.8.0**: hardening: every optimisation and loose end tied up
     before LAN play.
 15. **v2.0.0**: LAN multiplayer between two Pis.
 
-Later: gamepad support; the Pi 5 + Touch Display 2. The detailed plan is
+Later: gamepad support; two keys per action; the Touch Display 2 on the
+Pi 5. Every release ships a Pi 4 and a Pi 5 image. The detailed plan is
 in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Licence
 
 The DOOM source code is distributed by id Software under the GNU GPL v2 (see
-`DOOM/LICENSE.TXT`). Code in `src/` and `buildroot/` is GPL-2.0-or-later. The
+`DOOM/LICENSE.TXT`). Code in `src/` and `buildroot/` is GPL-2.0-or-later.
+The Boom support (v1.7.0) comes from PrBoom+ (GPL-2.0-or-later; BOOM by
+TeamTNT, PrBoom by Colin Phipps, Florian Schulze et al., PrBoom+ by Andrey
+Budko et al.); its files keep their copyright notices. The
 only game data in the repository is the freely distributable shareware
 `WADs/doom1.wad` (v1.9). `SoundFonts/TimGM6mb.sf2` is GPL-2 (Tim Brechbill,
 David Bolton; see `SoundFonts/README.md`). FluidSynth is LGPL-2.1+.

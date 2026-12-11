@@ -86,13 +86,23 @@ void P_CalcHeight (player_t* player)
     // OPTIMIZE: tablify angle
     // Note: a LUT allows for effects
     //  like a ramp with low health.
+    // RDOOM: unless a Boom demo turned bobbing off (it keeps the last)
+    if (demo_compatibility || player_bobbing)
+    {
     player->bob =
 	FixedMul (player->mo->momx, player->mo->momx)
 	+ FixedMul (player->mo->momy,player->mo->momy);
     
     player->bob >>= 2;
+    }
 
-    if (player->bob>MAXBOB)
+    // RDOOM: Boom 2.02 calmed the bobbing on ice
+    if (!demo_compatibility && player->mo->friction > ORIG_FRICTION)
+    {
+	if (player->bob > (MAXBOB>>2))
+	    player->bob = MAXBOB>>2;
+    }
+    else if (player->bob>MAXBOB)
 	player->bob = MAXBOB;
 
     if ((player->cheats & CF_NOMOMENTUM) || !onground)
@@ -161,13 +171,31 @@ void P_MovePlayer (player_t* player)
     //  if not onground.
     onground = (player->mo->z <= player->mo->floorz);
 	
+    if (!demo_compatibility)
+    {
+	// RDOOM: Boom rules: ice and mud change how hard you push off
+	if (onground)
+	{
+	    int movefactor = P_GetMoveFactor (player->mo);
+
+	    if (cmd->forwardmove)
+		P_Thrust (player, player->mo->angle, cmd->forwardmove*movefactor);
+	    if (cmd->sidemove)
+		P_Thrust (player, player->mo->angle-ANG90, cmd->sidemove*movefactor);
+	}
+    }
+    else
+    {
     if (cmd->forwardmove && onground)
 	P_Thrust (player, player->mo->angle, cmd->forwardmove*2048);
     
     if (cmd->sidemove && onground)
 	P_Thrust (player, player->mo->angle-ANG90, cmd->sidemove*2048);
+    }
 
-    if ( (cmd->forwardmove || cmd->sidemove) 
+    // RDOOM: Boom 2.02 sets the running frames every tic, moving or not
+    // (killough 10/98; P_XYMovement sets standing again when still)
+    if ( (cmd->forwardmove || cmd->sidemove || !demo_compatibility) 
 	 && player->mo->state == &states[S_PLAY] )
     {
 	P_SetMobjState (player->mo, S_PLAY_RUN1);
@@ -290,7 +318,14 @@ void P_PlayerThink (player_t* player)
 	//  when the weapon psprite can do it
 	//  (read: not in the middle of an attack).
 	newweapon = (cmd->buttons&BT_WEAPONMASK)>>BT_WEAPONSHIFT;
-	
+
+	// RDOOM: Boom's demos name the weapon itself, the super shotgun
+	// included (4 bits; the fist/chainsaw and shotgun choices were
+	// made when recording)
+	if (boom_demo && demoplayback)
+	    newweapon = (cmd->buttons&(8+16+32+64))>>BT_WEAPONSHIFT;
+	else
+	{
 	if (newweapon == wp_fist
 	    && player->weaponowned[wp_chainsaw]
 	    && !(player->readyweapon == wp_chainsaw
@@ -306,7 +341,7 @@ void P_PlayerThink (player_t* player)
 	{
 	    newweapon = wp_supershotgun;
 	}
-	
+	}
 
 	if (player->weaponowned[newweapon]
 	    && newweapon != player->readyweapon)

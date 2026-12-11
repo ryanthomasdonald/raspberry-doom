@@ -31,10 +31,15 @@
 
 // Persistent storage/archiving.
 // These are the load / save game routines.
+// RDOOM: the version of the save being read (3: v1.1-v1.6, 4: v1.7)
+extern int savegame_version;
+
 void P_ArchivePlayers (void);
 void P_UnArchivePlayers (void);
 void P_ArchiveWorld (void);
 void P_UnArchiveWorld (void);
+void P_ArchiveWorldBoom (void);		// RDOOM: version 4
+void P_UnArchiveWorldBoom (void);
 void P_ArchiveThinkers (void);
 void P_UnArchiveThinkers (void);
 void P_ArchiveSpecials (void);

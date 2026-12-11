@@ -73,6 +73,9 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 
 #include "g_game.h"
 #include "umapinfo.h"	// RDOOM
+#include "p_boom.h"	// RDOOM: Boom demos
+static int demo_rules = -1;	// RDOOM: the next G_InitNew's (a demo's)
+#include "m_random.h"
 
 
 // RDOOM: the savegame buffer is sized for the level (P_ArchiveSize): the
@@ -86,7 +89,10 @@ void M_StartMessage (char* string, void* routine, boolean input);
 // RDOOM: savegames hold raw 64-bit structures; bump this whenever their
 // layout changes so that older saves are refused instead of misread.
 // (Was "version 110".) Must fit VERSIONSIZE (16) bytes.
-#define RDOOM_SAVEVERSION	"rdoom save 3"	// 3: 8-byte padding
+#define RDOOM_SAVEVERSION	"rdoom save 5"	// 3: 8-byte padding
+						// 5: Boom (v1.7; 4 was
+						// its development images')
+#define RDOOM_SAVEVERSION3	"rdoom save 3"	// still read (p_saveg.c)
 
 
 
@@ -136,6 +142,7 @@ int             consoleplayer;          // player taking events and displaying
 int             displayplayer;          // view being displayed 
 int             gametic; 
 int             levelstarttic;          // gametic at level start 
+int             basetic;                // RDOOM: see A_Tracer
 int             totalkills, totalitems, totalsecret;    // for intermission 
  
 char            demoname[32]; 
@@ -577,6 +584,9 @@ void G_DoLoadLevel (void)
     G_SetSky ();
 
     levelstarttic = gametic;        // for time calculation
+    // RDOOM: Boom counts the Revenant tracer's tic from each level start
+    if (!demo_compatibility)
+	basetic = gametic;
     
     if (wipegamestate == GS_LEVEL) 
 	wipegamestate = -1;             // force a wipe 
@@ -1428,6 +1438,15 @@ void G_DoLoadGame (void)
     // RDOOM: vanilla returned silently on a bad version (the menu just
     // closed, and the buffer was never freed) and read a too-short file
     // past its end. Say why instead.
+    // RDOOM: version 3 saves (v1.1 to v1.6) still load: their structures
+    // are those of today without the Boom fields (see p_saveg.c)
+    savegame_version = 5;
+    if (length >= SAVEHEADERSIZE && memcmp (save_p, vcheck, VERSIONSIZE))
+    {
+	memset (vcheck,0,sizeof(vcheck));
+	sprintf (vcheck,RDOOM_SAVEVERSION3);
+	savegame_version = 3;
+    }
     if (length < SAVEHEADERSIZE
 	|| memcmp (save_p, vcheck, VERSIONSIZE)) 
     {
@@ -1466,6 +1485,7 @@ void G_DoLoadGame (void)
     // dearchive all the modifications
     P_UnArchivePlayers (); 
     P_UnArchiveWorld (); 
+    P_UnArchiveWorldBoom ();	// RDOOM: version 4
     P_UnArchiveThinkers (); 
     P_UnArchiveSpecials (); 
  
@@ -1539,6 +1559,7 @@ void G_DoSaveGame (void)
  
     P_ArchivePlayers (); 
     P_ArchiveWorld (); 
+    P_ArchiveWorldBoom ();	// RDOOM
     P_ArchiveThinkers (); 
     P_ArchiveSpecials (); 
 	 
@@ -1652,6 +1673,17 @@ G_InitNew
 	 && ( gamemode != commercial) )
       map = 9; 
 		 
+    // RDOOM: the rules: a demo's (set by G_DoPlayDemo), else the game's
+    if (demo_rules >= 0)
+	G_SetBoomCompatibility (demo_rules);
+    else
+    {
+	G_SetBoomCompatibility (game_boom);
+	P_BoomDefaultOptions ();
+	boom_demo = 0;
+	rngseed = 1993;
+    }
+    demo_rules = -1;
     M_ClearRandom (); 
 	 
     if (skill == sk_nightmare || respawnparm )
@@ -1749,6 +1781,16 @@ void G_RecordDemo (char* name)
     int             i; 
     int				maxsize;
 	
+    // RDOOM: a recording is written in the original format, which plays
+    // back by the original rules: a game played by Boom's isn't recorded
+    // (writing Boom's own format may come later)
+    if (game_boom)
+    {
+	fprintf (stderr, "G_RecordDemo: this game is played by Boom's rules; "
+		 "recording them isn't supported yet (not recording)\n");
+	return;
+    }
+
     usergame = false; 
     strcpy (demoname, name); 
     strcat (demoname, ".lmp"); 
@@ -1764,8 +1806,10 @@ void G_RecordDemo (char* name)
  
  
 void G_BeginRecording (void) 
-{ 
+{
     int             i; 
+
+    basetic = gametic;	// RDOOM: see A_Tracer
 		
     demo_p = demobuffer;
 	
@@ -1803,17 +1847,77 @@ void G_DoPlayDemo (void)
 	 
     gameaction = ga_nothing; 
     demobuffer = demo_p = W_CacheLumpName (defdemoname, PU_STATIC); 
+    basetic = gametic;	// RDOOM: see A_Tracer
     // RDOOM: the released 1.9 IWADs carry v1.9 demos (version byte 109).
     // linuxdoom 1.10 plays them identically, so accept both; otherwise the
     // title-screen attract demos never run.
     i = *demo_p++;
-    if (i != VERSION && i != 109)
+    boom_demo = 0;
+    // RDOOM: the title screen skips demos of versions it can't play
+    // (MBF's 203 and later ports'), rather than stopping on them
+    if (i != VERSION && i != 109 && (i < 200 || i > 202)
+	&& !singledemo && !timingdemo)
+    {
+      gameaction = ga_nothing;
+      Z_ChangeTag (demobuffer, PU_CACHE);
+      D_AdvanceDemo ();
+      return;
+    }
+    if (i >= 200 && i <= 202)
+    {
+	// RDOOM: Boom's demos (versions 2.00 to 2.02, PrBoom+'s
+	// G_ReadDemoHeader): a signature, whether old rules were on, the
+	// usual fields, 64 bytes of options (the random seed among them),
+	// then 32 players
+	int compat, j;
+	const byte* opt;
+
+	demo_p += 6;			// signature
+	compat = *demo_p++;
+	skill = *demo_p++;
+	episode = *demo_p++;
+	map = *demo_p++;
+	deathmatch = *demo_p++;
+	consoleplayer = *demo_p++;
+	opt = demo_p;
+	// Boom's options (PrBoom+'s G_ReadOptions)
+	monsters_remember = opt[0];
+	variable_friction = opt[1];
+	weapon_recoil = opt[2];
+	allow_pushers = opt[3];
+	player_bobbing = opt[5];
+	demo_insurance = opt[9];
+	if (demo_insurance)
+	    fprintf (stderr, "G_DoPlayDemo: this demo uses Boom's \"demo "
+		     "insurance\" (a random number stream per kind of roll),\n"
+		     "which isn't supported: it will go out of sync\n");
+	respawnparm = opt[6];
+	fastparm = opt[7];
+	nomonsters = opt[8];
+	rngseed = (unsigned)opt[10] << 24 | opt[11] << 16 | opt[12] << 8 | opt[13];
+	demo_p += 64;
+	if (i == 200)
+	    demo_p += 256 - 64;		// (killough 6/3/98)
+	for (j = 0; j < 32; j++)
+	{
+	    if (j < MAXPLAYERS)
+		playeringame[j] = demo_p[j];
+	}
+	demo_p += 32;
+	boom_demo = 1;
+	// Boom 2.00 and 2.01 had slightly different rules (PrBoom+'s
+	// boom_201_compatibility: stuck doors and stairs)
+	demo_rules = compat ? 0 : i < 202 ? 201 : 1;
+    }
+    else if (i != VERSION && i != 109)
     {
       fprintf( stderr, "Demo is from a different game version (%d)!\n", i);
       gameaction = ga_nothing;
       return;
     }
-    
+    else
+    {
+    demo_rules = 0;	// RDOOM: vanilla demos, vanilla rules (as PrBoom+)
     skill = *demo_p++; 
     episode = *demo_p++; 
     map = *demo_p++; 
@@ -1825,6 +1929,7 @@ void G_DoPlayDemo (void)
 	
     for (i=0 ; i<MAXPLAYERS ; i++) 
 	playeringame[i] = *demo_p++; 
+    }
     if (playeringame[1]) 
     { 
 	netgame = true; 
@@ -1883,6 +1988,11 @@ boolean G_CheckDemoStatus (void)
 			 
 	Z_ChangeTag (demobuffer, PU_CACHE); 
 	demoplayback = false; 
+	// RDOOM: a demo had its own rules (and Boom's seed): the game's again
+	boom_demo = 0;
+	G_SetBoomCompatibility (game_boom);
+	P_BoomDefaultOptions ();
+	rngseed = 1993;
 	netdemo = false;
 	netgame = false;
 	deathmatch = false;

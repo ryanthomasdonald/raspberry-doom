@@ -29,6 +29,7 @@ static const char rcsid[] = "$Id: r_main.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 
 
 #include <stdlib.h>
+#include <stddef.h>
 #include <math.h>
 
 
@@ -115,6 +116,8 @@ fixed_t*		finecosine = &finesine[FINEANGLES/4];
 
 lighttable_t*		scalelight[LIGHTLEVELS][MAXLIGHTSCALE];
 lighttable_t*		scalelightfixed[MAXLIGHTSCALE];
+// RDOOM: the colormap set zlight and scalelight point into (Boom, 242)
+static lighttable_t*	tablebase;	// the set zlight/scalelight point into
 lighttable_t*		zlight[LIGHTLEVELS][MAXLIGHTZ];
 
 // bumped light from gun blasts
@@ -126,6 +129,7 @@ void (*colfunc) (void);
 void (*basecolfunc) (void);
 void (*fuzzcolfunc) (void);
 void (*transcolfunc) (void);
+void (*tlcolfunc) (void);	// RDOOM: Boom's translucency
 void (*spanfunc) (void);
 
 
@@ -409,6 +413,11 @@ R_PointToDist
 	dy = temp;
     }
 	
+    // RDOOM: the viewer exactly on the point (vanilla indexed past the
+    // table: FixedDiv (0, 0) overflows), as PrBoom+
+    if (!dx)
+	return 0;
+
     angle = (tantoangle[ FixedDiv(dy,dx)>>DBITS ]+ANG90) >> ANGLETOFINESHIFT;
 
     // use as cosine
@@ -638,7 +647,7 @@ void R_InitLightTables (void)
 	    if (level >= NUMCOLORMAPS)
 		level = NUMCOLORMAPS-1;
 
-	    zlight[i][j] = colormaps + level*256;
+	    zlight[i][j] = (tablebase ? tablebase : colormaps) + level*256;
 	}
     }
 }
@@ -706,6 +715,7 @@ void R_ExecuteSetViewSize (void)
 	colfunc = basecolfunc = R_DrawColumn;
 	fuzzcolfunc = R_DrawFuzzColumn;
 	transcolfunc = R_DrawTranslatedColumn;
+	tlcolfunc = R_DrawTLColumn;
 	spanfunc = R_DrawSpan;
     }
     else
@@ -713,6 +723,7 @@ void R_ExecuteSetViewSize (void)
 	colfunc = basecolfunc = R_DrawColumnLow;
 	fuzzcolfunc = R_DrawFuzzColumn;
 	transcolfunc = R_DrawTranslatedColumn;
+	tlcolfunc = R_DrawTLColumnLow;
 	spanfunc = R_DrawSpanLow;
     }
 
@@ -758,7 +769,7 @@ void R_ExecuteSetViewSize (void)
 	    if (level >= NUMCOLORMAPS)
 		level = NUMCOLORMAPS-1;
 
-	    scalelight[i][j] = colormaps + level*256;
+	    scalelight[i][j] = (tablebase ? tablebase : colormaps) + level*256;
 	}
     }
 }
@@ -828,6 +839,32 @@ R_PointInSubsector
 
 
 //
+// RDOOM: draw with another set of colormaps (Boom's, type 242). The light
+// tables point into the set in use; they are moved to the new one.
+//
+
+void R_SetFullColormap (lighttable_t* cm)
+{
+    ptrdiff_t	d;
+    int		i, j;
+
+    if (!tablebase)
+	tablebase = colormaps;
+    fullcolormap = cm;
+    if (cm == tablebase)
+	return;
+    d = cm - tablebase;
+    for (i = 0; i < LIGHTLEVELS; i++)
+    {
+	for (j = 0; j < MAXLIGHTZ; j++)
+	    zlight[i][j] += d;
+	for (j = 0; j < MAXLIGHTSCALE; j++)
+	    scalelight[i][j] += d;
+    }
+    tablebase = cm;
+}
+
+//
 // R_SetupFrame
 //
 void R_SetupFrame (player_t* player)
@@ -847,10 +884,28 @@ void R_SetupFrame (player_t* player)
 	
     sscount = 0;
 	
+    // RDOOM: Boom's colormaps (killough 3/20/98): the viewer's sector
+    // can tint the view (type 242: under water, above the ceiling...)
+    {
+	int	cm = 0;
+	sector_t* sec = player->mo->subsector->sector;
+
+	if (sec->heightsec != -1)
+	{
+	    const sector_t* s = &sectors[sec->heightsec];
+
+	    cm = viewz < s->floorheight ? s->bottommap
+		: viewz > s->ceilingheight ? s->topmap : s->midmap;
+	    if (cm < 0 || cm >= numcolormaps)
+		cm = 0;
+	}
+	R_SetFullColormap (colormaplist[cm]);
+    }
+
     if (player->fixedcolormap)
     {
 	fixedcolormap =
-	    colormaps
+	    fullcolormap
 	    + player->fixedcolormap*256*sizeof(lighttable_t);
 	
 	walllights = scalelightfixed;

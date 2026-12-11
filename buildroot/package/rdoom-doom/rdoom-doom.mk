@@ -9,7 +9,7 @@ RDOOM_DOOM_SITE = $(BR2_EXTERNAL_RASPBERRY_DOOM_PATH)/../DOOM/linuxdoom-1.10
 RDOOM_DOOM_SITE_METHOD = local
 RDOOM_DOOM_LICENSE = GPL-2.0
 RDOOM_DOOM_LICENSE_FILES = LICENSE.TXT
-RDOOM_DOOM_DEPENDENCIES = libdrm alsa-lib fluidsynth host-pkgconf
+RDOOM_DOOM_DEPENDENCIES = libdrm alsa-lib fluidsynth zlib host-pkgconf
 
 # The engine, its licence and the platform layer live in different
 # directories of the repository; bring them into the build directory.

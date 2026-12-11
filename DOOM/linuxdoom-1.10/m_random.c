@@ -23,6 +23,11 @@
 
 static const char rcsid[] = "$Id: m_random.c,v 1.1 1997/02/03 22:45:11 b1 Exp $";
 
+#include <stdio.h>
+#include <stdlib.h>
+#include "m_random.h"
+#include "p_boom.h"	// RDOOM: demo_compatibility
+
 
 //
 // M_Random
@@ -53,11 +58,56 @@ unsigned char rndtable[256] = {
 int	rndindex = 0;
 int	prndindex = 0;
 
+// RDOOM: Boom's random numbers (killough 2/16/98, 3/26/98, from
+// PrBoom+), used under Boom rules: a seeded linear congruential generator
+// (Boom-format demos carry the seed). This is Boom's "pr_all_in_one"
+// class, which every game call uses when demo insurance is off.
+unsigned	rngseed = 1993;
+static unsigned	boomseed;
+#define PR_ALL_IN_ONE	49	// (its number in Boom's list of classes)
+
 // Which one is deterministic?
 int P_Random (void)
 {
+    // RDOOM: tests: RDOOM_RNGLOG=from,to lists each call's caller
+    {
+	extern int leveltime;
+	static int lf = -2, lt;
+	if (lf == -2)
+	{
+	    char* e = getenv ("RDOOM_RNGLOG");
+	    lf = -1;
+	    if (e)
+		sscanf (e, "%d,%d", &lf, &lt);
+	}
+	if (lf >= 0 && leveltime >= lf && leveltime <= lt)
+	    printf ("RNG tic %d from %p\n", leveltime, __builtin_return_address (0));
+    }
     prndindex = (prndindex+1)&0xff;
+    if (!demo_compatibility)
+    {
+	unsigned b = boomseed;
+
+	boomseed = b * 1664525u + 221297u + PR_ALL_IN_ONE*2;
+	return (b >> 20) & 255;
+    }
     return rndtable[prndindex];
+}
+
+// RDOOM: the random state, for savegames (vanilla didn't keep it: a
+// loaded game rolled differently from the saved one)
+void M_GetRandomState (int st[3])
+{
+    st[0] = rndindex;
+    st[1] = prndindex;
+    st[2] = (int)boomseed;
+}
+
+void M_SetRandomState (const int st[3])
+{
+    rndindex = st[0] & 0xff;
+    prndindex = st[1] & 0xff;
+    boomseed = (unsigned)st[2];
 }
 
 int M_Random (void)
@@ -68,7 +118,14 @@ int M_Random (void)
 
 void M_ClearRandom (void)
 {
+    unsigned	seed = rngseed*2+1;
+    int		i;
+
     rndindex = prndindex = 0;
+    // RDOOM: Boom seeds each of its 51 classes in turn; ours is the last
+    for (i = 0; i <= PR_ALL_IN_ONE; i++)
+	seed *= 69069u;
+    boomseed = seed;
 }
 
 

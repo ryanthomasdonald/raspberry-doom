@@ -32,9 +32,18 @@ rcsid[] = "$Id: p_tick.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 
 // State.
 #include "doomstat.h"
+#include "m_random.h"	// RDOOM
 #include "r_state.h"
 
 byte*		save_p;
+int		savegame_version = 5;	// RDOOM: of the save being read
+
+// RDOOM: a structure as version 3 saves hold it: today's, up to its
+// first Boom field (rounded up to its alignment, as sizeof was)
+#include <stddef.h>
+#define V3SIZE(type, field)	((offsetof(type, field) + 7) & ~(size_t)7)
+#define SAVESIZE(type, field)	(savegame_version < 4 ? V3SIZE(type, field) \
+				 : sizeof(type))
 
 
 // RDOOM: bounds for loading. G_DoLoadGame sets save_end to the end of the
@@ -93,6 +102,11 @@ size_t P_ArchiveSize (void)
     biggest = MAXOF (biggest, sizeof(lightflash_t));
     biggest = MAXOF (biggest, sizeof(strobe_t));
     biggest = MAXOF (biggest, sizeof(glow_t));
+    biggest = MAXOF (biggest, sizeof(fireflicker_t));	// RDOOM: and Boom's
+    biggest = MAXOF (biggest, sizeof(elevator_t));
+    biggest = MAXOF (biggest, sizeof(scroll_t));
+    biggest = MAXOF (biggest, sizeof(pusher_t));
+    biggest = MAXOF (biggest, sizeof(friction_t));
 
     n = 0;
     for (th = thinkercap.next ; th != &thinkercap ; th = th->next)
@@ -101,6 +115,8 @@ size_t P_ArchiveSize (void)
     return MAXPLAYERS * (SAVEALIGN - 1 + sizeof(player_t))	// players
 	+ (size_t)numsectors * 7 * sizeof(short)		// world
 	+ (size_t)numlines * 13 * sizeof(short)
+	+ SAVEALIGN + (size_t)numsectors * 7 * sizeof(fixed_t)	// v4's
+	+ (size_t)numsides * 2 * sizeof(fixed_t) + 5 * sizeof(int)
 	+ n * (1 + SAVEALIGN - 1 + biggest) + 2;		// thinkers, 2 end markers
 }
 
@@ -257,7 +273,7 @@ void P_UnArchiveWorld (void)
 	sec->lightlevel = *get++;
 	sec->special = *get++;		// needed?
 	sec->tag = *get++;		// needed?
-	sec->specialdata = 0;
+	sec->floordata = sec->ceilingdata = sec->lightingdata = NULL;
 	sec->soundtarget = 0;
     }
     
@@ -284,6 +300,81 @@ void P_UnArchiveWorld (void)
 
 
 
+
+
+//
+// RDOOM: version 4 adds Boom's moving parts of the world, at full
+// precision (vanilla's whole units above round them): heights (floors
+// can stop between units in Boom maps), scrolled flat offsets, the
+// automap's memory of secrets, and wall offsets (scrollers).
+//
+void P_ArchiveWorldBoom (void)
+{
+    int		i;
+    fixed_t*	put;
+
+    PADSAVEP();
+    put = (fixed_t *)save_p;
+    for (i = 0; i < numsectors; i++)
+    {
+	*put++ = sectors[i].floorheight;
+	*put++ = sectors[i].ceilingheight;
+	*put++ = sectors[i].floor_xoffs;
+	*put++ = sectors[i].floor_yoffs;
+	*put++ = sectors[i].ceiling_xoffs;
+	*put++ = sectors[i].ceiling_yoffs;
+	*put++ = sectors[i].oldspecial;
+    }
+    for (i = 0; i < numsides; i++)
+    {
+	*put++ = sides[i].textureoffset;
+	*put++ = sides[i].rowoffset;
+    }
+    M_GetRandomState (put);	// the random numbers' state
+    put += 3;
+    // the Revenant tracer's phase (A_Tracer), and MUSINFO's track
+    {
+	extern int gametic, basetic;
+	*put++ = (gametic - basetic) & 3;
+    }
+    *put++ = P_MusInfoCurrent ();
+    save_p = (byte *)put;
+}
+
+void P_UnArchiveWorldBoom (void)
+{
+    int		i;
+    fixed_t*	get;
+
+    if (savegame_version < 4)
+	return;
+    PADSAVEP();
+    P_SaveNeed (((size_t)numsectors * 7 + (size_t)numsides * 2 + 5) * sizeof(fixed_t));
+    get = (fixed_t *)save_p;
+    for (i = 0; i < numsectors; i++)
+    {
+	sectors[i].floorheight = *get++;
+	sectors[i].ceilingheight = *get++;
+	sectors[i].floor_xoffs = *get++;
+	sectors[i].floor_yoffs = *get++;
+	sectors[i].ceiling_xoffs = *get++;
+	sectors[i].ceiling_yoffs = *get++;
+	sectors[i].oldspecial = *get++;
+    }
+    for (i = 0; i < numsides; i++)
+    {
+	sides[i].textureoffset = *get++;
+	sides[i].rowoffset = *get++;
+    }
+    M_SetRandomState (get);
+    get += 3;
+    {
+	extern int gametic, basetic;
+	basetic = gametic - (*get++ & 3);
+    }
+    P_MusInfoRestore (*get++);
+    save_p = (byte *)get;
+}
 
 
 //
@@ -373,6 +464,7 @@ void P_ArchiveThinkers (void)
 	    mobj->state = (state_t *)(mobj->state - states);
 	    mobj->target = P_SavedRef (mobj->target);	// RDOOM
 	    mobj->tracer = P_SavedRef (mobj->tracer);
+	    mobj->lastenemy = P_SavedRef (mobj->lastenemy);	// v4
 	    
 	    if (mobj->player)
 		mobj->player = (player_t *)((mobj->player-players) + 1);
@@ -404,17 +496,17 @@ static void P_LinkTargets (mobj_t **loaded, intptr_t *saved, int n)
     for (i = 0; i < n; i++)
     {
 	if (i + 1 < n)
-	    ptrindex[m++] = (P_PtrIndex) { saved[4*(i+1)+2], i };
+	    ptrindex[m++] = (P_PtrIndex) { saved[5*(i+1)+2], i };
 	if (i > 0)
-	    ptrindex[m++] = (P_PtrIndex) { saved[4*(i-1)+3], i };
+	    ptrindex[m++] = (P_PtrIndex) { saved[5*(i-1)+3], i };
     }
     numptrindex = m;
     qsort (ptrindex, numptrindex, sizeof(*ptrindex), P_ComparePtr);
 
     for (i = 0; i < n; i++)
-	for (k = 0; k < 2; k++)
+	for (k = 0; k < 3; k++)		// target, tracer, lastenemy
 	{
-	    intptr_t	v = saved[4*i+k];
+	    intptr_t	v = saved[5*i + (k == 2 ? 4 : k)];
 	    int		j = -1;
 	    want += v != 0;
 	    if (v < 0 && v >= -(intptr_t) n)
@@ -425,8 +517,10 @@ static void P_LinkTargets (mobj_t **loaded, intptr_t *saved, int n)
 	    {
 		if (k == 0)
 		    loaded[i]->target = loaded[j];
-		else
+		else if (k == 1)
 		    loaded[i]->tracer = loaded[j];
+		else
+		    loaded[i]->lastenemy = loaded[j];
 		got++;
 	    }
 	}
@@ -462,7 +556,7 @@ void P_UnArchiveThinkers (void)
 
     // RDOOM: the things read, and what each saved (see P_ArchiveThinkers)
     mobj_t**	loaded = NULL;
-    intptr_t*	saved = NULL;	// per thing: target, tracer, prev, next
+    intptr_t*	saved = NULL;	// per thing: target, tracer, prev, next, lastenemy
     int		nloaded = 0, maxloaded = 0;
 	
     // read in saved thinkers
@@ -481,27 +575,41 @@ void P_UnArchiveThinkers (void)
 	  case tc_mobj:
 	    PADSAVEP();
 	    mobj = Z_Malloc (sizeof(*mobj), PU_LEVEL, NULL);
-	    P_SaveNeed (sizeof(*mobj));
-	memcpy (mobj, save_p, sizeof(*mobj));
-	    save_p += sizeof(*mobj);
+	    {
+		size_t size = SAVESIZE (mobj_t, touching_sectorlist);
+
+		memset (mobj, 0, sizeof(*mobj));
+		P_SaveNeed (size);
+		memcpy (mobj, save_p, size);
+		save_p += size;
+	    }
+	    // RDOOM: Boom's: rebuilt (sector nodes) or new (friction)
+	    mobj->touching_sectorlist = NULL;
+	    if (!mobj->friction)
+	    {
+		mobj->friction = ORIG_FRICTION;
+		mobj->movefactor = ORIG_FRICTION_FACTOR;
+	    }
 	    mobj->state = &states[P_SaveIndex ((intptr_t)mobj->state, NUMSTATES)];
 	    // RDOOM: target and tracer are linked once all are read
 	    if (nloaded == maxloaded)
 	    {
 		maxloaded = maxloaded ? maxloaded * 2 : 256;
 		loaded = realloc (loaded, maxloaded * sizeof(*loaded));
-		saved = realloc (saved, maxloaded * 4 * sizeof(*saved));
+		saved = realloc (saved, maxloaded * 5 * sizeof(*saved));
 		if (!loaded || !saved)
 		    I_Error ("P_UnArchiveThinkers: out of memory");
 	    }
 	    loaded[nloaded] = mobj;
-	    saved[4*nloaded] = (intptr_t) mobj->target;
-	    saved[4*nloaded+1] = (intptr_t) mobj->tracer;
-	    saved[4*nloaded+2] = (intptr_t) mobj->thinker.prev;
-	    saved[4*nloaded+3] = (intptr_t) mobj->thinker.next;
+	    saved[5*nloaded] = (intptr_t) mobj->target;
+	    saved[5*nloaded+1] = (intptr_t) mobj->tracer;
+	    saved[5*nloaded+2] = (intptr_t) mobj->thinker.prev;
+	    saved[5*nloaded+3] = (intptr_t) mobj->thinker.next;
+	    saved[5*nloaded+4] = (intptr_t) mobj->lastenemy;	// RDOOM: v4
 	    nloaded++;
 	    mobj->target = NULL;
 	    mobj->tracer = NULL;
+	    mobj->lastenemy = NULL;
 	    if (mobj->player)
 	    {
 		mobj->player = &players[P_SaveIndex ((intptr_t)mobj->player-1, MAXPLAYERS)];
@@ -526,6 +634,8 @@ void P_UnArchiveThinkers (void)
 
 //
 // P_ArchiveSpecials
+// RDOOM: PrBoom+'s (Boom's thinkers too). The numbers are those of
+// vanilla's saves first: version 3 saves read as they were.
 //
 enum
 {
@@ -536,139 +646,161 @@ enum
     tc_flash,
     tc_strobe,
     tc_glow,
-    tc_endspecials
+    tc_endspecials,
+    // RDOOM: version 4's
+    tc_elevator,	// Boom
+    tc_scroll,
+    tc_pusher,
+    tc_friction,
+    tc_flicker,		// fire flicker (vanilla never saved them)
+} specials_e;
 
-} specials_e;	
+// A structure into the save, its sector pointer as a number
+#define SAVE_THINKER(tc, type, src)				\
+    (*save_p++ = (tc), PADSAVEP(), memcpy (save_p, (src), sizeof(type)), \
+     save_p += sizeof(type), (type *)(save_p - sizeof(type)))
 
-
-
-//
-// Things to handle:
-//
-// T_MoveCeiling, (ceiling_t: sector_t * swizzle), - active list
-// T_VerticalDoor, (vldoor_t: sector_t * swizzle),
-// T_MoveFloor, (floormove_t: sector_t * swizzle),
-// T_LightFlash, (lightflash_t: sector_t * swizzle),
-// T_StrobeFlash, (strobe_t: sector_t *),
-// T_Glow, (glow_t: sector_t *),
-// T_PlatRaise, (plat_t: sector_t *), - active list
-//
 void P_ArchiveSpecials (void)
 {
     thinker_t*		th;
-    ceiling_t*		ceiling;
-    vldoor_t*		door;
-    floormove_t*	floor;
-    plat_t*		plat;
-    lightflash_t*	flash;
-    strobe_t*		strobe;
-    glow_t*		glow;
-    int			i;
-	
+
     // save off the current thinkers
     for (th = thinkercap.next ; th != &thinkercap ; th=th->next)
     {
 	if (th->function.acv == (actionf_v)NULL)
 	{
-	    for (i = 0; i < maxceilings;i++)
-		if (activeceilings[i] == (ceiling_t *)th)
-		    break;
-	    
-	    if (i<maxceilings)
-	    {
-		*save_p++ = tc_ceiling;
-		PADSAVEP();
-		ceiling = (ceiling_t *)save_p;
-		memcpy (ceiling, th, sizeof(*ceiling));
-		save_p += sizeof(*ceiling);
-		ceiling->sector = (sector_t *)(ceiling->sector - sectors);
-	    }
+	    // in stasis: a stopped ceiling or plat on its active list
+	    platlist_t*		pl;
+	    ceilinglist_t*	cl;
+
+	    for (pl = activeplats; pl; pl = pl->next)
+		if (pl->plat == (plat_t *)th)
+		    goto plat;
+	    for (cl = activeceilings; cl; cl = cl->next)
+		if (cl->ceiling == (ceiling_t *)th)
+		    goto ceiling;
 	    continue;
 	}
-			
+
 	if (th->function.acp1 == (actionf_p1)T_MoveCeiling)
 	{
-	    *save_p++ = tc_ceiling;
-	    PADSAVEP();
-	    ceiling = (ceiling_t *)save_p;
-	    memcpy (ceiling, th, sizeof(*ceiling));
-	    save_p += sizeof(*ceiling);
+	    ceiling_t*	ceiling;
+	  ceiling:
+	    ceiling = SAVE_THINKER (tc_ceiling, ceiling_t, th);
 	    ceiling->sector = (sector_t *)(ceiling->sector - sectors);
+	    ceiling->list = NULL;
 	    continue;
 	}
-			
+
 	if (th->function.acp1 == (actionf_p1)T_VerticalDoor)
 	{
-	    *save_p++ = tc_door;
-	    PADSAVEP();
-	    door = (vldoor_t *)save_p;
-	    memcpy (door, th, sizeof(*door));
-	    save_p += sizeof(*door);
+	    vldoor_t*	door = SAVE_THINKER (tc_door, vldoor_t, th);
+
 	    door->sector = (sector_t *)(door->sector - sectors);
+	    door->line = (line_t *)(door->line ? door->line - lines : -1);
 	    continue;
 	}
-			
+
 	if (th->function.acp1 == (actionf_p1)T_MoveFloor)
 	{
-	    *save_p++ = tc_floor;
-	    PADSAVEP();
-	    floor = (floormove_t *)save_p;
-	    memcpy (floor, th, sizeof(*floor));
-	    save_p += sizeof(*floor);
+	    floormove_t* floor = SAVE_THINKER (tc_floor, floormove_t, th);
+
 	    floor->sector = (sector_t *)(floor->sector - sectors);
 	    continue;
 	}
-			
+
 	if (th->function.acp1 == (actionf_p1)T_PlatRaise)
 	{
-	    *save_p++ = tc_plat;
-	    PADSAVEP();
-	    plat = (plat_t *)save_p;
-	    memcpy (plat, th, sizeof(*plat));
-	    save_p += sizeof(*plat);
+	    plat_t*	plat;
+	  plat:
+	    plat = SAVE_THINKER (tc_plat, plat_t, th);
 	    plat->sector = (sector_t *)(plat->sector - sectors);
+	    plat->list = NULL;
 	    continue;
 	}
-			
+
 	if (th->function.acp1 == (actionf_p1)T_LightFlash)
 	{
-	    *save_p++ = tc_flash;
-	    PADSAVEP();
-	    flash = (lightflash_t *)save_p;
-	    memcpy (flash, th, sizeof(*flash));
-	    save_p += sizeof(*flash);
+	    lightflash_t* flash = SAVE_THINKER (tc_flash, lightflash_t, th);
+
 	    flash->sector = (sector_t *)(flash->sector - sectors);
 	    continue;
 	}
-			
+
 	if (th->function.acp1 == (actionf_p1)T_StrobeFlash)
 	{
-	    *save_p++ = tc_strobe;
-	    PADSAVEP();
-	    strobe = (strobe_t *)save_p;
-	    memcpy (strobe, th, sizeof(*strobe));
-	    save_p += sizeof(*strobe);
+	    strobe_t*	strobe = SAVE_THINKER (tc_strobe, strobe_t, th);
+
 	    strobe->sector = (sector_t *)(strobe->sector - sectors);
 	    continue;
 	}
-			
+
 	if (th->function.acp1 == (actionf_p1)T_Glow)
 	{
-	    *save_p++ = tc_glow;
-	    PADSAVEP();
-	    glow = (glow_t *)save_p;
-	    memcpy (glow, th, sizeof(*glow));
-	    save_p += sizeof(*glow);
+	    glow_t*	glow = SAVE_THINKER (tc_glow, glow_t, th);
+
 	    glow->sector = (sector_t *)(glow->sector - sectors);
 	    continue;
 	}
-    }
-	
-    // add a terminating marker
-    *save_p++ = tc_endspecials;	
 
+	if (th->function.acp1 == (actionf_p1)T_FireFlicker)
+	{
+	    fireflicker_t* flick = SAVE_THINKER (tc_flicker, fireflicker_t, th);
+
+	    flick->sector = (sector_t *)(flick->sector - sectors);
+	    continue;
+	}
+
+	if (th->function.acp1 == (actionf_p1)T_MoveElevator)
+	{
+	    elevator_t*	elevator = SAVE_THINKER (tc_elevator, elevator_t, th);
+
+	    elevator->sector = (sector_t *)(elevator->sector - sectors);
+	    continue;
+	}
+
+	if (th->function.acp1 == (actionf_p1)T_Scroll)
+	{
+	    SAVE_THINKER (tc_scroll, scroll_t, th);
+	    continue;
+	}
+
+	if (th->function.acp1 == (actionf_p1)T_Pusher)
+	{
+	    pusher_t*	pusher = SAVE_THINKER (tc_pusher, pusher_t, th);
+
+	    pusher->source = NULL;	// found again from its sector
+	    continue;
+	}
+
+	if (th->function.acp1 == (actionf_p1)T_Friction)
+	{
+	    SAVE_THINKER (tc_friction, friction_t, th);
+	    continue;
+	}
+    }
+
+    // add a terminating marker
+    *save_p++ = tc_endspecials;
 }
 
+
+// A structure from the save (size: what that save's version wrote)
+static void* P_LoadThinker (size_t size, size_t full)
+{
+    void*	p;
+
+    PADSAVEP();
+    p = Z_Malloc (full, PU_LEVEL, NULL);
+    memset (p, 0, full);
+    P_SaveNeed (size);
+    memcpy (p, save_p, size);
+    save_p += size;
+    return p;
+}
+
+#define LOAD_THINKER(type)	((type *)P_LoadThinker (sizeof(type), sizeof(type)))
+#define LOAD_SECTOR(p)		(p = &sectors[P_SaveIndex ((intptr_t)(p), numsectors)])
 
 //
 // P_UnArchiveSpecials
@@ -676,15 +808,7 @@ void P_ArchiveSpecials (void)
 void P_UnArchiveSpecials (void)
 {
     byte		tclass;
-    ceiling_t*		ceiling;
-    vldoor_t*		door;
-    floormove_t*	floor;
-    plat_t*		plat;
-    lightflash_t*	flash;
-    strobe_t*		strobe;
-    glow_t*		glow;
-	
-	
+
     // read in saved thinkers
     while (1)
     {
@@ -694,102 +818,150 @@ void P_UnArchiveSpecials (void)
 	{
 	  case tc_endspecials:
 	    return;	// end of list
-			
-	  case tc_ceiling:
-	    PADSAVEP();
-	    ceiling = Z_Malloc (sizeof(*ceiling), PU_LEVEL, NULL);
-	    P_SaveNeed (sizeof(*ceiling));
-	memcpy (ceiling, save_p, sizeof(*ceiling));
-	    save_p += sizeof(*ceiling);
-	    ceiling->sector = &sectors[P_SaveIndex ((intptr_t)ceiling->sector, numsectors)];
-	    ceiling->sector->specialdata = ceiling;
 
+	  case tc_ceiling:
+	  {
+	    ceiling_t*	ceiling = P_LoadThinker (SAVESIZE (ceiling_t, oldspeed),
+						 sizeof(ceiling_t));
+
+	    LOAD_SECTOR (ceiling->sector);
+	    ceiling->sector->ceilingdata = ceiling;
 	    if (ceiling->thinker.function.acp1)
 		ceiling->thinker.function.acp1 = (actionf_p1)T_MoveCeiling;
-
 	    P_AddThinker (&ceiling->thinker);
-	    P_AddActiveCeiling(ceiling);
+	    P_AddActiveCeiling (ceiling);
 	    break;
-				
+	  }
+
 	  case tc_door:
-	    PADSAVEP();
-	    door = Z_Malloc (sizeof(*door), PU_LEVEL, NULL);
-	    P_SaveNeed (sizeof(*door));
-	memcpy (door, save_p, sizeof(*door));
-	    save_p += sizeof(*door);
-	    door->sector = &sectors[P_SaveIndex ((intptr_t)door->sector, numsectors)];
-	    door->sector->specialdata = door;
+	  {
+	    vldoor_t*	door = P_LoadThinker (SAVESIZE (vldoor_t, line),
+					      sizeof(vldoor_t));
+
+	    LOAD_SECTOR (door->sector);
+	    if (savegame_version < 4)
+		door->line = NULL;
+	    else
+	    {
+		intptr_t l = (intptr_t)door->line;
+
+		door->line = l >= 0 && l < numlines ? &lines[l] : NULL;
+	    }
+	    door->sector->ceilingdata = door;
 	    door->thinker.function.acp1 = (actionf_p1)T_VerticalDoor;
 	    P_AddThinker (&door->thinker);
 	    break;
-				
+	  }
+
 	  case tc_floor:
-	    PADSAVEP();
-	    floor = Z_Malloc (sizeof(*floor), PU_LEVEL, NULL);
-	    P_SaveNeed (sizeof(*floor));
-	memcpy (floor, save_p, sizeof(*floor));
-	    save_p += sizeof(*floor);
-	    floor->sector = &sectors[P_SaveIndex ((intptr_t)floor->sector, numsectors)];
-	    floor->sector->specialdata = floor;
+	  {
+	    floormove_t* floor = P_LoadThinker (SAVESIZE (floormove_t, oldspecial),
+						sizeof(floormove_t));
+
+	    LOAD_SECTOR (floor->sector);
+	    floor->sector->floordata = floor;
 	    floor->thinker.function.acp1 = (actionf_p1)T_MoveFloor;
 	    P_AddThinker (&floor->thinker);
 	    break;
-				
-	  case tc_plat:
-	    PADSAVEP();
-	    plat = Z_Malloc (sizeof(*plat), PU_LEVEL, NULL);
-	    P_SaveNeed (sizeof(*plat));
-	memcpy (plat, save_p, sizeof(*plat));
-	    save_p += sizeof(*plat);
-	    plat->sector = &sectors[P_SaveIndex ((intptr_t)plat->sector, numsectors)];
-	    plat->sector->specialdata = plat;
+	  }
 
+	  case tc_plat:
+	  {
+	    plat_t*	plat = P_LoadThinker (SAVESIZE (plat_t, list),
+					      sizeof(plat_t));
+
+	    LOAD_SECTOR (plat->sector);
+	    plat->sector->floordata = plat;
 	    if (plat->thinker.function.acp1)
 		plat->thinker.function.acp1 = (actionf_p1)T_PlatRaise;
-
 	    P_AddThinker (&plat->thinker);
-	    P_AddActivePlat(plat);
+	    P_AddActivePlat (plat);
 	    break;
-				
+	  }
+
 	  case tc_flash:
-	    PADSAVEP();
-	    flash = Z_Malloc (sizeof(*flash), PU_LEVEL, NULL);
-	    P_SaveNeed (sizeof(*flash));
-	memcpy (flash, save_p, sizeof(*flash));
-	    save_p += sizeof(*flash);
-	    flash->sector = &sectors[P_SaveIndex ((intptr_t)flash->sector, numsectors)];
+	  {
+	    lightflash_t* flash = LOAD_THINKER (lightflash_t);
+
+	    LOAD_SECTOR (flash->sector);
 	    flash->thinker.function.acp1 = (actionf_p1)T_LightFlash;
 	    P_AddThinker (&flash->thinker);
 	    break;
-				
+	  }
+
 	  case tc_strobe:
-	    PADSAVEP();
-	    strobe = Z_Malloc (sizeof(*strobe), PU_LEVEL, NULL);
-	    P_SaveNeed (sizeof(*strobe));
-	memcpy (strobe, save_p, sizeof(*strobe));
-	    save_p += sizeof(*strobe);
-	    strobe->sector = &sectors[P_SaveIndex ((intptr_t)strobe->sector, numsectors)];
+	  {
+	    strobe_t*	strobe = LOAD_THINKER (strobe_t);
+
+	    LOAD_SECTOR (strobe->sector);
 	    strobe->thinker.function.acp1 = (actionf_p1)T_StrobeFlash;
 	    P_AddThinker (&strobe->thinker);
 	    break;
-				
+	  }
+
 	  case tc_glow:
-	    PADSAVEP();
-	    glow = Z_Malloc (sizeof(*glow), PU_LEVEL, NULL);
-	    P_SaveNeed (sizeof(*glow));
-	memcpy (glow, save_p, sizeof(*glow));
-	    save_p += sizeof(*glow);
-	    glow->sector = &sectors[P_SaveIndex ((intptr_t)glow->sector, numsectors)];
+	  {
+	    glow_t*	glow = LOAD_THINKER (glow_t);
+
+	    LOAD_SECTOR (glow->sector);
 	    glow->thinker.function.acp1 = (actionf_p1)T_Glow;
 	    P_AddThinker (&glow->thinker);
 	    break;
-				
+	  }
+
+	  case tc_flicker:
+	  {
+	    fireflicker_t* flick = LOAD_THINKER (fireflicker_t);
+
+	    LOAD_SECTOR (flick->sector);
+	    flick->thinker.function.acp1 = (actionf_p1)T_FireFlicker;
+	    P_AddThinker (&flick->thinker);
+	    break;
+	  }
+
+	  case tc_elevator:
+	  {
+	    elevator_t*	elevator = LOAD_THINKER (elevator_t);
+
+	    LOAD_SECTOR (elevator->sector);
+	    elevator->sector->floordata = elevator;
+	    elevator->sector->ceilingdata = elevator;
+	    elevator->thinker.function.acp1 = (actionf_p1)T_MoveElevator;
+	    P_AddThinker (&elevator->thinker);
+	    break;
+	  }
+
+	  case tc_scroll:
+	  {
+	    scroll_t*	scroll = LOAD_THINKER (scroll_t);
+
+	    scroll->thinker.function.acp1 = (actionf_p1)T_Scroll;
+	    P_AddThinker (&scroll->thinker);
+	    break;
+	  }
+
+	  case tc_pusher:
+	  {
+	    pusher_t*	pusher = LOAD_THINKER (pusher_t);
+
+	    pusher->thinker.function.acp1 = (actionf_p1)T_Pusher;
+	    pusher->source = P_GetPushThing (pusher->affectee);
+	    P_AddThinker (&pusher->thinker);
+	    break;
+	  }
+
+	  case tc_friction:
+	  {
+	    friction_t*	friction = LOAD_THINKER (friction_t);
+
+	    friction->thinker.function.acp1 = (actionf_p1)T_Friction;
+	    P_AddThinker (&friction->thinker);
+	    break;
+	  }
+
 	  default:
 	    I_Error ("P_UnarchiveSpecials:Unknown tclass %i "
 		     "in savegame",tclass);
 	}
-	
     }
-
 }
-

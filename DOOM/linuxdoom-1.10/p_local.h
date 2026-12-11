@@ -210,12 +210,30 @@ extern	line_t*		ceilingline;
 
 boolean P_CheckPosition (mobj_t *thing, fixed_t x, fixed_t y);
 boolean P_TryMove (mobj_t* thing, fixed_t x, fixed_t y);
+extern boolean	tm_dropoff;	// RDOOM: P_TryMove may go over dropoffs
 boolean P_TeleportMove (mobj_t* thing, fixed_t x, fixed_t y);
+void	P_CalcHeight (player_t* player);	// RDOOM: p_user.c
+int	P_GetMoveFactor (mobj_t* mo);		// RDOOM: Boom's (p_mobj.c)
+
+// RDOOM: MUSINFO (p_musinfo.c)
+void	P_MusInfoLevel (const char* mapname);
+boolean	P_MusInfoThing (int type, fixed_t x, fixed_t y);
+void	P_MusInfoTicker (void);
+int	P_MusInfoCurrent (void);		// RDOOM: savegames
+void	P_MusInfoRestore (int changer);
+
+// RDOOM: Boom's sector nodes (p_secnode.c)
+extern msecnode_t*	sector_list;
+void	P_InitSecnodes (void);
+void	P_DelSeclist (msecnode_t* node);
+void	P_CreateSecNodeList (mobj_t* thing, fixed_t x, fixed_t y);
 void	P_SlideMove (mobj_t* mo);
 boolean P_CheckSight (mobj_t* t1, mobj_t* t2);
 void 	P_UseLines (player_t* player);
 
 boolean P_ChangeSector (sector_t* sector, boolean crunch);
+boolean P_CheckSector (sector_t* sector, boolean crunch);	// RDOOM: Boom's
+boolean Check_Sides (mobj_t* actor, fixed_t x, fixed_t y);	// RDOOM: Boom
 
 extern mobj_t*	linetarget;	// who got hit (or NULL)
 

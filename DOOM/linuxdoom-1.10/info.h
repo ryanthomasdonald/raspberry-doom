@@ -167,6 +167,7 @@ typedef enum
     SPR_BRS1,
     SPR_TLMP,
     SPR_TLP2,
+    SPR_TNT1,		// RDOOM: Boom's invisible sprite (no pictures)
     NUMSPRITES
 
 } spritenum_t;
@@ -1140,6 +1141,7 @@ typedef enum
     S_TECH2LAMP2,
     S_TECH2LAMP3,
     S_TECH2LAMP4,
+    S_TNT1,		// RDOOM: Boom's invisible state
     NUMSTATES
 } statenum_t;
 
@@ -1298,6 +1300,8 @@ typedef enum {
     MT_MISC84,
     MT_MISC85,
     MT_MISC86,
+    MT_PUSH,		// RDOOM: Boom's point pusher (5001)
+    MT_PULL,		//  and puller (5002)
     NUMMOBJTYPES
 
 } mobjtype_t;

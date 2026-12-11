@@ -47,7 +47,8 @@ static const char rcsid[] = "$Id: d_main.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include "doomdef.h"
 #include "doomstat.h"
 #include "deh.h"	// RDOOM
-#include "umapinfo.h"	// RDOOM
+#include "umapinfo.h"
+void P_DetectBoom (void);	// RDOOM: p_boom.c	// RDOOM
 
 #include "dstrings.h"
 #include "sounds.h"
@@ -719,6 +720,17 @@ static boolean AddIWAD (char* path)
     if (mode == indetermined)
 	return false;
     gamemode = mode;
+    // RDOOM: Final DOOM's executable differs a little in play (Lost Souls
+    // bounce off floors), told apart by file name as PrBoom+ does
+    gamemission = doom;
+    if (mode == commercial)
+    {
+	const char*	base = strrchr (path, '/');
+
+	base = base ? base + 1 : path;
+	gamemission = !strcasecmp (base, "tnt.wad") ? pack_tnt
+		    : !strcasecmp (base, "plutonia.wad") ? pack_plut : doom2;
+    }
     D_AddFile (path);
     return true;
 }
@@ -1285,6 +1297,7 @@ void D_DoomMain (void)
     D_SetSaveDir ();
     DEH_Init ();	// RDOOM: DEHACKED lumps and -deh files
     UMI_Init ();	// RDOOM: UMAPINFO lumps
+    P_DetectBoom ();	// RDOOM: Boom maps in the add-ons: Boom's rules
     
 
     // Check for -file in shareware

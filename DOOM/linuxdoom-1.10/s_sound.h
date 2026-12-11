@@ -49,6 +49,7 @@ S_Init
 //  determines music if any, changes music.
 //
 void S_Start(void);
+void S_LevelMusic (void);	// RDOOM: the level's own music
 
 
 //

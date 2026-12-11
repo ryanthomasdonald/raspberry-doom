@@ -19,34 +19,40 @@ printf "LIMIT visplanes %d (vanilla 128)\n", numvisplanes
 printf "LIMIT drawsegs %d (vanilla 256)\n", ds_p - drawsegs
 printf "LIMIT vissprites %d (vanilla 128)\n", vissprite_p - vissprites
 printf "LIMIT openings %d (vanilla 20480)\n", lastopening - openings
-printf "LIMIT scrollers %d (vanilla 64)\n", numlinespecials
-
-# 800 moving floors and 800 crushers
-call P_CrossSpecialLine(0, 0, players[0].mo)
-call P_CrossSpecialLine(25, 0, players[0].mo)
+# (v1.7.0: scrolling walls are scroller thinkers, as in Boom)
 set $n = 0
-set $i = 0
-while $i < maxplats
-  if activeplats[$i] != 0
+set $t = thinkercap.next
+while $t != &thinkercap
+  if $t->function.acp1 == (actionf_p1)T_Scroll
     set $n = $n + 1
   end
-  set $i = $i + 1
+  set $t = $t->next
+end
+printf "LIMIT scrollers %d (vanilla 64)\n", $n
+
+# 800 moving floors and 800 crushers
+call P_CrossSpecialLine(&lines[0], 0, players[0].mo, 0)
+call P_CrossSpecialLine(&lines[25], 0, players[0].mo, 0)
+# (v1.7.0: the active lists are PrBoom+'s linked lists)
+set $n = 0
+set $p = activeplats
+while $p != 0
+  set $n = $n + 1
+  set $p = $p->next
 end
 printf "LIMIT plats %d (vanilla 30)\n", $n
 set $n = 0
-set $i = 0
-while $i < maxceilings
-  if activeceilings[$i] != 0
-    set $n = $n + 1
-  end
-  set $i = $i + 1
+set $p = activeceilings
+while $p != 0
+  set $n = $n + 1
+  set $p = $p->next
 end
 printf "LIMIT ceilings %d (vanilla 30)\n", $n
 
 # 24 switches pressed at once
 set $i = 1
 while $i <= 24
-  call P_UseSpecialLine(players[0].mo, &lines[$i], 0)
+  call P_UseSpecialLine(players[0].mo, &lines[$i], 0, 0)
   set $i = $i + 1
 end
 set $n = 0

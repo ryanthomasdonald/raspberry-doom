@@ -45,6 +45,7 @@ rcsid[] = "$Id: p_enemy.c,v 1.5 1997/02/03 22:45:11 b1 Exp $";
 // Data.
 #include "sounds.h"
 #include "umapinfo.h"	// RDOOM
+#include "p_boom.h"	// RDOOM
 
 
 
@@ -319,9 +320,14 @@ boolean P_Move (mobj_t*	actor)
 	    // if the special is not a door
 	    // that can be opened,
 	    // return false
-	    if (P_UseSpecialLine (actor, ld,0))
+	    if (P_UseSpecialLine (actor, ld, 0, false))
 		good = true;
 	}
+	// RDOOM: Boom 2.02 (jff 8/13/98): a monster that opened a door
+	// doesn't always count it as a move, so it can't get stuck in
+	// the door track (comp_doorstuck)
+	if (good && !demo_compatibility)
+	    return P_Random() & 3;
 	return good;
     }
     else
@@ -518,10 +524,19 @@ P_LookForPlayers
 	if (!playeringame[actor->lastlook])
 	    continue;
 			
-	if (c++ == 2
+	// RDOOM: Boom rules look at every player (killough 2/15/98,
+	// 9/9/98), and fall back on the last enemy (as PrBoom+)
+	if (c++ == (demo_compatibility || !monsters_remember ? 2 : MAXPLAYERS)
 	    || actor->lastlook == stop)
 	{
 	    // done looking
+	    if (!demo_compatibility && monsters_remember && actor->lastenemy
+		&& actor->lastenemy->health > 0)
+	    {
+		actor->target = actor->lastenemy;
+		actor->lastenemy = NULL;
+		return true;
+	    }
 	    return false;	
 	}
 	
@@ -590,13 +605,31 @@ void A_KeenDie (mobj_t* mo)
     }
 
     junk.tag = 666;
-    EV_DoDoor(&junk,open);
+    EV_DoDoor(&junk,openDoor);
 }
 
 
 //
 // ACTION ROUTINES
 //
+
+//
+// RDOOM: Boom's P_LookForTargets (killough 9/5/98, without MBF's
+// friends): the players, else the last enemy if it still lives
+//
+boolean P_LookForTargets (mobj_t* actor, boolean allaround)
+{
+    if (P_LookForPlayers (actor, allaround))
+	return true;
+    if (!demo_compatibility && monsters_remember && actor->lastenemy
+	&& actor->lastenemy->health > 0)
+    {
+	actor->target = actor->lastenemy;
+	actor->lastenemy = NULL;
+	return true;
+    }
+    return false;
+}
 
 //
 // A_Look
@@ -624,7 +657,7 @@ void A_Look (mobj_t* actor)
     }
 	
 	
-    if (!P_LookForPlayers (actor, false) )
+    if (!P_LookForTargets (actor, false) )	// RDOOM: Boom's
 	return;
 		
     // go into chase state
@@ -706,7 +739,7 @@ void A_Chase (mobj_t*	actor)
 	|| !(actor->target->flags&MF_SHOOTABLE))
     {
 	// look for a new target
-	if (P_LookForPlayers(actor,true))
+	if (P_LookForTargets(actor,true))	// RDOOM: Boom's
 	    return; 	// got a new target
 	
 	P_SetMobjState (actor, actor->info->spawnstate);
@@ -1027,7 +1060,11 @@ void A_Tracer (mobj_t* actor)
     mobj_t*	dest;
     mobj_t*	th;
 		
-    if (gametic & 3)
+    // RDOOM: vanilla tested gametic, which starts anywhere for the title
+    // screen's demos (a Revenant put them out of sync); counted from the
+    // demo's start instead, as PrBoom+ does (and from each level's
+    // start under Boom rules)
+    if ((gametic - basetic) & 3)
 	return;
     
     // spawn a puff of smoke behind the rocket		
@@ -1149,9 +1186,27 @@ boolean PIT_VileCheck (mobj_t*	thing)
 		
     corpsehit = thing;
     corpsehit->momx = corpsehit->momy = 0;
-    corpsehit->height <<= 2;
-    check = P_CheckPosition (corpsehit, corpsehit->x, corpsehit->y);
-    corpsehit->height >>= 2;
+    if (comp[comp_vile])
+    {
+	corpsehit->height <<= 2;
+	check = P_CheckPosition (corpsehit, corpsehit->x, corpsehit->y);
+	corpsehit->height >>= 2;
+    }
+    else
+    {
+	// RDOOM: Boom rules test the monster's real size (no "ghosts"
+	// raised from crushed gibs)
+	int	height = corpsehit->height;
+	int	radius = corpsehit->radius;
+
+	corpsehit->height = corpsehit->info->height;
+	corpsehit->radius = corpsehit->info->radius;
+	corpsehit->flags |= MF_SOLID;
+	check = P_CheckPosition (corpsehit, corpsehit->x, corpsehit->y);
+	corpsehit->height = height;
+	corpsehit->radius = radius;
+	corpsehit->flags &= ~MF_SOLID;
+    }
 
     if (!check)
 	return true;		// doesn't fit here
@@ -1212,7 +1267,13 @@ void A_VileChase (mobj_t* actor)
 		    info = corpsehit->info;
 		    
 		    P_SetMobjState (corpsehit,info->raisestate);
-		    corpsehit->height <<= 2;
+		    if (comp[comp_vile])
+			corpsehit->height <<= 2;
+		    else
+		    {
+			corpsehit->height = info->height;	// RDOOM: Boom
+			corpsehit->radius = info->radius;
+		    }
 		    corpsehit->flags = info->flags;
 		    corpsehit->health = info->spawnhealth;
 		    corpsehit->target = NULL;
@@ -1462,6 +1523,9 @@ A_PainShootSkull
     int		count;
     thinker_t*	currentthinker;
 
+    // RDOOM: Boom rules have no 20-skull limit
+    if (comp[comp_pain])
+    {
     // count total number of skull currently on the level
     count = 0;
 
@@ -1478,6 +1542,7 @@ A_PainShootSkull
     // don't spit another one
     if (count > 20)
 	return;
+    }
 
 
     // okay, there's playe for another one
@@ -1491,7 +1556,26 @@ A_PainShootSkull
     y = actor->y + FixedMul (prestep, finesine[an]);
     z = actor->z + 8*FRACUNIT;
 		
-    newmobj = P_SpawnMobj (x , y, z, MT_SKULL);
+    if (comp[comp_skull])
+	newmobj = P_SpawnMobj (x , y, z, MT_SKULL);
+    else
+    {
+	// RDOOM: Boom rules don't spit a Lost Soul through a wall or a
+	// blocking line, and kill one that lands outside its sector's
+	// floor-to-ceiling span.
+	if (Check_Sides (actor, x, y))
+	    return;
+
+	newmobj = P_SpawnMobj (x, y, z, MT_SKULL);
+
+	if (newmobj->z > newmobj->subsector->sector->ceilingheight
+	    - newmobj->height
+	    || newmobj->z < newmobj->subsector->sector->floorheight)
+	{
+	    P_DamageMobj (newmobj, actor, actor, 10000);
+	    return;
+	}
+    }
 
     // Check for movements.
     if (!P_TryMove (newmobj, newmobj->x, newmobj->y))
@@ -1643,8 +1727,8 @@ static void A_UmiBossDeath (mobj_t* mo, const umi_map_t* umi)
 	    short special = lines[0].special, tag = lines[0].tag;
 	    lines[0].special = umi->boss[k].special;
 	    lines[0].tag = umi->boss[k].tag;
-	    if (!P_UseSpecialLine (players[i].mo, &lines[0], 0))
-		P_CrossSpecialLine (0, 0, players[i].mo);
+	    if (!P_UseSpecialLine (players[i].mo, &lines[0], 0, true))
+		P_CrossSpecialLine (&lines[0], 0, players[i].mo, true);
 	    lines[0].special = special;
 	    lines[0].tag = tag;
 	}
@@ -2032,7 +2116,7 @@ void A_SpawnFly (mobj_t* mo)
 	type = MT_BRUISER;		
 
     newmobj	= P_SpawnMobj (targ->x, targ->y, targ->z, type);
-    if (P_LookForPlayers (newmobj, true) )
+    if (P_LookForTargets (newmobj, true) )	// RDOOM: Boom's
 	P_SetMobjState (newmobj, newmobj->info->seestate);
 	
     // telefrag anything in this spot

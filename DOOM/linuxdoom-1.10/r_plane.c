@@ -87,6 +87,7 @@ static void HashPlane (visplane_t* pl)
 	hashhead[h] = pl;
     hashtail[h] = pl;
 }
+static fixed_t	plane_xoffs, plane_yoffs;	// RDOOM: the plane being drawn's
 visplane_t*		floorplane;
 visplane_t*		ceilingplane;
 
@@ -190,8 +191,8 @@ R_MapPlane
 	
     length = FixedMul (distance,distscale[x1]);
     angle = (viewangle + xtoviewangle[x1])>>ANGLETOFINESHIFT;
-    ds_xfrac = viewx + FixedMul(finecosine[angle], length);
-    ds_yfrac = -viewy - FixedMul(finesine[angle], length);
+    ds_xfrac = viewx + FixedMul(finecosine[angle], length) + plane_xoffs;
+    ds_yfrac = -viewy - FixedMul(finesine[angle], length) + plane_yoffs;
 
     if (fixedcolormap)
 	ds_colormap = fixedcolormap;
@@ -308,6 +309,7 @@ void R_OpeningRoom (int need)
 #undef REBASE
 }
 
+
 //
 // R_FindPlane
 //
@@ -315,11 +317,13 @@ visplane_t*
 R_FindPlane
 ( fixed_t	height,
   int		picnum,
-  int		lightlevel )
+  int		lightlevel,
+  fixed_t	xoffs,
+  fixed_t	yoffs )
 {
     visplane_t*	check;
 	
-    if (picnum == skyflatnum)
+    if (picnum == skyflatnum || (picnum & PL_SKYFLAT))	// RDOOM: Boom's skies
     {
 	height = 0;			// all skys map together
 	lightlevel = 0;
@@ -330,7 +334,9 @@ R_FindPlane
     {
 	if (height == check->height
 	    && picnum == check->picnum
-	    && lightlevel == check->lightlevel)
+	    && lightlevel == check->lightlevel
+	    && xoffs == check->xoffs
+	    && yoffs == check->yoffs)
 	{
 	    return check;
 	}
@@ -340,6 +346,8 @@ R_FindPlane
     check->height = height;
     check->picnum = picnum;
     check->lightlevel = lightlevel;
+    check->xoffs = xoffs;
+    check->yoffs = yoffs;
     HashPlane (check);
     check->minx = SCREENWIDTH;
     check->maxx = -1;
@@ -400,21 +408,27 @@ R_CheckPlane
 	return pl;		
     }
 	
-    // make a new visplane
-    {
-	visplane_t*	np = NewVisplane ();
-	np->height = pl->height;
-	np->picnum = pl->picnum;
-	np->lightlevel = pl->lightlevel;
-	HashPlane (np);
-	pl = np;
-    }
-    pl->minx = start;
-    pl->maxx = stop;
+    return R_DupPlane (pl, start, stop);	// make a new visplane
+}
 
-    memset (pl->top,0xff,SCREENWIDTH*sizeof(pl->top[0]));	// (VP_NONE)
-		
-    return pl;
+//
+// R_DupPlane (cph 2003/04/18, from PrBoom+): a new, empty visplane with
+// pl's key, for the columns start..stop
+//
+visplane_t* R_DupPlane (visplane_t* pl, int start, int stop)
+{
+    visplane_t*	np = NewVisplane ();
+
+    np->height = pl->height;
+    np->picnum = pl->picnum;
+    np->lightlevel = pl->lightlevel;
+    np->xoffs = pl->xoffs;
+    np->yoffs = pl->yoffs;
+    HashPlane (np);
+    np->minx = start;
+    np->maxx = stop;
+    memset (np->top,0xff,SCREENWIDTH*sizeof(np->top[0]));	// (VP_NONE)
+    return np;
 }
 
 
@@ -475,16 +489,34 @@ void R_DrawPlanes (void)
 
 	
 	// sky flat
-	if (pl->picnum == skyflatnum)
+	if (pl->picnum == skyflatnum || (pl->picnum & PL_SKYFLAT))
 	{
+	    int		texture = skytexture;
+	    angle_t	an = viewangle, flip = 0;
+
 	    dc_iscale = pspriteiscale>>detailshift;
 	    
 	    // Sky is allways drawn full bright,
 	    //  i.e. colormaps[0] is used.
 	    // Because of this hack, sky is not affected
 	    //  by INVUL inverse mapping.
-	    dc_colormap = colormaps;
+	    dc_colormap = fullcolormap;	// RDOOM: Boom's colormap (242)
 	    dc_texturemid = skytexturemid;
+
+	    // RDOOM: Boom's sky transfers (MBF, killough 10/98): the sky
+	    // is the upper texture of a type 271/272 line's first side,
+	    // its offsets turn and raise it; 271 flips it as Doom does
+	    if (pl->picnum & PL_SKYFLAT)
+	    {
+		const line_t* l = &lines[pl->picnum & ~PL_SKYFLAT];
+		const side_t* sd = &sides[l->sidenum[0]];
+
+		texture = texturetranslation[sd->toptexture];
+		an += sd->textureoffset;
+		dc_texturemid = sd->rowoffset - 28*FRACUNIT;
+		flip = l->special == 272 ? 0u : ~0u;
+	    }
+	    dc_texheight = textureheight[texture]>>FRACBITS;	// RDOOM: tall skies
 	    for (x=pl->minx ; x <= pl->maxx ; x++)
 	    {
 		dc_yl = pl->top[x];
@@ -492,9 +524,9 @@ void R_DrawPlanes (void)
 
 		if (dc_yl <= dc_yh)
 		{
-		    angle = (viewangle + xtoviewangle[x])>>ANGLETOSKYSHIFT;
+		    angle = ((an + xtoviewangle[x])^flip)>>ANGLETOSKYSHIFT;
 		    dc_x = x;
-		    dc_source = R_GetColumn(skytexture, angle);
+		    dc_source = R_GetColumn(texture, angle);
 		    colfunc ();
 		}
 	    }
@@ -507,6 +539,8 @@ void R_DrawPlanes (void)
 				   PU_STATIC);
 	
 	planeheight = abs(pl->height-viewz);
+	plane_xoffs = pl->xoffs;	// RDOOM: Boom's scrolling flats
+	plane_yoffs = pl->yoffs;
 	light = (pl->lightlevel >> LIGHTSEGSHIFT)+extralight;
 
 	if (light >= LIGHTLEVELS)

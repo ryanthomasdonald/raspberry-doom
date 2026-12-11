@@ -43,7 +43,14 @@ extern byte*		dc_source;
 // The span blitting interface.
 // Hook in assembler or system specific BLT
 //  here.
+extern int	dc_texheight;	// RDOOM: rows before the texture repeats
 void 	R_DrawColumn (void);
+
+// RDOOM: Boom's translucency (type 260 lines, TRANSLUCENT things)
+extern byte*	tranmap;
+byte*		R_MainTranmap (void);
+void		R_DrawTLColumn (void);
+void		R_DrawTLColumnLow (void);
 void 	R_DrawColumnLow (void);
 
 // The Spectre/Invisibility effect.

@@ -326,6 +326,7 @@ static const struct { const char *name; int bit; } deh_bits[] = {
     {"PICKUP", MF_PICKUP}, {"NOCLIP", MF_NOCLIP}, {"SLIDE", MF_SLIDE},
     {"FLOAT", MF_FLOAT}, {"TELEPORT", MF_TELEPORT}, {"MISSILE", MF_MISSILE},
     {"DROPPED", MF_DROPPED}, {"SHADOW", MF_SHADOW}, {"NOBLOOD", MF_NOBLOOD},
+    {"TRANSLUCENT", MF_TRANSLUCENT},	// RDOOM: Boom's
     {"CORPSE", MF_CORPSE}, {"INFLOAT", MF_INFLOAT},
     {"COUNTKILL", MF_COUNTKILL}, {"COUNTITEM", MF_COUNTITEM},
     {"SKULLFLY", MF_SKULLFLY}, {"NOTDMATCH", MF_NOTDMATCH},
@@ -458,7 +459,6 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
     int		unknown_strings = 0;
     char	first_unknown[32] = "";
 
-    (void) scope;
     while (DEH_Line (&r, line, sizeof(line)))
     {
 	char *s = DEH_Trim (line);
@@ -593,6 +593,13 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 		    if (DEH_StateField (key) && !DEH_ValidState (&r, v))
 			break;
 		    *(int *) ((byte *) &mobjinfo[index] + deh_thing[i].offset) = v;
+		    // (only patches for every episode: a scoped one's
+		    // changes are undone outside its episodes)
+		    if (!strcasecmp (key, "Bits") && !scope)
+		    {
+			extern boolean deh_bitsset[NUMMOBJTYPES];
+			deh_bitsset[index] = true;	// RDOOM: see r_things.c
+		    }
 		    break;
 		}
 	    if (i == COUNT(deh_thing))

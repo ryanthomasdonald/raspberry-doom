@@ -14,14 +14,15 @@ group, **X.0.0** a milestone.
 | v1.3.0 | Smooth motion at 60 Hz (+ multi-core scaler) |
 | v1.4.0 | Hi-res rendering |
 | v1.5.0 | Launcher upgrades (menu revamp) |
-| v1.6.0 | Add-ons: Sigil II, UMAPINFO, DEHACKED, limit-removing maps, mod folders |
-| v1.7.0 | Boom compatibility |
+| v1.6.0 | Add-ons: Sigil II, UMAPINFO, DEHACKED, limit-removing maps, mod folders (released; first Pi 5 image) |
+| v1.7.0 | Boom compatibility (in progress) |
 | v1.8.0 | Hardening: optimisations, loose ends |
 | **v2.0.0** | **LAN multiplayer** |
 
 After v2.0.0: gamepad support; two keys per action; multiplayer
-improvements (see v2.0.0). Back burner: testing the Pi 5 image (v1.6.0)
-on hardware, and the Touch Display 2 on it. Patches
+improvements (see v2.0.0). Every release ships two images, Pi 4 and
+Pi 5 (the Pi 5's verified by the user with v1.6.0). Back burner: the
+Touch Display 2 on the Pi 5. Patches
 whenever convenient: see "v1.x.y" below.
 
 ---
@@ -312,7 +313,8 @@ survives reboots; switching soundfonts brings back each one's level.
 **Goal**: community add-ons go on the card as downloaded (unzipped, one
 folder each) and play; SIGIL II becomes episode 6 of The Ultimate Doom.
 
-*Built on `claude/v1.6-addons`: all six work items done and checked on the
+*Released (#15, #16, tag on `f3802e4`), with the first Pi 5 image.
+Built on `claude/v1.6-addons`: all six work items done and checked on the
 host against the user's set (kept in the scratchpad) on Freedoom 1/2
 (free, BSD) as base games: Deus Vult MAP05 (blockmap rebuilt), Eternal
 Doom (its own sprites and status bar), AV MAP20 with its fix and patch
@@ -405,12 +407,66 @@ and Deus Vult play from folders dropped in as downloaded.
 **Goal**: the Boom-format add-ons most of today's community maps use
 (Speed of Doom, Community Chest 2, Ancient Aliens in the user's set).
 
-**Work** (outline, to plan after v1.6.0): generalized linedef and
-sector specials; Boom line/sector extras (scrollers, friction, pushers,
-transfers: 242 fake floors, 260 translucency, 271/272 skies); ANIMATED
-and SWITCHES lumps; extended nodes (XNOD/ZNOD); MBF additions (code
-pointers, friends), MBF21 if the lift allows; Classic mode stays
-vanilla-exact for vanilla maps (demo tests).
+*Built on `claude/v1.7-boom` (in progress; checked on the host, not yet
+on a Pi).* The approach: PrBoom+'s special-effects code (`p_spec.c`,
+`p_floor.c`, `p_ceilng.c`, `p_doors.c`, `p_plats.c`, `p_lights.c`,
+`p_switch.c`, `p_telept.c`, `p_genlin.c`), ported whole: it keeps the
+original rules and Boom's behind a compatibility level, and its original
+rules play vanilla demos in sync. Two levels here (`p_boom.h`): a game
+whose add-ons hold Boom maps (line types past 141, Boom sector bits or
+thing flags; `P_DetectBoom`) gets Boom 2.02's rules, any other game the
+original's. Vanilla demos always play by the original rules.
+
+Done:
+1. Extended nodes: DeePBSP, ZDoom's XNOD and ZNOD (zlib); GL-only nodes
+   refused with a message (the loader marks them ZDOOM ONLY).
+2. Generalized and numbered Boom line types, Boom's separate floor /
+   ceiling / lighting movers, sector flag bits (damage, secret, friction,
+   push), scrollers (all of them, vanilla's 48 included: interpolated in
+   Smooth), Boom 2.02's friction, pushers and MT_PUSH/MT_PULL, silent
+   and line teleporters, elevators; sector touch lists (Boom rules only).
+3. Drawing: fake floors and ceilings (242) with C_START/C_END colormaps,
+   sprites clipped at them; light from other sectors (213, 261); scrolling
+   flats; sky transfers (271, 272); translucent middle textures (260,
+   TRANMAP or one made from the palette) and TRANSLUCENT things; tall
+   textures and skies at their own height; multi-patch see-through
+   textures; patches checked before use.
+4. ANIMATED and SWITCHES lumps (the original tables built in); Boom's
+   thing flags; MUSINFO; UMAPINFO music for DOOM II maps too.
+5. Savegames version 5 (4 in the development images): Boom's thinkers
+   and fields, the random state, the Revenant tracer's phase, MUSINFO's
+   track;
+   version 3 saves (v1.1-v1.6) still load (the same game as in v1.6).
+6. Loader: Boom maps and extended nodes play (no tag); NEEDS MBF21 for a
+   COMPLVL lump asking for it.
+7. Boom-format demos (2.00-2.02) play, on the title screen too (header,
+   Boom's seeded random numbers, 4-bit weapons, the out-of-ammo switch
+   carried in the demo; the header's options: monsters remembering,
+   friction, pushers, recoil, bobbing; 2.00/2.01's own rules). Not:
+   Boom's "demo insurance" (a random stream per kind of roll: a warning),
+   and recording a Boom game (-record says so and doesn't record).
+
+Checked (host): the shareware demos as before; all 8 Freedoom demos and
+the 6 Boom demos in Ancient Aliens and Speed of Doom identical tic for
+tic to dsda-doom 0.27.5 (world state once a second, `RDOOM_STATEHASH`;
+per-tic dumps and random-number callers to find a first difference).
+Fixes found that way: Boom's Lost Soul spawn checks, Arch-Vile corpse
+size, the out-of-ammo switch, monsters remembering their last enemy, and
+one older than Boom: DOOM/DOOM II v1.9 Lost Souls don't bounce off floors
+(the 1.10 source made them; Ultimate/Final DOOM do). Every
+map of the three WADs (97) runs 700 tics under ASan/UBSan (fixes found
+that way: textures read past a patch, flats taken for patches, a line
+without a front side, the viewer exactly on a vertex, MAP33's name, zone
+48MB for Ancient Aliens MAP29); saves on five Boom maps reload exactly;
+`tools/boom/boomtest.py` (a Boom test map and demo) in host-regress.
+
+Not yet (later releases):
+- MBF (code pointers, friends/dogs, MBF's DEHACKED extensions) and MBF21.
+- ZDoom's MAPINFO (Speed of Doom and Ancient Aliens carry one: level
+  names come from their DEHACKED instead; Speed of Doom's MAP33 isn't
+  reachable).
+
+---
 
 ---
 
@@ -525,6 +581,16 @@ both Pis have the best chance (the user's plan, during v1.4.0).
    single digits in High detail on the Pi (user, v1.6.0 testing), as in
    any software renderer; it stays stable and cool. Reasonable maps at
    60 FPS are the goal, not stress tests.
+6. Benchmark: Ancient Aliens' DEMO2 (MAP15, title screen) on the Pi 4 at
+   High detail and 60 FPS dips into the 50s in its big fights (user,
+   v1.7.0 testing; drawing now matches dsda-doom frame for frame). A host
+   profile of the demo: scaler 35% of the main thread, R_DrawSprite 8%
+   (hundreds of sprites clipped against many drawsegs), sight checks
+   about 6% (its maps all ship an empty REJECT, see 5). Same demo, same
+   settings, before and after each change.
+7. Boom loose ends left by v1.7.0's review: Boom's "demo insurance"
+   (needs a random stream per kind of roll, as PrBoom+'s classes), and
+   recording Boom-format demos (-record refuses under Boom rules today).
 
 ---
 

@@ -38,6 +38,10 @@ rcsid[] = "$Id: r_segs.c,v 1.3 1997/01/29 20:10:19 b1 Exp $";
 #include "doomstat.h"
 
 #include "r_local.h"
+#include "p_boom.h"	// RDOOM: demo_compatibility
+#include "w_wad.h"
+#include "z_zone.h"
+#include "r_bsp.h"
 #include "r_sky.h"
 
 
@@ -119,8 +123,23 @@ R_RenderMaskedSegRange
     frontsector = curline->frontsector;
     backsector = curline->backsector;
     texnum = texturetranslation[curline->sidedef->midtexture];
-	
-    lightnum = (frontsector->lightlevel >> LIGHTSEGSHIFT)+extralight;
+
+    // RDOOM: Boom's translucent middle textures (type 260, killough
+    // 4/11/98): the standard table, or a lump named on the line's side
+    if (curline->linedef->tranlump >= 0 && !demo_compatibility)
+    {
+	colfunc = tlcolfunc;
+	tranmap = curline->linedef->tranlump > 0
+	    ? W_CacheLumpNum (curline->linedef->tranlump - 1, PU_CACHE)
+	    : R_MainTranmap ();
+    }
+
+    // RDOOM: the light of Boom's fake sector (242), as PrBoom+ does
+    {
+	static sector_t	tempsec;
+	lightnum = (R_FakeFlat (frontsector, &tempsec, NULL, NULL, false)
+		    ->lightlevel >> LIGHTSEGSHIFT)+extralight;
+    }
 
     if (curline->v1->y == curline->v2->y)
 	lightnum--;
@@ -179,15 +198,15 @@ R_RenderMaskedSegRange
 	    dc_iscale = 0xffffffffu / (unsigned)spryscale;
 	    
 	    // draw the texture
-	    col = (column_t *)( 
-		(byte *)R_GetColumn(texnum,maskedtexturecol[dc_x]) -3);
+	    // RDOOM: posts even where patches overlap (see r_data.c)
+	    col = R_GetMaskedColumn (texnum, maskedtexturecol[dc_x]);
 			
 	    R_DrawMaskedColumn (col);
 	    maskedtexturecol[dc_x] = MAXSHORT;
 	}
 	spryscale += rw_scalestep;
     }
-	
+    colfunc = basecolfunc;	// RDOOM: after translucency
 }
 
 
@@ -289,6 +308,7 @@ void R_RenderSegLoop (void)
 	    dc_yh = yh;
 	    dc_texturemid = rw_midtexturemid;
 	    dc_source = R_GetColumn(midtexture,texturecolumn);
+	    dc_texheight = textureheight[midtexture]>>FRACBITS;	// RDOOM
 	    colfunc ();
 	    ceilingclip[rw_x] = viewheight;
 	    floorclip[rw_x] = -1;
@@ -311,6 +331,7 @@ void R_RenderSegLoop (void)
 		    dc_yh = mid;
 		    dc_texturemid = rw_toptexturemid;
 		    dc_source = R_GetColumn(toptexture,texturecolumn);
+		    dc_texheight = textureheight[toptexture]>>FRACBITS;
 		    colfunc ();
 		    ceilingclip[rw_x] = mid;
 		}
@@ -341,6 +362,7 @@ void R_RenderSegLoop (void)
 		    dc_texturemid = rw_bottomtexturemid;
 		    dc_source = R_GetColumn(bottomtexture,
 					    texturecolumn);
+		    dc_texheight = textureheight[bottomtexture]>>FRACBITS;
 		    colfunc ();
 		    floorclip[rw_x] = mid;
 		}
@@ -521,14 +543,15 @@ R_StoreWallRange
 	    // ds_p->sprtopclip = screenheightarray;
 	}
 		
-	if (backsector->ceilingheight <= frontsector->floorheight)
+	// RDOOM: and behind a door Boom's rules closed (r_bsp.c)
+	if (doorclosed || backsector->ceilingheight <= frontsector->floorheight)
 	{
 	    ds_p->sprbottomclip = negonearray;
 	    ds_p->bsilheight = MAXINT;
 	    ds_p->silhouette |= SIL_BOTTOM;
 	}
 	
-	if (backsector->floorheight >= frontsector->ceilingheight)
+	if (doorclosed || backsector->floorheight >= frontsector->ceilingheight)
 	{
 	    ds_p->sprtopclip = screenheightarray;
 	    ds_p->tsilheight = MININT;
@@ -546,9 +569,16 @@ R_StoreWallRange
 	}
 	
 			
+	// RDOOM: Boom's additions (all neutral in vanilla maps): flat
+	// offsets, fake floors (242: else 2s normals bleed through deep
+	// water) and floor light from another sector (213)
 	if (worldlow != worldbottom 
 	    || backsector->floorpic != frontsector->floorpic
-	    || backsector->lightlevel != frontsector->lightlevel)
+	    || backsector->lightlevel != frontsector->lightlevel
+	    || backsector->floor_xoffs != frontsector->floor_xoffs
+	    || backsector->floor_yoffs != frontsector->floor_yoffs
+	    || frontsector->heightsec != -1
+	    || backsector->floorlightsec != frontsector->floorlightsec)
 	{
 	    markfloor = true;
 	}
@@ -561,7 +591,12 @@ R_StoreWallRange
 			
 	if (worldhigh != worldtop 
 	    || backsector->ceilingpic != frontsector->ceilingpic
-	    || backsector->lightlevel != frontsector->lightlevel)
+	    || backsector->lightlevel != frontsector->lightlevel
+	    || backsector->ceiling_xoffs != frontsector->ceiling_xoffs
+	    || backsector->ceiling_yoffs != frontsector->ceiling_yoffs
+	    || (frontsector->heightsec != -1
+		&& frontsector->ceilingpic != skyflatnum)
+	    || backsector->ceilinglightsec != frontsector->ceilinglightsec)
 	{
 	    markceiling = true;
 	}
@@ -717,11 +752,30 @@ R_StoreWallRange
     }
     
     // render it
+    // RDOOM: from PrBoom+: no plane (Boom's R_Subsector leaves one out)
+    // marks nothing; and when floor and ceiling are the same visplane
+    // (both sky, as with a sky transfer on both), the floor gets its own,
+    // or its marking overwrites the ceiling's and leaves a hall-of-mirrors
+    // hole (cph 2003/04/18)
     if (markceiling)
-	ceilingplane = R_CheckPlane (ceilingplane, rw_x, rw_stopx-1);
-    
+    {
+	if (ceilingplane)
+	    ceilingplane = R_CheckPlane (ceilingplane, rw_x, rw_stopx-1);
+	else
+	    markceiling = false;
+    }
+
     if (markfloor)
-	floorplane = R_CheckPlane (floorplane, rw_x, rw_stopx-1);
+    {
+	if (!floorplane)
+	    markfloor = false;
+	else if (markceiling && ceilingplane == floorplane)
+	    floorplane = R_DupPlane (floorplane, rw_x, rw_stopx-1);
+	else
+	    floorplane = R_CheckPlane (floorplane, rw_x, rw_stopx-1);
+    }
+
+
 
     R_RenderSegLoop ();
 

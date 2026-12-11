@@ -47,7 +47,7 @@ override CFLAGS	+= -std=gnu11 -fsigned-char -fno-strict-aliasing -fcommon -fwrap
 # Track header dependencies: without this, changing a struct in a header
 # leaves stale objects with the old layout (and silently desyncs demos).
 override CFLAGS	+= -MMD -MP
-LIBS		:= -lm -lpthread
+LIBS		:= -lm -lpthread -lz
 ifeq ($(AUDIO),alsa)
 override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags alsa)
 LIBS		+= $(shell $(PKG_CONFIG) --libs alsa)
@@ -65,6 +65,11 @@ endif
 OBJS =					\
 		$(O)/doomdef.o		\
 		$(O)/doomstat.o		\
+		$(O)/m_inflate.o	\
+		$(O)/p_boom.o		\
+		$(O)/p_secnode.o	\
+		$(O)/p_musinfo.o	\
+		$(O)/p_genlin.o		\
 		$(O)/dstrings.o		\
 		$(O)/i_system.o		\
 		$(O)/i_sound_rdoom.o	\

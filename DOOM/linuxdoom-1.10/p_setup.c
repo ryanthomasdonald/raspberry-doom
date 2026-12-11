@@ -28,6 +28,8 @@ rcsid[] = "$Id: p_setup.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
+#include "m_inflate.h"
 
 #include "z_zone.h"
 
@@ -174,6 +176,53 @@ static int P_Index (int i, int n, const char *what)
 }
 
 //
+// RDOOM: one seg's links, shared by the three node formats. Extended
+// nodes (ZDoom's) store no angle or offset: they are computed from the
+// vertices (offset < 0 asks for that).
+//
+static void P_InitSeg (seg_t* li, int v1, int v2, int linedef, int side,
+		       angle_t angle, fixed_t offset, int computed)
+{
+    line_t*	ldef;
+
+    li->v1 = &vertexes[P_Index (v1, numvertexes, "vertex")];
+    li->v2 = &vertexes[P_Index (v2, numvertexes, "vertex")];
+    ldef = &lines[P_Index (linedef, numlines, "linedef")];
+    li->linedef = ldef;
+    side = side ? 1 : 0;
+    if (computed)
+    {
+	vertex_t*	from = side ? ldef->v2 : ldef->v1;
+	double		dx = (double)li->v1->x - from->x;
+	double		dy = (double)li->v1->y - from->y;
+
+	angle = R_PointToAngle2 (li->v1->x, li->v1->y, li->v2->x, li->v2->y);
+	offset = (fixed_t)sqrt (dx*dx + dy*dy);
+    }
+    li->angle = angle;
+    li->offset = offset;
+    li->sidedef = &sides[P_Index (ldef->sidenum[side], numsides, "sidedef")];
+    li->frontsector = li->sidedef->sector;
+    // RDOOM: a two-sided flag without a second sidedef is treated as
+    // one-sided (vanilla read sides[-1])
+    if ((ldef-> flags & ML_TWOSIDED) && ldef->sidenum[side^1] != -1)
+	li->backsector = sides[ldef->sidenum[side^1]].sector;
+    else
+	li->backsector = 0;
+}
+
+static void P_CheckSubsectors (void)
+{
+    int		i;
+
+    // RDOOM: the subsectors must point inside the segs
+    for (i = 0; i < numsubsectors; i++)
+	if (subsectors[i].numlines < 1
+	    || subsectors[i].firstline + subsectors[i].numlines > numsegs)
+	    I_Error ("Map %s: subsector %d's segs past the end", P_MapName (), i);
+}
+
+//
 // P_LoadSegs
 //
 void P_LoadSegs (int lump)
@@ -182,9 +231,6 @@ void P_LoadSegs (int lump)
     int			i;
     mapseg_t*		ml;
     seg_t*		li;
-    line_t*		ldef;
-    int			linedef;
-    int			side;
 	
     numsegs = W_LumpLength (lump) / sizeof(mapseg_t);
     segs = Z_Malloc (numsegs*sizeof(seg_t),PU_LEVEL,0);	
@@ -194,32 +240,12 @@ void P_LoadSegs (int lump)
     ml = (mapseg_t *)data;
     li = segs;
     for (i=0 ; i<numsegs ; i++, li++, ml++)
-    {
-	li->v1 = &vertexes[P_Index (UIDX(ml->v1), numvertexes, "vertex")];
-	li->v2 = &vertexes[P_Index (UIDX(ml->v2), numvertexes, "vertex")];
-					
-	li->angle = (SHORT(ml->angle))<<16;
-	li->offset = (SHORT(ml->offset))<<16;
-	linedef = P_Index (UIDX(ml->linedef), numlines, "linedef");
-	ldef = &lines[linedef];
-	li->linedef = ldef;
-	side = SHORT(ml->side) ? 1 : 0;
-	li->sidedef = &sides[P_Index (ldef->sidenum[side], numsides, "sidedef")];
-	li->frontsector = li->sidedef->sector;
-	// RDOOM: a two-sided flag without a second sidedef is treated as
-	// one-sided (vanilla read sides[-1])
-	if ((ldef-> flags & ML_TWOSIDED) && ldef->sidenum[side^1] != -1)
-	    li->backsector = sides[ldef->sidenum[side^1]].sector;
-	else
-	    li->backsector = 0;
-    }
+	P_InitSeg (li, UIDX(ml->v1), UIDX(ml->v2), UIDX(ml->linedef),
+		   SHORT(ml->side), (SHORT(ml->angle))<<16,
+		   (SHORT(ml->offset))<<16, 0);
 	
     Z_Free (data);
-
-    // RDOOM: the subsectors (loaded first) must point inside the segs
-    for (i = 0; i < numsubsectors; i++)
-	if (subsectors[i].firstline + subsectors[i].numlines > numsegs)
-	    I_Error ("Map %s: subsector %d's segs past the end", P_MapName (), i);
+    P_CheckSubsectors ();
 }
 
 
@@ -281,11 +307,42 @@ void P_LoadSectors (int lump)
 	ss->special = SHORT(ms->special);
 	ss->tag = SHORT(ms->tag);
 	ss->thinglist = NULL;
+	// RDOOM: Boom's fields (PrBoom+'s P_LoadSectors)
+	ss->iSectorID = i;
+	ss->heightsec = -1;		// sector used to get floor and ceiling height
+	ss->floorlightsec = -1;		// sector used to get floor lighting
+	ss->ceilinglightsec = -1;	// sector used to get ceiling lighting
+	ss->bottommap = ss->midmap = ss->topmap = 0;	// dynamic colormaps
+	ss->friction = ORIG_FRICTION;
+	ss->movefactor = ORIG_FRICTION_FACTOR;
+	ss->prevsec = ss->nextsec = -1;
     }
 	
     Z_Free (data);
 }
 
+
+//
+// RDOOM: a vanilla node child (16 bits, 0x8000 = subsector) in the
+// engine's 32-bit form, checked.
+//
+static int P_NodeChild (int c)
+{
+    if (c == 0xffff)
+	return -1;
+    if (c & ML_NF_SUBSECTOR)
+	return P_Index (c & ~ML_NF_SUBSECTOR, numsubsectors, "subsector")
+	    | NF_SUBSECTOR;
+    return P_Index (c, numnodes, "node");
+}
+
+static int P_NodeChild32 (unsigned c)
+{
+    if (c & 0x80000000u)
+	return P_Index (c & 0x7fffffff, numsubsectors, "subsector")
+	    | NF_SUBSECTOR;
+    return P_Index (c, numnodes, "node");
+}
 
 //
 // P_LoadNodes
@@ -314,13 +371,281 @@ void P_LoadNodes (int lump)
 	no->dy = SHORT(mn->dy)<<FRACBITS;
 	for (j=0 ; j<2 ; j++)
 	{
-	    no->children[j] = SHORT(mn->children[j]);
+	    no->children[j] = P_NodeChild (UIDX(mn->children[j]));
 	    for (k=0 ; k<4 ; k++)
 		no->bbox[j][k] = SHORT(mn->bbox[j][k])<<FRACBITS;
 	}
     }
 	
     Z_Free (data);
+}
+
+
+//
+// RDOOM: extended node formats, written by node builders for maps past
+// vanilla's 16-bit limits (as in PrBoom+, from the formats' specs):
+//  - DeePBSP ("xNd4\0\0\0\0" at the start of NODES): 32-bit indices
+//    in SEGS, SSECTORS and NODES.
+//  - ZDoom's XNOD (uncompressed) and ZNOD (zlib), all in NODES: extra
+//    vertices (16.16 fixed), subsectors, segs (no angle or offset),
+//    nodes. SEGS and SSECTORS are empty.
+//
+typedef struct
+{
+    const byte*	p;
+    const byte*	end;
+} rd_t;
+
+static unsigned RD32 (rd_t* r)
+{
+    unsigned	v;
+
+    if (r->end - r->p < 4)
+	I_Error ("Map %s: extended nodes cut short", P_MapName ());
+    v = r->p[0] | r->p[1] << 8 | r->p[2] << 16 | (unsigned)r->p[3] << 24;
+    r->p += 4;
+    return v;
+}
+
+static int RD16 (rd_t* r)	// signed
+{
+    int		v;
+
+    if (r->end - r->p < 2)
+	I_Error ("Map %s: extended nodes cut short", P_MapName ());
+    v = (short)(r->p[0] | r->p[1] << 8);
+    r->p += 2;
+    return v;
+}
+
+static int RD8 (rd_t* r)
+{
+    if (r->end - r->p < 1)
+	I_Error ("Map %s: extended nodes cut short", P_MapName ());
+    return *r->p++;
+}
+
+static void* P_LevelAlloc (size_t n, size_t size, const char* what)
+{
+    void*	p;
+
+    if (n > 0x7fffffff / size)
+	I_Error ("Map %s: too many %s (%u)", P_MapName (), what, (unsigned)n);
+    p = Z_Malloc (n * size + 1, PU_LEVEL, 0);
+    memset (p, 0, n * size);
+    return p;
+}
+
+// One node, vanilla layout but 32-bit children
+static void P_ReadNode (rd_t* r, node_t* no)
+{
+    int		j, k;
+
+    no->x = RD16 (r) << FRACBITS;
+    no->y = RD16 (r) << FRACBITS;
+    no->dx = RD16 (r) << FRACBITS;
+    no->dy = RD16 (r) << FRACBITS;
+    for (j = 0; j < 2; j++)
+	for (k = 0; k < 4; k++)
+	    no->bbox[j][k] = RD16 (r) << FRACBITS;
+    for (j = 0; j < 2; j++)
+	no->children[j] = RD32 (r);	// checked by P_CheckNodes
+}
+
+static void P_CheckNodes (void)
+{
+    int		i, j;
+
+    for (i = 0; i < numnodes; i++)
+	for (j = 0; j < 2; j++)
+	    nodes[i].children[j] = P_NodeChild32 (nodes[i].children[j]);
+}
+
+static void P_LoadDeePBSP (int sslump, int nodelump, int seglump)
+{
+    rd_t	r;
+    byte*	data;
+    int		i;
+
+    data = W_CacheLumpNum (sslump, PU_STATIC);
+    r.p = data;
+    r.end = data + W_LumpLength (sslump);
+    numsubsectors = W_LumpLength (sslump) / 8;
+    subsectors = P_LevelAlloc (numsubsectors, sizeof(subsector_t), "subsectors");
+    for (i = 0; i < numsubsectors; i++)
+    {
+	subsectors[i].numlines = RD32 (&r);
+	subsectors[i].firstline = RD32 (&r);
+    }
+    Z_Free (data);
+
+    data = W_CacheLumpNum (nodelump, PU_STATIC);
+    r.p = data + 8;
+    r.end = data + W_LumpLength (nodelump);
+    numnodes = (W_LumpLength (nodelump) - 8) / 32;
+    nodes = P_LevelAlloc (numnodes, sizeof(node_t), "nodes");
+    for (i = 0; i < numnodes; i++)
+	P_ReadNode (&r, &nodes[i]);
+    Z_Free (data);
+    P_CheckNodes ();
+
+    data = W_CacheLumpNum (seglump, PU_STATIC);
+    r.p = data;
+    r.end = data + W_LumpLength (seglump);
+    numsegs = W_LumpLength (seglump) / 16;
+    segs = P_LevelAlloc (numsegs, sizeof(seg_t), "segs");
+    for (i = 0; i < numsegs; i++)
+    {
+	unsigned	v1 = RD32 (&r), v2 = RD32 (&r);
+	int		angle = RD16 (&r) & 0xffff;
+	int		linedef = RD16 (&r) & 0xffff;
+	int		side = RD16 (&r);
+	int		offset = RD16 (&r) & 0xffff;
+
+	if (v1 > 0x7fffffff || v2 > 0x7fffffff)
+	    I_Error ("Map %s: bad vertex in segs", P_MapName ());
+	P_InitSeg (&segs[i], v1, v2, linedef, side, (angle_t)angle << 16,
+		   offset << 16, 0);
+    }
+    Z_Free (data);
+    P_CheckSubsectors ();
+}
+
+static void P_LoadZNodes (int nodelump)
+{
+    byte*	data = W_CacheLumpNum (nodelump, PU_STATIC);
+    int		len = W_LumpLength (nodelump);
+    byte*	unz = NULL;
+    rd_t	r;
+    unsigned	orgverts, newverts, n, first;
+    int		i;
+
+    if (!memcmp (data, "ZNOD", 4))
+    {
+	size_t	ulen;
+	int	err;
+
+	unz = M_Inflate (data + 4, len - 4, &ulen, &err);
+	if (!unz)
+	    I_Error (err == 2 ? "Map %s: out of memory for nodes"
+		     : "Map %s: compressed nodes are damaged", P_MapName ());
+	r.p = unz;
+	r.end = unz + ulen;
+    }
+    else
+    {
+	r.p = data + 4;
+	r.end = data + len;
+    }
+
+    // vertices: the map's first orgverts, then the builder's
+    orgverts = RD32 (&r);
+    newverts = RD32 (&r);
+    if (orgverts > (unsigned)numvertexes || newverts > 0x1000000)
+	I_Error ("Map %s: bad extended vertices", P_MapName ());
+    if (orgverts + newverts != (unsigned)numvertexes)
+    {
+	vertex_t*	nv = P_LevelAlloc (orgverts + newverts, sizeof(vertex_t),
+					   "vertices");
+
+	memcpy (nv, vertexes, orgverts * sizeof(vertex_t));
+	for (i = 0; i < numlines; i++)
+	{
+	    if (lines[i].v1 - vertexes >= (int)orgverts
+		|| lines[i].v2 - vertexes >= (int)orgverts)
+		I_Error ("Map %s: linedef %d past the extended vertices",
+			 P_MapName (), i);
+	    lines[i].v1 = nv + (lines[i].v1 - vertexes);
+	    lines[i].v2 = nv + (lines[i].v2 - vertexes);
+	}
+	Z_Free (vertexes);
+	vertexes = nv;
+	numvertexes = orgverts + newverts;
+    }
+    for (n = 0; n < newverts; n++)
+    {
+	vertexes[orgverts + n].x = RD32 (&r);
+	vertexes[orgverts + n].y = RD32 (&r);
+    }
+
+    n = RD32 (&r);
+    if (n > 0x1000000)
+	I_Error ("Map %s: bad extended subsectors", P_MapName ());
+    numsubsectors = n;
+    subsectors = P_LevelAlloc (numsubsectors, sizeof(subsector_t), "subsectors");
+    for (i = 0, first = 0; i < numsubsectors; i++)
+    {
+	subsectors[i].firstline = first;
+	subsectors[i].numlines = RD32 (&r);
+	first += subsectors[i].numlines;
+	if (first > 0x1000000)
+	    I_Error ("Map %s: bad extended subsectors", P_MapName ());
+    }
+
+    n = RD32 (&r);
+    if (n != first)
+	I_Error ("Map %s: extended segs miscounted", P_MapName ());
+    numsegs = n;
+    segs = P_LevelAlloc (numsegs, sizeof(seg_t), "segs");
+    for (i = 0; i < numsegs; i++)
+    {
+	unsigned	v1 = RD32 (&r), v2 = RD32 (&r);
+	int		linedef = RD16 (&r) & 0xffff;
+	int		side = RD8 (&r);
+
+	if (v1 > 0x7fffffff || v2 > 0x7fffffff)
+	    I_Error ("Map %s: bad vertex in segs", P_MapName ());
+	P_InitSeg (&segs[i], v1, v2, linedef, side, 0, 0, 1);
+    }
+
+    n = RD32 (&r);
+    if (n > 0x1000000)
+	I_Error ("Map %s: bad extended nodes", P_MapName ());
+    numnodes = n;
+    nodes = P_LevelAlloc (numnodes, sizeof(node_t), "nodes");
+    for (i = 0; i < numnodes; i++)
+	P_ReadNode (&r, &nodes[i]);
+    P_CheckNodes ();
+
+    free (unz);
+    Z_Free (data);
+    P_CheckSubsectors ();
+}
+
+//
+// RDOOM: the BSP in whichever format the map has
+//
+static void P_LoadBSP (int lumpnum)
+{
+    int		nodelump = lumpnum + ML_NODES;
+    int		len = W_LumpLength (nodelump);
+    byte	head[8] = {0};
+
+    if (len >= 8)
+    {
+	byte*	data = W_CacheLumpNum (nodelump, PU_STATIC);
+
+	memcpy (head, data, 8);
+	Z_Free (data);
+    }
+    if (!memcmp (head, "xNd4\0\0\0\0", 8))
+	P_LoadDeePBSP (lumpnum + ML_SSECTORS, nodelump, lumpnum + ML_SEGS);
+    else if (!memcmp (head, "XNOD", 4) || !memcmp (head, "ZNOD", 4))
+	P_LoadZNodes (nodelump);
+    else if (!memcmp (head, "XGL", 3) || !memcmp (head, "ZGL", 3))
+	I_Error ("Map %s has only GL nodes, which this engine can't use.\n"
+		 "Rebuild its nodes (for example with ZDBSP) in a map editor.",
+		 P_MapName ());
+    else if (len < (int)sizeof(mapnode_t)
+	     && W_LumpLength (lumpnum + ML_SSECTORS) < (int)sizeof(mapsubsector_t))
+	I_Error ("Map %s has no nodes: build them in a map editor first.",
+		 P_MapName ());
+    else
+    {
+	P_LoadSubsectors (lumpnum+ML_SSECTORS);
+	P_LoadNodes (lumpnum+ML_NODES);
+	P_LoadSegs (lumpnum+ML_SEGS);
+    }
 }
 
 
@@ -443,6 +768,12 @@ void P_LoadLineDefs (int lump)
 	    ld->bbox[BOXTOP] = v1->y;
 	}
 
+	// RDOOM: Boom's fields (PrBoom+'s P_LoadLineDefs)
+	ld->iLineID = i;
+	ld->tranlump = -1;		// no translucency by default
+	ld->soundorg.x = ld->bbox[BOXLEFT] / 2 + ld->bbox[BOXRIGHT] / 2;
+	ld->soundorg.y = ld->bbox[BOXTOP] / 2 + ld->bbox[BOXBOTTOM] / 2;
+
 	ld->sidenum[0] = UIDX(mld->sidenum[0]);
 	ld->sidenum[1] = UIDX(mld->sidenum[1]);
 	for (int s = 0; s < 2; s++)
@@ -450,6 +781,25 @@ void P_LoadLineDefs (int lump)
 		ld->sidenum[s] = -1;
 	    else
 		P_Index (ld->sidenum[s], numsides, "sidedef");
+	// RDOOM: a line without a front side gets sidedef 0, with a note, as
+	// in Boom (killough 11/98; Ancient Aliens MAP21 has one)
+	if (ld->sidenum[0] == -1)
+	{
+	    printf ("P_LoadLineDefs: map %s line %d has no front side\n",
+		    P_MapName (), i);
+	    ld->sidenum[0] = 0;
+	    ld->frontsector = sides[0].sector;
+	}
+
+	// RDOOM: Boom's: the special overloads its first side's texture
+	// names (see P_LoadSideDefs2)
+	if (ld->sidenum[0] != -1 && ld->special)
+	    sides[ld->sidenum[0]].special = ld->special;
+
+	// RDOOM: a two-sided flag without a second sidedef is cleared, as
+	// in Boom (code testing the flag then reads the missing back side)
+	if (ld->sidenum[1] == -1)
+	    ld->flags &= ~ML_TWOSIDED;
 
 	if (ld->sidenum[0] != -1)
 	    ld->frontsector = sides[ld->sidenum[0]].sector;
@@ -487,12 +837,104 @@ void P_LoadSideDefs (int lump)
     {
 	sd->textureoffset = SHORT(msd->textureoffset)<<FRACBITS;
 	sd->rowoffset = SHORT(msd->rowoffset)<<FRACBITS;
-	sd->toptexture = R_TextureNumForName(msd->toptexture);
-	sd->bottomtexture = R_TextureNumForName(msd->bottomtexture);
-	sd->midtexture = R_TextureNumForName(msd->midtexture);
 	sd->sector = &sectors[P_Index (UIDX(msd->sector), numsectors, "sector")];
+	// RDOOM: textures in P_LoadSideDefs2, once the lines are known
     }
 	
+    Z_Free (data);
+}
+
+//
+// RDOOM: Boom's type 260 (killough 4/11/98, PrBoom+'s P_LoadLineDefs2):
+// translucent middle textures, on this line (tag 0) or on every line
+// with its tag. tranlump: -1 none, 0 the standard table, n lump n-1.
+//
+static void P_SetTranslucentLines (void)
+{
+    int		i, j;
+
+    if (demo_compatibility)
+	return;
+    for (i = 0; i < numlines; i++)
+	if (lines[i].special == 260)
+	{
+	    int lump = sides[lines[i].sidenum[0]].special;
+
+	    if (!lines[i].tag)
+		lines[i].tranlump = lump;
+	    else
+		for (j = 0; j < numlines; j++)
+		    if (lines[j].tag == lines[i].tag)
+			lines[j].tranlump = lump;
+	}
+}
+
+//
+// RDOOM: the sides' textures (PrBoom+'s P_LoadSideDefs2, killough
+// 4/4/98): after the lines, because under Boom rules a line's special can
+// make its first side's texture names mean something else:
+//  - 242 (deep water...): colormap names (WATERMAP...) give the control
+//    sector's colormaps under, between and above its heights;
+//  - 260 (translucent middle texture): a 64KB lump named as the middle
+//    texture is the translucency table to use (else the standard one).
+//
+void P_LoadSideDefs2 (int lump)
+{
+    byte*		data = W_CacheLumpNum (lump,PU_STATIC);
+    int			i;
+    mapsidedef_t*	msd = (mapsidedef_t *)data;
+    side_t*		sd = sides;
+
+    for (i=0 ; i<numsides ; i++, msd++, sd++)
+    {
+	sector_t*	sec = sd->sector;
+
+	switch (demo_compatibility ? 0 : sd->special)
+	{
+	  case 242:		// colormaps, or textures if not colormaps
+	    sd->bottomtexture =
+		(sec->bottommap = R_ColormapNumForName (msd->bottomtexture)) < 0 ?
+		sec->bottommap = 0, R_TextureNumForName (msd->bottomtexture) : 0;
+	    sd->midtexture =
+		(sec->midmap = R_ColormapNumForName (msd->midtexture)) < 0 ?
+		sec->midmap = 0, R_TextureNumForName (msd->midtexture) : 0;
+	    sd->toptexture =
+		(sec->topmap = R_ColormapNumForName (msd->toptexture)) < 0 ?
+		sec->topmap = 0, R_TextureNumForName (msd->toptexture) : 0;
+	    break;
+
+	  case 260:		// translucency table, or a texture
+	  {
+	    int	l = strncasecmp ("TRANMAP", msd->midtexture, 8) ?
+		    W_CheckNumForName (msd->midtexture) : -1;
+
+	    if (!strncasecmp ("TRANMAP", msd->midtexture, 8))
+	    {
+		sd->special = 0;	// the standard table
+		sd->midtexture = 0;
+	    }
+	    else if (l >= 0 && W_LumpLength (l) == 65536)
+	    {
+		sd->special = l + 1;	// that lump
+		sd->midtexture = 0;
+	    }
+	    else
+	    {
+		sd->special = 0;
+		sd->midtexture = R_TextureNumForName (msd->midtexture);
+	    }
+	    sd->toptexture = R_TextureNumForName (msd->toptexture);
+	    sd->bottomtexture = R_TextureNumForName (msd->bottomtexture);
+	    break;
+	  }
+
+	  default:
+	    sd->toptexture = R_TextureNumForName (msd->toptexture);
+	    sd->bottomtexture = R_TextureNumForName (msd->bottomtexture);
+	    sd->midtexture = R_TextureNumForName (msd->midtexture);
+	    break;
+	}
+    }
     Z_Free (data);
 }
 
@@ -782,24 +1224,31 @@ void P_GroupLines (void)
     }
 	
     // build line tables for each sector	
-    linebuffer = Z_Malloc ((total)*sizeof(*linebuffer), PU_LEVEL, 0);
+    // RDOOM: in one pass over the lines (vanilla scanned every line for
+    // every sector: seconds on a Pi for a 10,000-sector map), same order
+    linebuffer = Z_Malloc ((total+1)*sizeof(*linebuffer), PU_LEVEL, 0);
+    for (i=0, j=0 ; i<numsectors ; i++)
+    {
+	sectors[i].lines = linebuffer + j;
+	j += sectors[i].linecount;
+	sectors[i].linecount = 0;
+    }
+    for (i=0, li=lines ; i<numlines ; i++, li++)
+    {
+	li->frontsector->lines[li->frontsector->linecount++] = li;
+	if (li->backsector && li->backsector != li->frontsector)
+	    li->backsector->lines[li->backsector->linecount++] = li;
+    }
     sector = sectors;
     for (i=0 ; i<numsectors ; i++, sector++)
     {
 	M_ClearBox (bbox);
-	sector->lines = linebuffer;
-	li = lines;
-	for (j=0 ; j<numlines ; j++, li++)
+	for (j=0 ; j<sector->linecount ; j++)
 	{
-	    if (li->frontsector == sector || li->backsector == sector)
-	    {
-		*linebuffer++ = li;
-		M_AddToBox (bbox, li->v1->x, li->v1->y);
-		M_AddToBox (bbox, li->v2->x, li->v2->y);
-	    }
+	    li = sector->lines[j];
+	    M_AddToBox (bbox, li->v1->x, li->v1->y);
+	    M_AddToBox (bbox, li->v2->x, li->v2->y);
 	}
-	if (linebuffer - sector->lines != sector->linecount)
-	    I_Error ("P_GroupLines: miscounted");
 			
 	// set the degenmobj_t to the middle of the bounding box
 	sector->soundorg.x = (bbox[BOXRIGHT]+bbox[BOXLEFT])/2;
@@ -871,6 +1320,7 @@ P_SetupLevel
 
     // UNUSED W_Profile ();
     P_InitThinkers ();
+    P_InitSecnodes ();		// RDOOM: Boom's (their memory is PU_LEVEL)
 
     // if working with a devlopment map, reload it
     W_Reload ();			
@@ -897,17 +1347,25 @@ P_SetupLevel
 	
     leveltime = 0;
 	
+    // RDOOM: a map with no nodes at all (extended nodes live in NODES)
+    // was left for ZDoom to build at load (Void); say so before anything
+    // else in it trips
+    if (W_LumpLength (lumpnum+ML_NODES) == 0
+	&& W_LumpLength (lumpnum+ML_SSECTORS) == 0)
+	I_Error ("Map %s has no nodes: it was made for ZDoom, which builds\n"
+		 "them itself. This DOOM can't play it.", P_MapName ());
+
     // note: most of this ordering is important	
     P_LoadVertexes (lumpnum+ML_VERTEXES);
     P_LoadSectors (lumpnum+ML_SECTORS);
     P_LoadSideDefs (lumpnum+ML_SIDEDEFS);
 
     P_LoadLineDefs (lumpnum+ML_LINEDEFS);
+    P_LoadSideDefs2 (lumpnum+ML_SIDEDEFS);	// RDOOM: Boom's overloading
+    P_SetTranslucentLines ();			// RDOOM: Boom's 260
     P_LoadBlockMap (lumpnum+ML_BLOCKMAP);	// RDOOM: after the lines (may
 						//  be rebuilt from them)
-    P_LoadSubsectors (lumpnum+ML_SSECTORS);
-    P_LoadNodes (lumpnum+ML_NODES);
-    P_LoadSegs (lumpnum+ML_SEGS);
+    P_LoadBSP (lumpnum);			// RDOOM: vanilla or extended
 	
     P_LoadReject (lumpnum+ML_REJECT);
     P_GroupLines ();
@@ -915,6 +1373,7 @@ P_SetupLevel
 
     bodyqueslot = 0;
     deathmatch_p = deathmatchstarts;
+    P_MusInfoLevel (lumpname);		// RDOOM: MUSINFO's tracks for this map
     P_LoadThings (lumpnum+ML_THINGS);
     
     // if deathmatch, randomly spawn the active players

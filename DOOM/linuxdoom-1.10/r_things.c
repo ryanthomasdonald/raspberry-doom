@@ -39,6 +39,7 @@ rcsid[] = "$Id: r_things.c,v 1.5 1997/02/03 16:47:56 b1 Exp $";
 #include "w_wad.h"
 
 #include "r_local.h"
+#include "p_boom.h"	// RDOOM: demo_compatibility
 
 #include "doomstat.h"
 
@@ -362,6 +363,7 @@ fixed_t		sprtopscreen;
 
 void R_DrawMaskedColumn (column_t* column)
 {
+    dc_texheight = 128;	// RDOOM: posts: vanilla's wrapping
     int		topscreen;
     int 	bottomscreen;
     fixed_t	basetexturemid;
@@ -432,6 +434,12 @@ R_DrawVisSprite
 	dc_translation = translationtables - 256 +
 	    ( (vis->mobjflags & MF_TRANSLATION) >> (MF_TRANSSHIFT-8) );
     }
+    else if ((vis->mobjflags & MF_TRANSLUCENT) && !demo_compatibility)
+    {
+	// RDOOM: Boom's translucent things (killough 4/11/98)
+	colfunc = tlcolfunc;
+	tranmap = R_MainTranmap ();
+    }
 	
     dc_iscale = abs(vis->xiscale)>>detailshift;
     dc_texturemid = vis->texturemid;
@@ -463,6 +471,28 @@ R_DrawVisSprite
 // R_ProjectSprite
 // Generates a vissprite for a thing
 //  if it might be visible.
+
+//
+// RDOOM: Boom draws these things translucent by default (killough
+// 2/21/98, PrBoom+'s predefined_translucency, on unless comp_translucency);
+// a DEHACKED patch that sets a thing's Bits has the last word on it
+//
+boolean	deh_bitsset[NUMMOBJTYPES];
+
+static boolean R_BoomTranslucent (int type)
+{
+    switch (type)
+    {
+      case MT_FIRE: case MT_SMOKE: case MT_FATSHOT: case MT_BRUISERSHOT:
+      case MT_SPAWNFIRE: case MT_TROOPSHOT: case MT_HEADSHOT: case MT_PLASMA:
+      case MT_BFG: case MT_ARACHPLAZ: case MT_PUFF: case MT_TFOG: case MT_IFOG:
+      case MT_MISC12: case MT_INV: case MT_INS: case MT_MEGA:
+	return !deh_bitsset[type];
+      default:
+	return false;
+    }
+}
+
 //
 void R_ProjectSprite (mobj_t* thing)
 {
@@ -524,11 +554,11 @@ void R_ProjectSprite (mobj_t* thing)
 		 thing->sprite);
 #endif
     sprdef = &sprites[thing->sprite];
-#ifdef RANGECHECK
+    // RDOOM: a sprite with no pictures (Boom's invisible TNT1, or one a
+    // DEHACKED patch names but no WAD has) isn't drawn (vanilla read past
+    // the end, or stopped with RANGECHECK)
     if ( (thing->frame&FF_FRAMEMASK) >= sprdef->numframes )
-	I_Error ("R_ProjectSprite: invalid sprite frame %i : %i ",
-		 thing->sprite, thing->frame);
-#endif
+	return;
     sprframe = &sprdef->spriteframes[ thing->frame & FF_FRAMEMASK];
 
     if (sprframe->rotate)
@@ -561,9 +591,34 @@ void R_ProjectSprite (mobj_t* thing)
     if (x2 < 0)
 	return;
     
+    // RDOOM: Boom's deep water and fake ceilings (killough 4/11/98):
+    // things on the far side of the surface aren't drawn
+    {
+	int heightsec = thing->subsector->sector->heightsec;
+	fixed_t gzt = thing->z + spritetopoffset[lump];
+
+	if (heightsec != -1)
+	{
+	    int phs = viewplayer->mo->subsector->sector->heightsec;
+
+	    if (phs != -1 && viewz < sectors[phs].floorheight ?
+		thing->z >= sectors[heightsec].floorheight :
+		gzt < sectors[heightsec].floorheight)
+		return;
+	    if (phs != -1 && viewz > sectors[phs].ceilingheight ?
+		gzt < sectors[heightsec].ceilingheight
+		&& viewz >= sectors[heightsec].ceilingheight :
+		thing->z >= sectors[heightsec].ceilingheight)
+		return;
+	}
+    }
+
     // store information in a vissprite
     vis = R_NewVisSprite ();
+    vis->heightsec = thing->subsector->sector->heightsec;	// RDOOM
     vis->mobjflags = thing->flags;
+    if (!demo_compatibility && R_BoomTranslucent (thing->type))
+	vis->mobjflags |= MF_TRANSLUCENT;
     vis->scale = xscale<<detailshift;
     vis->gx = thing->x;
     vis->gy = thing->y;
@@ -603,7 +658,7 @@ void R_ProjectSprite (mobj_t* thing)
     else if (thing->frame & FF_FULLBRIGHT)
     {
 	// full bright
-	vis->colormap = colormaps;
+	vis->colormap = fullcolormap;	// RDOOM: Boom's colormap
     }
     
     else
@@ -625,7 +680,7 @@ void R_ProjectSprite (mobj_t* thing)
 // R_AddSprites
 // During BSP traversal, this adds sprites by sector.
 //
-void R_AddSprites (sector_t* sec)
+void R_AddSprites (sector_t* sec, int lightlevel)	// RDOOM: Boom's light
 {
     mobj_t*		thing;
     int			lightnum;
@@ -640,7 +695,7 @@ void R_AddSprites (sector_t* sec)
     // Well, now it will be done.
     sec->validcount = validcount;
 	
-    lightnum = (sec->lightlevel >> LIGHTSEGSHIFT)+extralight;
+    lightnum = (lightlevel >> LIGHTSEGSHIFT)+extralight;
 
     if (lightnum < 0)		
 	spritelights = scalelight[0];
@@ -707,6 +762,7 @@ void R_DrawPSprite (pspdef_t* psp)
     // store information in a vissprite
     vis = &avis;
     vis->mobjflags = 0;
+    vis->heightsec = -1;	// RDOOM
     vis->texturemid = (BASEYCENTER<<FRACBITS)+FRACUNIT/2-(psp->sy-spritetopoffset[lump]);
     vis->x1 = x1 < 0 ? 0 : x1;
     vis->x2 = x2 >= viewwidth ? viewwidth-1 : x2;	
@@ -742,7 +798,7 @@ void R_DrawPSprite (pspdef_t* psp)
     else if (psp->state->frame & FF_FULLBRIGHT)
     {
 	// full bright
-	vis->colormap = colormaps;
+	vis->colormap = fullcolormap;
     }
     else
     {
@@ -947,6 +1003,48 @@ void R_DrawSprite (vissprite_t* spr)
 		
     }
     
+    // RDOOM: Boom's: clip the sprite against deep water and fake ceilings
+    // (PrBoom+, killough 3/27/98, 4/9/98, 4/11/98, 11/98)
+    if (spr->heightsec != -1)
+    {
+	fixed_t	h, mh;
+	int	phs = viewplayer->mo->subsector->sector->heightsec;
+
+	if ((mh = sectors[spr->heightsec].floorheight) > spr->gz
+	    && (h = centeryfrac - FixedMul (mh -= viewz, spr->scale)) >= 0
+	    && (h >>= FRACBITS) < viewheight)
+	{
+	    if (mh <= 0 || (phs != -1 && viewz > sectors[phs].floorheight))
+	    {			// clip bottom
+		for (x = spr->x1 ; x <= spr->x2 ; x++)
+		    if (clipbot[x] == -2 || h < clipbot[x])
+			clipbot[x] = h;
+	    }
+	    else if (phs != -1 && viewz <= sectors[phs].floorheight)
+	    {			// clip top
+		for (x = spr->x1 ; x <= spr->x2 ; x++)
+		    if (cliptop[x] == -2 || h > cliptop[x])
+			cliptop[x] = h;
+	    }
+	}
+
+	if ((mh = sectors[spr->heightsec].ceilingheight) < spr->gzt
+	    && (h = centeryfrac - FixedMul (mh - viewz, spr->scale)) >= 0
+	    && (h >>= FRACBITS) < viewheight)
+	{
+	    if (phs != -1 && viewz >= sectors[phs].ceilingheight)
+	    {			// clip bottom
+		for (x = spr->x1 ; x <= spr->x2 ; x++)
+		    if (clipbot[x] == -2 || h < clipbot[x])
+			clipbot[x] = h;
+	    }
+	    else		// clip top
+		for (x = spr->x1 ; x <= spr->x2 ; x++)
+		    if (cliptop[x] == -2 || h > cliptop[x])
+			cliptop[x] = h;
+	}
+    }
+
     // all clipping has been performed, so draw the sprite
 
     // check for unclipped columns

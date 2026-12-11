@@ -47,6 +47,9 @@
 
 // Silhouette, needed for clipping Segs (mainly)
 // and sprites representing things.
+#define NF_SUBSECTOR	((int)0x80000000)
+#define PL_SKYFLAT	((int)0x80000000)	// RDOOM: sector_t.sky holds a line	// RDOOM: node child is a subsector
+
 #define SIL_NONE		0
 #define SIL_BOTTOM		1
 #define SIL_TOP			2
@@ -127,7 +130,11 @@ typedef	struct
     mobj_t*	thinglist;
 
     // thinker_t for reversable actions
-    void*	specialdata;
+    // RDOOM: Boom's three (floors, ceilings and lighting can move at
+    // once in Boom maps; vanilla rules allow one: see P_SectorActive)
+    void*	floordata;
+    void*	ceilingdata;
+    void*	lightingdata;
 
     int			linecount;
     struct line_s**	lines;	// [linecount] size
@@ -135,6 +142,23 @@ typedef	struct
     // RDOOM: heights at the start of the current tic (see r_interp.c).
     fixed_t	oldfloorheight;
     fixed_t	oldceilingheight;
+
+    // RDOOM: Boom's (PrBoom+'s) sector fields
+    int		iSectorID;		// its index
+    int		nexttag, firsttag;	// tag hash chains
+    int		friction, movefactor;	// ice and mud (type 223)
+    int		stairlock;		// stair building
+    int		prevsec, nextsec;
+    int		heightsec;		// type 242: drawn at another's heights
+    int		bottommap, midmap, topmap;	// its colormaps
+    int		sky;			// types 271/272: sky from a wall
+    fixed_t	floor_xoffs, floor_yoffs;	// scrolling flats
+    fixed_t	ceiling_xoffs, ceiling_yoffs;
+    int		floorlightsec, ceilinglightsec;	// types 213/261
+    short	oldspecial;		// was secret (automap)
+    struct msecnode_s* touching_thinglist;	// things partly in it
+    fixed_t	oldfloor_xoffs, oldfloor_yoffs;	// RDOOM: interpolation
+    fixed_t	oldceiling_xoffs, oldceiling_yoffs;
     
 } sector_t;
 
@@ -161,6 +185,11 @@ typedef struct
 
     // Sector the SideDef is facing.
     sector_t*	sector;
+
+    // RDOOM: Boom's: the highest special line's type using this side,
+    // or a lump (colormap for 242, TRANMAP-like for 260)
+    int		special;
+    fixed_t	oldtextureoffset, oldrowoffset;	// RDOOM: interpolation
     
 } side_t;
 
@@ -216,6 +245,11 @@ typedef struct line_s
 
     // thinker_t for reversable actions
     void*	specialdata;		
+    // RDOOM: Boom's
+    int		iLineID;		// its index
+    degenmobj_t	soundorg;		// its middle, for switch sounds
+    int		tranlump;		// translucency table (260), -1 none
+    int		firsttag, nexttag;	// tag hash chains
 } line_t;
 
 
@@ -228,6 +262,23 @@ typedef struct line_s
 //  indicating the visible walls that define
 //  (all or some) sides of a convex BSP leaf.
 //
+//
+// RDOOM: Boom's sector nodes (PrBoom+'s msecnode_t): two threads, one
+// through every thing touching a sector (sector_t.touching_thinglist,
+// m_snext), one through every sector a thing touches
+// (mobj_t.touching_sectorlist, m_tnext). Kept under Boom rules only.
+//
+typedef struct msecnode_s
+{
+    sector_t*		m_sector;	// a sector containing this object
+    struct mobj_s*	m_thing;	// this object
+    struct msecnode_s*	m_tprev;	// prev msecnode_t for this thing
+    struct msecnode_s*	m_tnext;	// next msecnode_t for this thing
+    struct msecnode_s*	m_sprev;	// prev msecnode_t for this sector
+    struct msecnode_s*	m_snext;	// next msecnode_t for this sector
+    boolean		visited;
+} msecnode_t;
+
 typedef struct subsector_s
 {
     sector_t*	sector;
@@ -278,7 +329,9 @@ typedef struct
     fixed_t	bbox[2][4];
 
     // If NF_SUBSECTOR its a subsector.
-    unsigned short children[2];
+    // RDOOM: 32 bits wide (extended nodes: more than 32767 nodes or
+    //  subsectors); vanilla maps' 0x8000 flag becomes NF_SUBSECTOR.
+    int		children[2];
     
 } node_t;
 
@@ -409,6 +462,10 @@ typedef struct vissprite_s
     lighttable_t*	colormap;
    
     int			mobjflags;
+
+    // RDOOM: Boom's: the thing's sector's heightsec, for clipping at
+    // deep water and fake ceilings (killough 3/27/98), or -1
+    int			heightsec;
     
 } vissprite_t;
 
@@ -466,8 +523,9 @@ typedef struct
 typedef struct visplane_s
 {
   fixed_t		height;
-  int			picnum;
+  int			picnum;		// RDOOM: or a line | PL_SKYFLAT
   int			lightlevel;
+  fixed_t		xoffs, yoffs;	// RDOOM: Boom's scrolling flats
   int			minx;
   int			maxx;
   

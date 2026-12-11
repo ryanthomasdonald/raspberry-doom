@@ -38,6 +38,10 @@ int P_Random (void);
 // Fix randoms for demos.
 void M_ClearRandom (void);
 
+void M_GetRandomState (int st[3]);	// RDOOM: savegames
+void M_SetRandomState (const int st[3]);
+extern unsigned rngseed;	// RDOOM: Boom's (seeds P_Random under Boom rules)
+
 
 #endif
 //-----------------------------------------------------------------------------

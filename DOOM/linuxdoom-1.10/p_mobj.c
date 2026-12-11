@@ -113,6 +113,7 @@ void P_ExplodeMissile (mobj_t* mo)
 
 void P_XYMovement (mobj_t* mo) 
 { 	
+    fixed_t	startx = mo->x, starty = mo->y;	// RDOOM: Boom's friction
     fixed_t 	ptryx;
     fixed_t	ptryy;
     player_t*	player;
@@ -163,7 +164,16 @@ void P_XYMovement (mobj_t* mo)
 	    xmove = ymove = 0;
 	}
 		
-	if (!P_TryMove (mo, ptryx, ptryy))
+	{
+	    // RDOOM: under Boom rules, over dropoffs too (killough 3/15/98)
+	    boolean	moved;
+
+	    tm_dropoff = !demo_compatibility;
+	    moved = P_TryMove (mo, ptryx, ptryy);
+	    tm_dropoff = false;
+	    if (moved)
+		continue;
+	}
 	{
 	    // blocked move
 	    if (mo->player)
@@ -173,9 +183,13 @@ void P_XYMovement (mobj_t* mo)
 	    else if (mo->flags & MF_MISSILE)
 	    {
 		// explode a missile
+		// RDOOM: under Boom rules only above the back ceiling
+		// (killough: a missile hitting the wall below explodes)
 		if (ceilingline &&
 		    ceilingline->backsector &&
-		    ceilingline->backsector->ceilingpic == skyflatnum)
+		    ceilingline->backsector->ceilingpic == skyflatnum
+		    && (demo_compatibility
+			|| mo->z > ceilingline->backsector->ceilingheight))
 		{
 		    // Hack to prevent missiles exploding
 		    // against the sky.
@@ -227,17 +241,73 @@ void P_XYMovement (mobj_t* mo)
 		&& player->cmd.sidemove == 0 ) ) )
     {
 	// if in a walking frame, stop moving
-	if ( player&&(unsigned)((player->mo->state - states)- S_PLAY_RUN1) < 4)
+	// RDOOM: under Boom rules a voodoo doll coming to rest leaves the
+	// player's own frames alone (as PrBoom+ and dsda-doom do)
+	if ( player&&(unsigned)((player->mo->state - states)- S_PLAY_RUN1) < 4
+	     && (demo_compatibility || player->mo == mo))
 	    P_SetMobjState (player->mo, S_PLAY);
 	
 	mo->momx = 0;
 	mo->momy = 0;
+    }
+    else if (!demo_compatibility)
+    {
+	// RDOOM: Boom 2.02's friction (PrBoom+, phares 9/10/98): set by
+	// friction thinkers for icy or muddy floors (else ORIG_FRICTION).
+	// Stuck against a wall on ice, the original friction applies, so
+	// the bobbing calms down but the player can still break free.
+	if (startx == mo->x && starty == mo->y)
+	{
+	    mo->momx = FixedMul (mo->momx, ORIG_FRICTION);
+	    mo->momy = FixedMul (mo->momy, ORIG_FRICTION);
+	}
+	else
+	{
+	    mo->momx = FixedMul (mo->momx, mo->friction);
+	    mo->momy = FixedMul (mo->momy, mo->friction);
+	}
+	mo->friction = ORIG_FRICTION;	// reset to normal for next tic
     }
     else
     {
 	mo->momx = FixedMul (mo->momx, FRICTION);
 	mo->momy = FixedMul (mo->momy, FRICTION);
     }
+}
+
+//
+// RDOOM: Boom 2.02's P_GetMoveFactor (PrBoom+, phares 3/19/98): how
+// hard the player pushes off an icy or muddy floor (vanilla: 2048).
+// On mud you start off slowly, then speed up as you get better footing.
+//
+int P_GetMoveFactor (mobj_t* mo)
+{
+    int		movefactor = ORIG_FRICTION_FACTOR;
+    int		friction, momentum;
+
+    if (demo_compatibility || (mo->flags & (MF_NOGRAVITY | MF_NOCLIP)))
+	return movefactor;
+    friction = mo->friction;
+    if (friction == ORIG_FRICTION)		// normal floor
+	;
+    else if (friction > ORIG_FRICTION)		// ice
+    {
+	movefactor = mo->movefactor;
+	mo->movefactor = ORIG_FRICTION_FACTOR;	// reset
+    }
+    else					// sludge
+    {
+	momentum = P_AproxDistance (mo->momx, mo->momy);
+	movefactor = mo->movefactor;
+	if (momentum > MORE_FRICTION_MOMENTUM<<2)
+	    movefactor <<= 3;
+	else if (momentum > MORE_FRICTION_MOMENTUM<<1)
+	    movefactor <<= 2;
+	else if (momentum > MORE_FRICTION_MOMENTUM)
+	    movefactor <<= 1;
+	mo->movefactor = ORIG_FRICTION_FACTOR;	// reset
+    }
+    return movefactor;
 }
 
 //
@@ -288,7 +358,14 @@ void P_ZMovement (mobj_t* mo)
 	// Note (id):
 	//  somebody left this after the setting momz to 0,
 	//  kinda useless there.
-	if (mo->flags & MF_SKULLFLY)
+	// RDOOM: the 1.10 source moved this up, so charging Lost Souls
+	// bounce off floors; the DOOM and DOOM II v1.9 executables left it
+	// after the line that zeroes momz (no bounce), and their demos
+	// desync in close Lost Soul fights. The Ultimate DOOM, Final DOOM
+	// and Boom bounce (PrBoom+'s comp_soul by game version).
+	if ((mo->flags & MF_SKULLFLY)
+	    && (!demo_compatibility || gamemode == retail
+		|| gamemission == pack_tnt || gamemission == pack_plut))
 	{
 	    // the skull slammed into something
 	    mo->momz = -mo->momz;
@@ -504,6 +581,8 @@ P_SpawnMobj
 	mobj->reactiontime = info->reactiontime;
     
     mobj->lastlook = P_Random () % MAXPLAYERS;
+    mobj->friction = ORIG_FRICTION;		// RDOOM: Boom's
+    mobj->movefactor = ORIG_FRICTION_FACTOR;
     // do not set the state with P_SetMobjState,
     // because action routines can not be called yet
     st = &states[info->spawnstate];
@@ -567,6 +646,13 @@ void P_RemoveMobj (mobj_t* mobj)
 	
     // unlink from sector and block lists
     P_UnsetThingPosition (mobj);
+
+    // RDOOM: and from the sectors it touched (Boom rules)
+    if (sector_list)
+    {
+	P_DelSeclist (sector_list);
+	sector_list = NULL;
+    }
     
     // stop any playing sound
     S_StopSound (mobj);
@@ -731,6 +817,11 @@ void P_SpawnMapThing (mapthing_t* mthing)
 	return;
     }
 	
+    // RDOOM: type 0 (and negative) things are no-ops, as in Boom; vanilla
+    // wrote playerstarts[-1] (Eternal Doom MAP25 has one)
+    if (mthing->type <= 0)
+	return;
+
     // check for players specially
     if (mthing->type <= 4)
     {
@@ -745,6 +836,20 @@ void P_SpawnMapThing (mapthing_t* mthing)
     // check for apropriate skill level
     if (!netgame && (mthing->options & 16) )
 	return;
+
+    // RDOOM: Boom's flags (killough 11/98, PrBoom+): not in deathmatch
+    // (32), not in co-op (64). Under the original rules, or when the
+    // reserved bit 256 is set (an editor's junk), those bits mean nothing.
+    {
+	int options = mthing->options;
+
+	if (demo_compatibility || (options & 256))
+	    options &= 1|2|4|8|16;
+	if ((options & 32) && deathmatch)
+	    return;
+	if ((options & 64) && netgame && !deathmatch)
+	    return;
+    }
 		
     if (gameskill == sk_baby)
 	bit = 1;
@@ -756,15 +861,28 @@ void P_SpawnMapThing (mapthing_t* mthing)
     if (!(mthing->options & bit) )
 	return;
 	
+    // RDOOM: MUSINFO's music changers (p_musinfo.c) aren't spawned
+    if (P_MusInfoThing (mthing->type, mthing->x << FRACBITS,
+			mthing->y << FRACBITS))
+	return;
+
     // find which type to spawn
     for (i=0 ; i< NUMMOBJTYPES ; i++)
 	if (mthing->type == mobjinfo[i].doomednum)
 	    break;
 	
+    // RDOOM: an unknown type (another port's: a ZDoom music changer,
+    // an editor's camera...) is skipped with a note, as Boom ports do;
+    // vanilla stopped the game
     if (i==NUMMOBJTYPES)
-	I_Error ("P_SpawnMapThing: Unknown type %i at (%i, %i)",
-		 mthing->type,
-		 mthing->x, mthing->y);
+    {
+	static int	warned;
+
+	if (warned++ < 5)
+	    printf ("P_SpawnMapThing: unknown type %i at (%i, %i), skipped\n",
+		    mthing->type, mthing->x, mthing->y);
+	return;
+    }
 		
     // don't spawn keycards and players in deathmatch
     if (deathmatch && mobjinfo[i].flags & MF_NOTDMATCH)

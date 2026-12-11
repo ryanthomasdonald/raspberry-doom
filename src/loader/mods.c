@@ -124,7 +124,7 @@ int mods_check(const char *path, char *tag, size_t tag_n, char *why1,
                char *why2, size_t why_n)
 {
     wad_lump *l;
-    int n, boom = 0, zdoom = 0;
+    int n, glnodes = 0, zdoom = 0, mbf21 = 0;
     if (wad_read_dir(path, &l, &n) == 0) {
         free(l);
         snprintf(tag, tag_n, "%s", "");
@@ -132,6 +132,22 @@ int mods_check(const char *path, char *tag, size_t tag_n, char *why1,
         return -1;
     }
     for (int i = 0; i < n && !zdoom; i++) {
+        /* COMPLVL: the port features the WAD asks for (v1.7.0: Boom's are
+         * here, MBF21's not yet) */
+        if (strcasecmp(l[i].name, "COMPLVL") == 0 && l[i].size > 0) {
+            wad_lump h = l[i];
+            if (h.size > 32)
+                h.size = 32;
+            uint8_t *b = read_lump(path, &h);
+            if (b) {
+                char s[33] = "";
+                memcpy(s, b, h.size);
+                s[h.size] = 0;
+                if (strstr(s, "mbf21") || strstr(s, "MBF21"))
+                    mbf21 = 1;
+            }
+            free(b);
+        }
         if (!is_marker(l, i, n))
             continue;
         if (strcasecmp(l[i + 1].name, "TEXTMAP") == 0) {
@@ -144,44 +160,37 @@ int mods_check(const char *path, char *tag, size_t tag_n, char *why1,
                 zdoom = 1;                      /* Hexen format */
                 break;
             }
-            if (boom)
-                continue;
+            /* no nodes at all (NODES and SSECTORS empty; extended nodes
+             * live in NODES): left for ZDoom to build at load (Void) */
+            if (strcasecmp(s, "SSECTORS") == 0 && l[j].size == 0
+                && j + 1 < n && strcasecmp(l[j + 1].name, "NODES") == 0
+                && l[j + 1].size == 0) {
+                zdoom = 1;
+                break;
+            }
             if (strcasecmp(s, "NODES") == 0 && l[j].size >= 4) {
-                /* extended / GL nodes (ZDBSP's): Boom-era ports read them */
+                /* v1.7.0 reads extended nodes (XNOD/ZNOD, DeePBSP), not
+                 * GL nodes alone (ZDoom's XGLN...) */
                 wad_lump h = l[j];
                 h.size = 4;
                 uint8_t *b = read_lump(path, &h);
-                if (b && (!memcmp(b, "XNOD", 4) || !memcmp(b, "ZNOD", 4) ||
-                          !memcmp(b, "XGLN", 4) || !memcmp(b, "ZGLN", 4) ||
-                          !memcmp(b, "XGL2", 4) || !memcmp(b, "ZGL2", 4) ||
-                          !memcmp(b, "XGL3", 4) || !memcmp(b, "ZGL3", 4)))
-                    boom = 1;
-                free(b);
-            }
-            if (strcasecmp(s, "LINEDEFS") == 0 && l[j].size >= 14) {
-                /* line specials past DOOM II's last (141): Boom's
-                 * generalized and extended ones */
-                uint8_t *b = read_lump(path, &l[j]);
-                for (uint32_t k = 0; b && k + 14 <= l[j].size; k += 14)
-                    if ((b[k + 6] | b[k + 7] << 8) > 141) {
-                        boom = 1;
-                        break;
-                    }
+                if (b && (!memcmp(b, "XGL", 3) || !memcmp(b, "ZGL", 3)))
+                    glnodes = 1;
                 free(b);
             }
         }
     }
     free(l);
-    if (zdoom) {
+    if (zdoom || glnodes) {
         snprintf(tag, tag_n, "ZDOOM ONLY");
         say(why1, why2, why_n, "ITS MAPS ARE MADE FOR ZDOOM/GZDOOM,",
             "WHICH THIS DOOM CAN'T PLAY");
         return -1;
     }
-    if (boom) {
-        snprintf(tag, tag_n, "NEEDS BOOM");
-        say(why1, why2, why_n, "ITS MAPS NEED BOOM FEATURES:",
-            "COMING IN V1.7.0");
+    if (mbf21) {
+        snprintf(tag, tag_n, "NEEDS MBF21");
+        say(why1, why2, why_n, "ITS MAPS NEED MBF21 FEATURES,",
+            "WHICH THIS DOOM DOESN'T HAVE YET");
         return -1;
     }
     tag[0] = 0;

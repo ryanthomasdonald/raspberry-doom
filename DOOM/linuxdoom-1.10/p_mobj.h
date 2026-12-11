@@ -198,7 +198,10 @@ typedef enum
     //  use a translation table for player colormaps
     MF_TRANSLATION  	= 0xc000000,
     // Hmm ???.
-    MF_TRANSSHIFT	= 26
+    MF_TRANSSHIFT	= 26,
+
+    // RDOOM: Boom's: drawn translucent (DEHACKED "TRANSLUCENT")
+    MF_TRANSLUCENT	= (int)0x80000000
 
 } mobjflag_t;
 
@@ -287,6 +290,18 @@ typedef struct mobj_s
     // in between tics (see r_interp.c).
     fixed_t		oldx, oldy, oldz;
     angle_t		oldangle;
+
+    // RDOOM: Boom's, from here (savegames before v1.7 end above; see
+    // p_saveg.c)
+    // the sectors this thing touches (Boom rules only: conveyors,
+    // wind and friction act on everything touching their sector)
+    struct msecnode_s*	touching_sectorlist;
+    // Boom's friction: set each tic by friction thinkers (type 223)
+    int			friction;
+    int			movefactor;
+    // Boom's: the target before the current one, gone back to when
+    // that one is lost (killough 2/15/98, "monsters remember")
+    struct mobj_s*	lastenemy;
     
 } mobj_t;
 

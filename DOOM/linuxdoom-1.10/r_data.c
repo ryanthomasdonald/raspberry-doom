@@ -28,6 +28,7 @@ static const char
 rcsid[] = "$Id: r_data.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 
 #include <strings.h>
+#include <stdlib.h>
 #include "i_system.h"
 #include "z_zone.h"
 
@@ -150,7 +151,7 @@ int*			texturewidthmask;
 fixed_t*		textureheight;		
 int*			texturecompositesize;
 short**			texturecolumnlump;
-unsigned short**	texturecolumnofs;
+unsigned int**		texturecolumnofs;	// RDOOM: int (vanilla's 64KB limit)
 byte**			texturecomposite;
 
 // for global animation
@@ -196,13 +197,18 @@ R_DrawColumnInCache
     byte*	source;
     byte*	dest;
 	
+    int		top = -1;	// RDOOM: tall patches (see below)
+
     dest = (byte *)cache + 3;
 	
     while (patch->topdelta != 0xff)
     {
+	// RDOOM: DeePsea's tall patches: a post starting at or above the
+	// previous one continues from it (rows past 254)
+	top = patch->topdelta <= top ? top + patch->topdelta : patch->topdelta;
 	source = (byte *)patch + 3;
 	count = patch->length;
-	position = originy + patch->topdelta;
+	position = originy + top;
 
 	if (position < 0)
 	{
@@ -223,6 +229,58 @@ R_DrawColumnInCache
 
 
 //
+// RDOOM: is this lump a usable patch? (width, column offsets and every
+// post inside the lump.) Add-ons can name lumps that aren't patches (a
+// PNG, a flat) in their textures; vanilla read wherever their bytes
+// pointed. Checked once per lump.
+//
+static byte*	patchvalid;	// per lump: 0 unchecked, 1 good, 2 bad
+
+static boolean R_PatchValid (int lump)
+{
+    patch_t*	p;
+    int		size, w, x;
+
+    if (!patchvalid)
+    {
+	patchvalid = calloc (numlumps, 1);
+	if (!patchvalid)
+	    I_Error ("R_PatchValid: out of memory");
+    }
+    if (patchvalid[lump])
+	return patchvalid[lump] == 1;
+    patchvalid[lump] = 2;
+    size = W_LumpLength (lump);
+    if (size < 8)
+	goto bad;
+    p = W_CacheLumpNum (lump, PU_CACHE);
+    w = SHORT(p->width);
+    if (w <= 0 || SHORT(p->height) <= 0 || 8 + w * 4 > size)
+	goto bad;
+    for (x = 0; x < w; x++)
+    {
+	int	ofs = LONG(p->columnofs[x]);
+
+	for (;;)
+	{
+	    if (ofs < 8 || ofs >= size)
+		goto bad;
+	    if (((byte *)p)[ofs] == 0xff)
+		break;
+	    if (ofs + 4 > size)
+		goto bad;
+	    ofs += ((byte *)p)[ofs + 1] + 4;
+	}
+    }
+    patchvalid[lump] = 1;
+    return true;
+  bad:
+    printf ("R_PatchValid: %.8s is not a usable picture; left out\n",
+	    lumpinfo[lump].name);
+    return false;
+}
+
+//
 // R_GenerateComposite
 // Using the texture definition,
 //  the composite texture is created from the patches,
@@ -240,13 +298,14 @@ void R_GenerateComposite (int texnum)
     int			i;
     column_t*		patchcol;
     short*		collump;
-    unsigned short*	colofs;
+    unsigned int*	colofs;
 	
     texture = textures[texnum];
 
     block = Z_Malloc (texturecompositesize[texnum],
 		      PU_STATIC, 
 		      &texturecomposite[texnum]);	
+    memset (block, 0, texturecompositesize[texnum]);	// RDOOM: blank rows
 
     collump = texturecolumnlump[texnum];
     colofs = texturecolumnofs[texnum];
@@ -258,6 +317,8 @@ void R_GenerateComposite (int texnum)
 	 i<texture->patchcount;
 	 i++, patch++)
     {
+	if (!R_PatchValid (patch->patch))	// RDOOM
+	    continue;
 	realpatch = W_CacheLumpNum (patch->patch, PU_CACHE);
 	x1 = patch->originx;
 	x2 = x1 + SHORT(realpatch->width);
@@ -307,7 +368,7 @@ void R_GenerateLookup (int texnum)
     int			x2;
     int			i;
     short*		collump;
-    unsigned short*	colofs;
+    unsigned int*	colofs;
 	
     texture = textures[texnum];
 
@@ -330,6 +391,8 @@ void R_GenerateLookup (int texnum)
 	 i<texture->patchcount;
 	 i++, patch++)
     {
+	if (!R_PatchValid (patch->patch))	// RDOOM
+	    continue;
 	realpatch = W_CacheLumpNum (patch->patch, PU_CACHE);
 	x1 = patch->originx;
 	x2 = x1 + SHORT(realpatch->width);
@@ -343,33 +406,47 @@ void R_GenerateLookup (int texnum)
 	    x2 = texture->width;
 	for ( ; x<x2 ; x++)
 	{
+	    column_t*	pc = (column_t *)((byte *)realpatch
+					  + LONG(realpatch->columnofs[x-x1]));
+
 	    patchcount[x]++;
 	    collump[x] = patch->patch;
 	    colofs[x] = LONG(realpatch->columnofs[x-x1])+3;
+	    // RDOOM: drawn straight from the patch only if its column is one
+	    // post covering the whole texture height; otherwise the drawer
+	    // reads past the post (vanilla's "tutti-frutti", which can run
+	    // off the end of the lump: Speed of Doom's TILE): composited
+	    if (patch->originy > 0 || pc->topdelta != 0
+		|| patch->originy + pc->length < texture->height)
+		patchcount[x]++;
 	}
     }
 	
     for (x=0 ; x<texture->width ; x++)
     {
+	// RDOOM: a column no (usable) patch covers is a blank composited
+	// one, with a note; vanilla returned here and left the rest of the
+	// texture's columns pointing at random lumps
 	if (!patchcount[x])
 	{
-	    printf ("R_GenerateLookup: column without a patch (%s)\n",
-		    texture->name);
-	    return;
+	    static int warned;
+
+	    if (warned++ < 10)
+		printf ("R_GenerateLookup: column without a patch (%.8s)\n",
+			texture->name);
+	    patchcount[x] = 2;
 	}
 	// I_Error ("R_GenerateLookup: column without a patch");
 	
-	if (patchcount[x] > 1)
+	// RDOOM: also every column of a texture taller than 128 rows:
+	// drawing straight from a patch reads its column as one post, which
+	// vanilla's 128-row wrap kept within the patch; now that textures
+	// wrap at their own height, a taller one would read past it
+	if (patchcount[x] > 1 || texture->height > 128)
 	{
 	    // Use the cached block.
 	    collump[x] = -1;	
 	    colofs[x] = texturecompositesize[texnum];
-	    
-	    if (texturecompositesize[texnum] > 0x10000-texture->height)
-	    {
-		I_Error ("R_GenerateLookup: texture %i is >64k",
-			 texnum);
-	    }
 	    
 	    texturecompositesize[texnum] += texture->height;
 	}
@@ -378,6 +455,124 @@ void R_GenerateLookup (int texnum)
 
 
 
+
+//
+// RDOOM: a texture column in patch format (posts), for see-through middle
+// textures. Vanilla took any column as one patch's, so a column where
+// patches overlap (composited, no posts) drew garbage or read past the
+// cache; Boom-era maps use multi-patch see-through textures. Those
+// columns are built here once per texture: the composited pixels, as
+// posts over the rows some patch covers (as PrBoom+ does).
+//
+static byte**		maskedcomposite;	// [numtextures], built on demand
+static unsigned**	maskedcolofs;
+
+static void R_GenerateMaskedComposite (int tex)
+{
+    texture_t*	texture = textures[tex];
+    int		h = texture->height, w = texture->width;
+    int		x, i, size = 0, n = 0;
+    byte*	covered = alloca (h + 1);
+    byte*	block;
+    byte*	p;
+
+    if (!texturecomposite[tex])
+	R_GenerateComposite (tex);
+    Z_ChangeTag (texturecomposite[tex], PU_STATIC);
+
+    for (x = 0; x < w; x++)
+	if (texturecolumnlump[tex][x] < 0)
+	    n++;
+    // worst case: a post (4 bytes + 1 pixel) every other row, plus the end
+    size = n * (h / 2 + 1) * 5 + n + 8;
+    block = Z_Malloc (size, PU_STATIC, 0);
+    maskedcolofs[tex] = Z_Malloc (w * sizeof(unsigned), PU_STATIC, 0);
+    p = block;
+
+    for (x = 0; x < w; x++)
+    {
+	texpatch_t*	patch;
+	byte*		src;
+	int		y;
+
+	if (texturecolumnlump[tex][x] >= 0)
+	    continue;
+	maskedcolofs[tex][x] = p - block;
+	src = texturecomposite[tex] + texturecolumnofs[tex][x];
+
+	// the rows the patches cover in this column
+	memset (covered, 0, h);
+	for (i = 0, patch = texture->patches; i < texture->patchcount; i++, patch++)
+	{
+	    patch_t*	realpatch;
+
+	    if (!R_PatchValid (patch->patch))
+		continue;
+	    realpatch = W_CacheLumpNum (patch->patch, PU_CACHE);
+	    int		px = x - patch->originx;
+	    column_t*	col;
+
+	    if (px < 0 || px >= SHORT(realpatch->width))
+		continue;
+	    col = (column_t *)((byte *)realpatch + LONG(realpatch->columnofs[px]));
+	    while (col->topdelta != 0xff)
+	    {
+		int top = patch->originy + col->topdelta;
+		int bot = top + col->length;
+
+		if (top < 0)
+		    top = 0;
+		if (bot > h)
+		    bot = h;
+		for (y = top; y < bot; y++)
+		    covered[y] = 1;
+		col = (column_t *)((byte *)col + col->length + 4);
+	    }
+	}
+
+	// one post per run of covered rows (posts can start up to row 254)
+	for (y = 0; y < h && y < 255; )
+	{
+	    int len;
+
+	    if (!covered[y])
+	    {
+		y++;
+		continue;
+	    }
+	    for (len = 0; y + len < h && covered[y + len] && len < 255; len++)
+		;
+	    *p++ = y;
+	    *p++ = len;
+	    *p++ = src[y];			// pad
+	    memcpy (p, src + y, len);
+	    p += len;
+	    *p++ = src[y + len - 1];		// pad
+	    y += len;
+	}
+	*p++ = 0xff;
+    }
+    maskedcomposite[tex] = block;
+    Z_ChangeTag (texturecomposite[tex], PU_CACHE);
+}
+
+column_t* R_GetMaskedColumn (int tex, int col)
+{
+    col &= texturewidthmask[tex];
+    if (texturecolumnlump[tex][col] > 0)
+	return (column_t *)(R_GetColumn (tex, col) - 3);
+
+    if (!maskedcomposite)
+    {
+	maskedcomposite = calloc (numtextures, sizeof(*maskedcomposite));
+	maskedcolofs = calloc (numtextures, sizeof(*maskedcolofs));
+	if (!maskedcomposite || !maskedcolofs)
+	    I_Error ("R_GetMaskedColumn: out of memory");
+    }
+    if (!maskedcomposite[tex])
+	R_GenerateMaskedComposite (tex);
+    return (column_t *)(maskedcomposite[tex] + maskedcolofs[tex][col]);
+}
 
 //
 // R_GetColumn
@@ -451,12 +646,31 @@ void R_InitTextures (void)
     names = W_CacheLumpName ("PNAMES", PU_STATIC);
     nummappatches = LONG ( *((int *)names) );
     name_p = names+4;
+    // RDOOM: the flats (one range once W_Coalesce merged them)
+    int		fstart = W_CheckNumForName ("F_START");
+    int		fend = W_CheckNumForName ("F_END");
+    if (fstart < 0 || fend < fstart)
+	fstart = fend = -1;
     patchlookup = alloca (nummappatches*sizeof(*patchlookup));
     
     for (i=0 ; i<nummappatches ; i++)
     {
 	strncpy (name,name_p+i*8, 8);
 	patchlookup[i] = W_CheckNumForName (name);
+	// RDOOM: a flat with a patch's name (Speed of Doom has a TILE and a
+	// GATE3 flat besides its patches) isn't taken for it: the newest
+	// lump of that name outside the flats, as PrBoom+ does
+	if (patchlookup[i] > fstart && patchlookup[i] < fend)
+	{
+	    int		l;
+
+	    for (l = numlumps - 1; l >= 0; l--)
+		if ((l <= fstart || l >= fend)
+		    && !strncasecmp (lumpinfo[l].name, name, 8))
+		    break;
+	    if (l >= 0)
+		patchlookup[i] = l;
+	}
     }
     Z_Free (names);
     
@@ -549,7 +763,7 @@ void R_InitTextures (void)
 	    }
 	}		
 	texturecolumnlump[i] = Z_Malloc (texture->width*2, PU_STATIC,0);
-	texturecolumnofs[i] = Z_Malloc (texture->width*2, PU_STATIC,0);
+	texturecolumnofs[i] = Z_Malloc (texture->width*sizeof(**texturecolumnofs), PU_STATIC,0);
 
 	j = 1;
 	while (j*2 <= texture->width)
@@ -633,9 +847,33 @@ void R_InitSpriteLumps (void)
 //
 // R_InitColormaps
 //
+//
+// RDOOM: Boom's extra colormaps (killough 4/4/98): the lumps between
+// C_START and C_END markers, used by type 242 lines (water and the like
+// tinting the view). Number 0 is COLORMAP.
+//
+int		numcolormaps = 1;
+lighttable_t**	colormaplist;			// [numcolormaps]
+static int*	colormaplumps;			// [numcolormaps]: lump, or -1
+lighttable_t*	fullcolormap;			// the one in use
+
+static lighttable_t* R_LoadColormap (int lump)
+{
+    // 256-byte aligned, all 34 maps even if the lump is short
+    int		length = W_LumpLength (lump);
+    byte*	p = Z_Malloc (34*256 + 255, PU_STATIC, 0);
+
+    p = (byte *)(((intptr_t)p + 255) & ~(intptr_t)0xff);
+    memset (p, 0, 34*256);
+    if (length > 34*256)
+	length = 34*256;
+    memcpy (p, W_CacheLumpNum (lump, PU_CACHE), length);
+    return p;
+}
+
 void R_InitColormaps (void)
 {
-    int	lump, length;
+    int	lump, length, i, in = 0, n = 0;
     
     // Load in the light tables, 
     //  256 byte align tables.
@@ -644,6 +882,47 @@ void R_InitColormaps (void)
     colormaps = Z_Malloc (length, PU_STATIC, 0); 
     colormaps = (byte *)( ((intptr_t)colormaps + 255)&~(intptr_t)0xff); 
     W_ReadLump (lump,colormaps); 
+    fullcolormap = colormaps;
+
+    // RDOOM: Boom's, from every WAD's C_START/C_END range
+    for (i = 0; i < numlumps; i++)
+	if (!strncasecmp (lumpinfo[i].name, "C_START", 8))
+	    in = 1;
+	else if (!strncasecmp (lumpinfo[i].name, "C_END", 8))
+	    in = 0;
+	else if (in && lumpinfo[i].size >= 256)
+	    n++;
+    colormaplist = malloc ((n + 1) * sizeof(*colormaplist));
+    colormaplumps = malloc ((n + 1) * sizeof(*colormaplumps));
+    if (!colormaplist || !colormaplumps)
+	I_Error ("R_InitColormaps: out of memory");
+    colormaplist[0] = colormaps;
+    colormaplumps[0] = -1;
+    for (i = 0, in = 0; i < numlumps; i++)
+	if (!strncasecmp (lumpinfo[i].name, "C_START", 8))
+	    in = 1;
+	else if (!strncasecmp (lumpinfo[i].name, "C_END", 8))
+	    in = 0;
+	else if (in && lumpinfo[i].size >= 256)
+	{
+	    colormaplumps[numcolormaps] = i;
+	    colormaplist[numcolormaps++] = R_LoadColormap (i);
+	}
+}
+
+//
+// RDOOM: a colormap's number (Boom's R_ColormapNumForName), -1 if none
+//
+int R_ColormapNumForName (const char* name)
+{
+    int		i;
+
+    if (!strncasecmp (name, "COLORMAP", 8))
+	return 0;
+    for (i = numcolormaps - 1; i > 0; i--)	// newest first
+	if (!strncasecmp (lumpinfo[colormaplumps[i]].name, name, 8))
+	    return i;
+    return -1;
 }
 
 
@@ -667,6 +946,19 @@ void R_InitData (void)
 }
 
 
+
+//
+// RDOOM: a flat's number, or -1 (no warning)
+//
+int R_CheckFlatNumForName (const char* name)
+{
+    int		i;
+
+    for (i = lastflat; i >= firstflat; i--)
+	if (!strncasecmp (lumpinfo[i].name, name, 8))
+	    return i - firstflat;
+    return -1;
+}
 
 //
 // R_FlatNumForName
