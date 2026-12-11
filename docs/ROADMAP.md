@@ -589,6 +589,15 @@ title screen), which dips into the 50s in its big fights at High detail
      different map never uses a stale table. Later visits load it at once.
    - Only for maps whose REJECT is empty or too short; a map's own table
      is used as it is (some maps rely on theirs for effects).
+   - **When to build** (the user's idea, to decide near the end): from the
+     boot menu rather than during play. Pressing Enter on an add-on whose
+     tables aren't built yet asks, in a dialog like the menu's others,
+     whether to build them now: a one-time step per add-on, lengthy, but
+     every map plays faster after it. The menu runs DOOM in a
+     build-only mode (`rdoom -buildreject`: each map loaded, its table
+     built on all four cores and saved, then quit) and shows progress
+     (map 3 of 32). Nothing else runs meanwhile, so it's several times
+     faster than building in the background during play.
 2. Hi-res scaling cost: SCALE 3.4 -> 6.0 ms in hi-res at 1080p (the
    640-wide source makes nearly every source pixel a filtered seam); 35%
    of the main thread in the DEMO2 profile. Candidates: precomputed seam
