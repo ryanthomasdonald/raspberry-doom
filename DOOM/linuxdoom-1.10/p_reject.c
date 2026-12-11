@@ -56,7 +56,7 @@
 #include "bootrw.h"
 
 #define REJ_MAGIC	"RDOOMREJ"
-#define REJ_VERSION	2	// bump when the algorithm changes
+#define REJ_VERSION	3	// bump when the algorithm changes
 #define REJ_EPS		1e-3	// clipping slack, in map units (numerics only)
 #define REJ_GROW	2.0	// each portal lengthened by this at both ends:
 				//  the engine's sight trace rounds to whole
@@ -447,6 +447,9 @@ static void* Worker (void* arg)
 	    }
 	}
 	w->clips += f.steps;
+	if (getenv ("RDOOM_REJECTDEBUG") && f.steps > 20000000)
+	    printf ("P_Reject: sector %d: %lld steps%s\n", a, f.steps,
+		    f.overflow ? " (flood)" : "");
 	if (f.overflow)
 	{
 	    memset (f.onpath, 0, b->numleaves + 1);
@@ -531,17 +534,20 @@ static void* BuildThread (void* arg)
     free (leavesof);
     free (leaffirst);
 
-    // symmetric: a sight line runs both ways
+    // a sight line runs both ways: each row on its own already overstates
+    // what its sector can see, so a pair either row rules out can't see
+    // each other (and a row that fell back to a flood doesn't spoil the
+    // precise rows of the sectors it pairs with)
     for (i = 0; i < b->numsectors && !b->cancel; i++)
 	for (j = i + 1; j < b->numsectors; j++)
 	{
 	    byte* ri = b->vis + (size_t)i * rowbytes;
 	    byte* rj = b->vis + (size_t)j * rowbytes;
 
-	    if (BIT (ri, j) || BIT (rj, i))
+	    if (!BIT (ri, j) || !BIT (rj, i))
 	    {
-		SETBIT (ri, j);
-		SETBIT (rj, i);
+		ri[j >> 3] &= ~(1 << (j & 7));
+		rj[i >> 3] &= ~(1 << (i & 7));
 	    }
 	}
 

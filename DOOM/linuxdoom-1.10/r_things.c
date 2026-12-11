@@ -855,49 +855,46 @@ void R_DrawPlayerSprites (void)
 vissprite_t	vsprsortedhead;
 
 
+//
+// RDOOM: vanilla pulled out the farthest remaining sprite again and again
+// (count squared steps: 7% of a frame with hundreds of monsters in view).
+// That is a stable sort by scale (the first of equal scales came first),
+// so a stable sort here gives the same order, in count * log(count).
+//
+static int CompareVis (const void* a, const void* b)
+{
+    const vissprite_t* x = *(vissprite_t* const*)a;
+    const vissprite_t* y = *(vissprite_t* const*)b;
+
+    if (x->scale != y->scale)
+	return x->scale < y->scale ? -1 : 1;
+    return x < y ? -1 : x > y;		// equal scales: in the order made
+}
+
 void R_SortVisSprites (void)
 {
-    int			i;
-    int			count;
-    vissprite_t*	ds;
-    vissprite_t*	best;
-    vissprite_t		unsorted;
-    fixed_t		bestscale;
+    static vissprite_t**	order;
+    static int			maxorder;
+    int				i, count;
 
     count = vissprite_p - vissprites;
-	
-    unsorted.next = unsorted.prev = &unsorted;
-
+    vsprsortedhead.next = vsprsortedhead.prev = &vsprsortedhead;
     if (!count)
 	return;
-		
-    for (ds=vissprites ; ds<vissprite_p ; ds++)
+    if (count > maxorder)
     {
-	ds->next = ds+1;
-	ds->prev = ds-1;
+	maxorder = count * 2;
+	order = realloc (order, maxorder * sizeof(*order));
+	if (!order)
+	    I_Error ("R_SortVisSprites: out of memory");
     }
-    
-    vissprites[0].prev = &unsorted;
-    unsorted.next = &vissprites[0];
-    (vissprite_p-1)->next = &unsorted;
-    unsorted.prev = vissprite_p-1;
-    
-    // pull the vissprites out by scale
-    //best = 0;		// shut up the compiler warning
-    vsprsortedhead.next = vsprsortedhead.prev = &vsprsortedhead;
-    for (i=0 ; i<count ; i++)
+    for (i = 0; i < count; i++)
+	order[i] = &vissprites[i];
+    qsort (order, count, sizeof(*order), CompareVis);
+    for (i = 0; i < count; i++)
     {
-	bestscale = MAXINT;
-	for (ds=unsorted.next ; ds!= &unsorted ; ds=ds->next)
-	{
-	    if (ds->scale < bestscale)
-	    {
-		bestscale = ds->scale;
-		best = ds;
-	    }
-	}
-	best->next->prev = best->prev;
-	best->prev->next = best->next;
+	vissprite_t* best = order[i];
+
 	best->next = &vsprsortedhead;
 	best->prev = vsprsortedhead.prev;
 	vsprsortedhead.prev->next = best;
