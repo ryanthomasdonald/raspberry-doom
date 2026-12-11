@@ -160,6 +160,14 @@ int mods_check(const char *path, char *tag, size_t tag_n, char *why1,
                 zdoom = 1;                      /* Hexen format */
                 break;
             }
+            /* no nodes at all (NODES and SSECTORS empty; extended nodes
+             * live in NODES): left for ZDoom to build at load (Void) */
+            if (strcasecmp(s, "SSECTORS") == 0 && l[j].size == 0
+                && j + 1 < n && strcasecmp(l[j + 1].name, "NODES") == 0
+                && l[j + 1].size == 0) {
+                zdoom = 1;
+                break;
+            }
             if (strcasecmp(s, "NODES") == 0 && l[j].size >= 4) {
                 /* v1.7.0 reads extended nodes (XNOD/ZNOD, DeePBSP), not
                  * GL nodes alone (ZDoom's XGLN...) */

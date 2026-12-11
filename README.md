@@ -36,7 +36,8 @@ TV with speakers, or a USB sound card.
    `PLUTONIA.WAD`, and add-ons such as `SIGIL.WAD` and `SIGIL_II_V1_0.WAD`.
    A community add-on downloaded as a `.zip` (from doomworld.com, say):
    unzip it on your computer and copy the whole folder into `WADs`, as
-   it is; see [Add-ons](#add-ons). The shareware episode (`doom1.wad`) is
+   it is; see [Add-ons](#add-ons) (community add-ons are experimental:
+   results vary). The shareware episode (`doom1.wad`) is
    already there. The drive has room for about 450 MB of WADs and
    soundfonts.
 4. **Better music** (optional): copy a General MIDI soundfont (`.sf2`)
@@ -303,6 +304,20 @@ that can't run are dimmed, with the reason after the name:
 | `ZDOOM ONLY` | made for ZDoom/GZDoom (or has only GL nodes): not supported |
 | `UNZIP FIRST` | still a `.zip`: unzip it on a computer |
 | `UNPACK FIRST` | packed in a program (`.exe`) or `.rar`: unpack it on a computer (7-Zip opens both) |
+
+**Community add-ons are experimental.** id's own games and SIGIL are
+what this project is built and tested around; add-ons made by the
+community are supported on a best-effort basis, and that will stay true
+for a while: your results may vary. An add-on can push the engine into
+things the original games never did, or ask more of a Raspberry Pi than
+it has: a map with thousands of monsters awake at once (NUTS, for one)
+slows to a crawl, and big, detailed maps can dip below 60 fps where
+DOOM's own never do. Add-ons are only read, never changed, so the worst
+an add-on can do is play badly or stop with an error message; back at
+the boot menu, everything else plays as before. Each release is tried on
+a set of well-known add-ons (Ancient Aliens, Speed of Doom, Community
+Chest 2, Alien Vendetta, Eternal Doom, Deus Vult and others); if one
+misbehaves, an issue on GitHub naming it helps.
 
 ### Controls
 

@@ -1347,6 +1347,14 @@ P_SetupLevel
 	
     leveltime = 0;
 	
+    // RDOOM: a map with no nodes at all (extended nodes live in NODES)
+    // was left for ZDoom to build at load (Void); say so before anything
+    // else in it trips
+    if (W_LumpLength (lumpnum+ML_NODES) == 0
+	&& W_LumpLength (lumpnum+ML_SSECTORS) == 0)
+	I_Error ("Map %s has no nodes: it was made for ZDoom, which builds\n"
+		 "them itself. This DOOM can't play it.", P_MapName ());
+
     // note: most of this ordering is important	
     P_LoadVertexes (lumpnum+ML_VERTEXES);
     P_LoadSectors (lumpnum+ML_SECTORS);

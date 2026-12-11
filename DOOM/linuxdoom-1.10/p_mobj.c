@@ -817,6 +817,11 @@ void P_SpawnMapThing (mapthing_t* mthing)
 	return;
     }
 	
+    // RDOOM: type 0 (and negative) things are no-ops, as in Boom; vanilla
+    // wrote playerstarts[-1] (Eternal Doom MAP25 has one)
+    if (mthing->type <= 0)
+	return;
+
     // check for players specially
     if (mthing->type <= 4)
     {

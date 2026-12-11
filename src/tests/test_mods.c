@@ -60,6 +60,8 @@ static int map(lump *l, const char *name, const unsigned char *line, const char 
         l[n] = (lump){ L[i], "", 0 };
         if (i == 1)
             l[n] = (lump){ L[i], line, 14 };
+        if (i == 5)     /* one subsector: a map with nodes, small */
+            l[n] = (lump){ L[i], "\0\0\0\0", 4 };
         if (i == 6 && nodes)
             l[n] = (lump){ L[i], nodes, 4 };
         n++;
@@ -147,6 +149,9 @@ int main(void)
     l[n++] = (lump){ "BEHAVIOR", "", 0 };
     snprintf(p, sizeof(p), "%s/void", d);  mkdir(p, 0755);
     snprintf(p, sizeof(p), "%s/void/void.wad", d);  make_wad(p, "PWAD", l, n);
+    n = map(l, "MAP01", vanilla, NULL);
+    l[6] = (lump){ "SSECTORS", "", 0 };         /* no nodes: ZDoom builds them */
+    snprintf(p, sizeof(p), "%s/nonodes.wad", d);  make_wad(p, "PWAD", l, n);
     n = 0;
     l[n++] = (lump){ "MAP01", "", 0 }; l[n++] = (lump){ "TEXTMAP", "", 0 };
     l[n++] = (lump){ "ENDMAP", "", 0 };
@@ -188,14 +193,15 @@ int main(void)
     expect(m, k, "mbf21.wad", "NEEDS MBF21", 0, NULL);
     expect(m, k, "void", "ZDOOM ONLY", 0, NULL);
     expect(m, k, "udmf.wad", "ZDOOM ONLY", 0, NULL);
+    expect(m, k, "nonodes.wad", "ZDOOM ONLY", 0, NULL);
     expect(m, k, "smb/", "UNPACK FIRST", 0, NULL);
     expect(m, k, "zipped/", "UNZIP FIRST", 0, NULL);
     expect(m, k, "loose.zip", "UNZIP FIRST", 0, NULL);
     expect(m, k, "DOOM + SIGIL + SIGIL II", "", 1, NULL);
     expect(m, k, "SIGIL_II_V1_0.WAD", "", 0, NULL);
     expect(m, k, "mymap.wad", "", 0, "/MYMAP.DEH");
-    if (k != 18) {
-        printf("FAIL: want 18 entries (no notes/, NULL.WAD, AVMOVFIX.WAD, ._hidden.wad)\n");
+    if (k != 19) {
+        printf("FAIL: want 19 entries (no notes/, NULL.WAD, AVMOVFIX.WAD, ._hidden.wad)\n");
         for (int i = 0; i < k; i++)
             printf("    %s\n", m[i].label);
         failures++;
