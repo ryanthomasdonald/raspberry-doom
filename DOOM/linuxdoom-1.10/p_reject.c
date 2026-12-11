@@ -277,6 +277,42 @@ static int Followed (flow_t* f, int k, const seg2_t* full, const seg2_t* q,
     return 0;
 }
 
+//
+// Widen w (a stretch of `on`) outwards to whole steps of REJ_QUANT map
+// units along `on`: wider windows only add visibility (conservative), and
+// windows that nearly match become equal, so the memo catches them.
+//
+#define REJ_QUANT	4.0
+
+static void Snap (seg2_t* w, const seg2_t* on)
+{
+    double	dx = on->b.x - on->a.x, dy = on->b.y - on->a.y;
+    double	len = sqrt (dx*dx + dy*dy);
+    double	t0, t1, q;
+
+    if (len < REJ_QUANT * 2)
+	return;
+    t0 = Param (on, w->a);
+    t1 = Param (on, w->b);
+    q = REJ_QUANT / len;
+    if (t0 <= t1)
+    {
+	t0 = floor (t0 / q) * q;
+	t1 = ceil (t1 / q) * q;
+    }
+    else
+    {
+	t0 = ceil (t0 / q) * q;
+	t1 = floor (t1 / q) * q;
+    }
+    if (t0 < 0) t0 = 0;
+    if (t0 > 1) t0 = 1;
+    if (t1 < 0) t1 = 0;
+    if (t1 > 1) t1 = 1;
+    w->a.x = on->a.x + dx * t0;	w->a.y = on->a.y + dy * t0;
+    w->b.x = on->a.x + dx * t1;	w->b.y = on->a.y + dy * t1;
+}
+
 static void Flow (flow_t* f, seg2_t src, seg2_t pass, double beyond,
 		  int leaf, int depth)
 {
@@ -307,10 +343,12 @@ static void Flow (flow_t* f, seg2_t src, seg2_t pass, double beyond,
 	if (!ClipThrough (&qs, &src, &pass, beyond))
 	    continue;
 	SETBIT (f->row, b->leafsector[q->to]);
+	Snap (&qs, &q->s);
 	// the part of src that can see the clipped q through pass
 	ns = src;
 	if (!ClipThrough (&ns, &qs, &pass, -beyond))
 	    ns = src;	// numerically lost: keep it all (conservative)
+	Snap (&ns, &f->first);
 	if (Followed (f, k, &q->s, &qs, &ns))
 	    continue;
 	Flow (f, ns, qs, q->beyond, q->to, depth + 1);
