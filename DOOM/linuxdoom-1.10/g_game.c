@@ -584,6 +584,7 @@ void G_DoLoadLevel (void)
     G_SetSky ();
 
     levelstarttic = gametic;        // for time calculation
+
     // RDOOM: Boom counts the Revenant tracer's tic from each level start
     if (!demo_compatibility)
 	basetic = gametic;
@@ -605,6 +606,25 @@ void G_DoLoadLevel (void)
     starttime = I_GetTime (); 
     gameaction = ga_nothing; 
     Z_CheckHeap ();
+
+    // RDOOM test hook: RDOOM_BENCH=x,y,angle puts the player there in god
+    // mode at each level start (a fixed scene for frame-rate benchmarks;
+    // a demo can't carry a cheat)
+    {
+	const char*	e = getenv ("RDOOM_BENCH");
+	int		x, y, a;
+	player_t*	pl = &players[consoleplayer];
+
+	if (e && sscanf (e, "%d,%d,%d", &x, &y, &a) == 3 && pl->mo)
+	{
+	    P_TeleportMove (pl->mo, x << FRACBITS, y << FRACBITS);
+	    pl->mo->z = pl->mo->floorz;
+	    pl->mo->angle = (angle_t)((long long)a * ANG45 / 45);
+	    pl->viewz = pl->mo->z + VIEWHEIGHT;
+	    pl->cheats |= CF_GODMODE;
+	    R_InterpSnapMobj (pl->mo);
+	}
+    }
     
     // clear cmd building stuff
     memset (gamekeydown, 0, sizeof(gamekeydown)); 
