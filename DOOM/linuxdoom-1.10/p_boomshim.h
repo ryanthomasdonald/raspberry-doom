@@ -23,7 +23,6 @@
 #define comperr_zerotag		0
 
 #define NO_INDEX		(-1)	// a missing sidedef (int here)
-#define P_CheckSector		P_ChangeSector
 #define D_abs			abs
 #define int_64_t		int64_t
 #define uint_64_t		uint64_t

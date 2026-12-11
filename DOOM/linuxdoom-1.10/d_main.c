@@ -720,6 +720,17 @@ static boolean AddIWAD (char* path)
     if (mode == indetermined)
 	return false;
     gamemode = mode;
+    // RDOOM: Final DOOM's executable differs a little in play (Lost Souls
+    // bounce off floors), told apart by file name as PrBoom+ does
+    gamemission = doom;
+    if (mode == commercial)
+    {
+	const char*	base = strrchr (path, '/');
+
+	base = base ? base + 1 : path;
+	gamemission = !strcasecmp (base, "tnt.wad") ? pack_tnt
+		    : !strcasecmp (base, "plutonia.wad") ? pack_plut : doom2;
+    }
     D_AddFile (path);
     return true;
 }

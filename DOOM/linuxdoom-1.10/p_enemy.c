@@ -45,6 +45,7 @@ rcsid[] = "$Id: p_enemy.c,v 1.5 1997/02/03 22:45:11 b1 Exp $";
 // Data.
 #include "sounds.h"
 #include "umapinfo.h"	// RDOOM
+#include "p_boom.h"	// RDOOM
 
 
 
@@ -1181,9 +1182,27 @@ boolean PIT_VileCheck (mobj_t*	thing)
 		
     corpsehit = thing;
     corpsehit->momx = corpsehit->momy = 0;
-    corpsehit->height <<= 2;
-    check = P_CheckPosition (corpsehit, corpsehit->x, corpsehit->y);
-    corpsehit->height >>= 2;
+    if (comp[comp_vile])
+    {
+	corpsehit->height <<= 2;
+	check = P_CheckPosition (corpsehit, corpsehit->x, corpsehit->y);
+	corpsehit->height >>= 2;
+    }
+    else
+    {
+	// RDOOM: Boom rules test the monster's real size (no "ghosts"
+	// raised from crushed gibs)
+	int	height = corpsehit->height;
+	int	radius = corpsehit->radius;
+
+	corpsehit->height = corpsehit->info->height;
+	corpsehit->radius = corpsehit->info->radius;
+	corpsehit->flags |= MF_SOLID;
+	check = P_CheckPosition (corpsehit, corpsehit->x, corpsehit->y);
+	corpsehit->height = height;
+	corpsehit->radius = radius;
+	corpsehit->flags &= ~MF_SOLID;
+    }
 
     if (!check)
 	return true;		// doesn't fit here
@@ -1244,7 +1263,13 @@ void A_VileChase (mobj_t* actor)
 		    info = corpsehit->info;
 		    
 		    P_SetMobjState (corpsehit,info->raisestate);
-		    corpsehit->height <<= 2;
+		    if (comp[comp_vile])
+			corpsehit->height <<= 2;
+		    else
+		    {
+			corpsehit->height = info->height;	// RDOOM: Boom
+			corpsehit->radius = info->radius;
+		    }
 		    corpsehit->flags = info->flags;
 		    corpsehit->health = info->spawnhealth;
 		    corpsehit->target = NULL;
@@ -1494,6 +1519,9 @@ A_PainShootSkull
     int		count;
     thinker_t*	currentthinker;
 
+    // RDOOM: Boom rules have no 20-skull limit
+    if (comp[comp_pain])
+    {
     // count total number of skull currently on the level
     count = 0;
 
@@ -1510,6 +1538,7 @@ A_PainShootSkull
     // don't spit another one
     if (count > 20)
 	return;
+    }
 
 
     // okay, there's playe for another one
@@ -1523,7 +1552,26 @@ A_PainShootSkull
     y = actor->y + FixedMul (prestep, finesine[an]);
     z = actor->z + 8*FRACUNIT;
 		
-    newmobj = P_SpawnMobj (x , y, z, MT_SKULL);
+    if (comp[comp_skull])
+	newmobj = P_SpawnMobj (x , y, z, MT_SKULL);
+    else
+    {
+	// RDOOM: Boom rules don't spit a Lost Soul through a wall or a
+	// blocking line, and kill one that lands outside its sector's
+	// floor-to-ceiling span.
+	if (Check_Sides (actor, x, y))
+	    return;
+
+	newmobj = P_SpawnMobj (x, y, z, MT_SKULL);
+
+	if (newmobj->z > newmobj->subsector->sector->ceilingheight
+	    - newmobj->height
+	    || newmobj->z < newmobj->subsector->sector->floorheight)
+	{
+	    P_DamageMobj (newmobj, actor, actor, 10000);
+	    return;
+	}
+    }
 
     // Check for movements.
     if (!P_TryMove (newmobj, newmobj->x, newmobj->y))

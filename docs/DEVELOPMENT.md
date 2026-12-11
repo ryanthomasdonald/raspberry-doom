@@ -39,7 +39,14 @@ v1.2.0 (`8667ff6`, #11): stats. v1.1.0 (`d191a8c`, #10): 4:3. v1.0.0
 ROADMAP's v1.7.0 for what's done and what isn't): PrBoom+'s specials
 ported, Boom's drawing, extended nodes, MUSINFO, savegame version 4.
 Vanilla games unchanged (`RDOOM_STATEHASH=1` prints a world checksum
-once a second; compare two builds on a demo). Boom tests:
+once a second; compare two builds on a demo). Demo sync is checked
+against dsda-doom 0.27.5 (Debian's source package, built locally with
+the same three hooks added): `RDOOM_STATEHASH=1`,
+`RDOOM_STATEDUMP=from,to` (every thing and sector, per tic) and
+`RDOOM_RNGLOG=from,to` (each random number's caller: our return
+address, for addr2line on a `setarch -R` run; dsda's class). The
+random log's tic is one behind the dump's (it is taken before
+`leveltime++`). Boom tests:
 `tools/boom/boomtest.py` (in host-regress), `tools/boom/nodeconv.py`.
 Then v1.8.0 (hardening), v2.0.0 (LAN). RAM budget: the whole system under 1 GB (every Pi 4).
 

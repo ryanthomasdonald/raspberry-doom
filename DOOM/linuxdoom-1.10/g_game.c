@@ -1834,10 +1834,10 @@ void G_DoPlayDemo (void)
     // title-screen attract demos never run.
     i = *demo_p++;
     boom_demo = 0;
-    // RDOOM: Boom-format demos don't stay in sync yet (Boom's monster and
-    // physics changes aren't all ported), so the title screen skips them,
-    // as before; -playdemo and -timedemo still play them (tests)
-    if (i >= 200 && i <= 203 && !singledemo && !timingdemo)
+    // RDOOM: the title screen skips demos of versions it can't play
+    // (MBF's 203 and later ports'), rather than stopping on them
+    if (i != VERSION && i != 109 && (i < 200 || i > 202)
+	&& !singledemo && !timingdemo)
     {
       gameaction = ga_nothing;
       Z_ChangeTag (demobuffer, PU_CACHE);

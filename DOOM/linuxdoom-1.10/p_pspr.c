@@ -36,6 +36,7 @@ rcsid[] = "$Id: p_pspr.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 // State.
 #include "doomstat.h"
 #include "deh.h"	// RDOOM
+#include "p_boom.h"	// RDOOM
 
 // Data.
 #include "sounds.h"
@@ -179,6 +180,11 @@ boolean P_CheckAmmo (player_t* player)
     if (ammo == am_noammo || player->ammo[ammo] >= count)
 	return true;
 		
+    // RDOOM: a Boom demo carries the out-of-ammo switch in its ticcmds
+    // (Boom's G_BuildTiccmd made it), so the game doesn't make it here
+    if (!demo_compatibility && boom_demo && demoplayback)
+	return false;
+
     // Out of ammo, pick a weapon to change to.
     // Preferences are set here.
     do

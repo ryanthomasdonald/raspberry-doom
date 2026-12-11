@@ -358,7 +358,14 @@ void P_ZMovement (mobj_t* mo)
 	// Note (id):
 	//  somebody left this after the setting momz to 0,
 	//  kinda useless there.
-	if (mo->flags & MF_SKULLFLY)
+	// RDOOM: the 1.10 source moved this up, so charging Lost Souls
+	// bounce off floors; the DOOM and DOOM II v1.9 executables left it
+	// after the line that zeroes momz (no bounce), and their demos
+	// desync in close Lost Soul fights. The Ultimate DOOM, Final DOOM
+	// and Boom bounce (PrBoom+'s comp_soul by game version).
+	if ((mo->flags & MF_SKULLFLY)
+	    && (!demo_compatibility || gamemode == retail
+		|| gamemission == pack_tnt || gamemission == pack_plut))
 	{
 	    // the skull slammed into something
 	    mo->momz = -mo->momz;

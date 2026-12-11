@@ -23,6 +23,8 @@
 
 static const char rcsid[] = "$Id: m_random.c,v 1.1 1997/02/03 22:45:11 b1 Exp $";
 
+#include <stdio.h>
+#include <stdlib.h>
 #include "m_random.h"
 #include "p_boom.h"	// RDOOM: demo_compatibility
 
@@ -67,6 +69,20 @@ static unsigned	boomseed;
 // Which one is deterministic?
 int P_Random (void)
 {
+    // RDOOM: tests: RDOOM_RNGLOG=from,to lists each call's caller
+    {
+	extern int leveltime;
+	static int lf = -2, lt;
+	if (lf == -2)
+	{
+	    char* e = getenv ("RDOOM_RNGLOG");
+	    lf = -1;
+	    if (e)
+		sscanf (e, "%d,%d", &lf, &lt);
+	}
+	if (lf >= 0 && leveltime >= lf && leveltime <= lt)
+	    printf ("RNG tic %d from %p\n", leveltime, __builtin_return_address (0));
+    }
     prndindex = (prndindex+1)&0xff;
     if (!demo_compatibility)
     {

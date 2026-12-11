@@ -486,10 +486,9 @@ frames bit-identical to the x86-64 build.
 * **DeHackEd**: DOOM's own code pointers only (not MBF's yet);
   `Sound`, `Sprite` and `Cheat` blocks are skipped. A patch inside an
   add-on that only adds episodes (SIGIL II) changes only those episodes.
-* **Boom**: Boom's map features and rules are in; some of Boom's changes
-  to monster and player behaviour aren't, so demos recorded in Boom-era
-  ports don't stay in sync (the title screen skips them; `-playdemo` still
-  plays them). Not in yet: MBF's and MBF21's additions.
+* **Boom**: Boom 2.02's map features and rules are in, and Boom-format
+  demos (versions 2.00-2.02) play in sync, on the title screen too. Not
+  in yet: MBF's and MBF21's additions.
 * **UMAPINFO**: per the spec, minus what needs engine features DOOM lacks
   (a `bossaction` runs DOOM's own line types).
 * **Savegames are not compatible with DOS DOOM.** Like linuxdoom, saves are

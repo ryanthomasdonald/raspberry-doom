@@ -230,6 +230,8 @@ boolean P_CheckSight (mobj_t* t1, mobj_t* t2);
 void 	P_UseLines (player_t* player);
 
 boolean P_ChangeSector (sector_t* sector, boolean crunch);
+boolean P_CheckSector (sector_t* sector, boolean crunch);	// RDOOM: Boom's
+boolean Check_Sides (mobj_t* actor, fixed_t x, fixed_t y);	// RDOOM: Boom
 
 extern mobj_t*	linetarget;	// who got hit (or NULL)
 

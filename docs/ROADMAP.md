@@ -437,12 +437,18 @@ Done:
    version 3 saves (v1.1-v1.6) still load (the same game as in v1.6).
 6. Loader: Boom maps and extended nodes play (no tag); NEEDS MBF21 for a
    COMPLVL lump asking for it.
-7. Boom-format demos (2.00-2.02) play with -playdemo/-timedemo (header,
-   Boom's seeded random numbers, 4-bit weapons), as a test tool: the
-   title screen skips them.
+7. Boom-format demos (2.00-2.02) play, on the title screen too (header,
+   Boom's seeded random numbers, 4-bit weapons, the out-of-ammo switch
+   carried in the demo).
 
-Checked (host): shareware demos and all 8 Freedoom demos identical to
-v1.6 tic for tic (world state once a second, `RDOOM_STATEHASH`); every
+Checked (host): the shareware demos as before; all 8 Freedoom demos and
+the 6 Boom demos in Ancient Aliens and Speed of Doom identical tic for
+tic to dsda-doom 0.27.5 (world state once a second, `RDOOM_STATEHASH`;
+per-tic dumps and random-number callers to find a first difference).
+Fixes found that way: Boom's Lost Soul spawn checks, Arch-Vile corpse
+size, the out-of-ammo switch, monsters remembering their last enemy, and
+one older than Boom: DOOM/DOOM II v1.9 Lost Souls don't bounce off floors
+(the 1.10 source made them; Ultimate/Final DOOM do). Every
 map of the three WADs (97) runs 700 tics under ASan/UBSan (fixes found
 that way: textures read past a patch, flats taken for patches, a line
 without a front side, the viewer exactly on a vertex, MAP33's name, zone
@@ -450,11 +456,6 @@ without a front side, the viewer exactly on a vertex, MAP33's name, zone
 `tools/boom/boomtest.py` (a Boom test map and demo) in host-regress.
 
 Not yet (later releases):
-- Boom's changes to monster and player behaviour behind `comp_*` (e.g.
-  monsters remembering targets, stuck-in-door fixes): the WADs' own
-  Boom demos drift out of sync after 15-70 s. A reference engine
-  (dsda-doom, packaged as prboom-plus) would find the first difference
-  tic by tic.
 - MBF (code pointers, friends/dogs, MBF's DEHACKED extensions) and MBF21.
 - ZDoom's MAPINFO (Speed of Doom and Ancient Aliens carry one: level
   names come from their DEHACKED instead; Speed of Doom's MAP33 isn't

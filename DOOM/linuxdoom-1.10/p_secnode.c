@@ -31,6 +31,8 @@
 #include "p_boom.h"
 #include "r_state.h"
 
+extern fixed_t	tmbbox[4];	// p_map.c
+
 msecnode_t*	sector_list;		// the list being built
 static msecnode_t* headsecnode;		// free nodes
 
@@ -186,6 +188,21 @@ void P_CreateSecNodeList (mobj_t* thing, fixed_t x, fixed_t y)
 
     // the sector of the (x, y) point too
     sector_list = P_AddSecnode (thing->subsector->sector, thing, sector_list);
+
+    // Boom (and PrBoom+ for its demos) did this with the move globals,
+    // and left them set to this thing: later checks in the same tic see
+    // that (cph: "the strife we get into for using global variables")
+    {
+	extern mobj_t*	tmthing;
+	extern fixed_t	tmx, tmy;
+	int		i;
+
+	tmthing = thing;
+	tmx = x;
+	tmy = y;
+	for (i = 0; i < 4; i++)
+	    tmbbox[i] = sn_bbox[i];
+    }
 
     // delete the nodes no longer used (m_thing still NULL)
     node = sector_list;

@@ -1391,3 +1391,85 @@ P_ChangeSector
     return nofit;
 }
 
+
+//
+// RDOOM: Boom's P_CheckSector (jff 3/19/98, killough 4/4/98, from
+// PrBoom+): only the things touching the moving sector (its touch list),
+// each once, the list scanned again from the start after each (things
+// may come and go). Under the original rules, P_ChangeSector's scan of
+// the sector's whole block box.
+//
+boolean P_CheckSector (sector_t* sector, boolean crunch)
+{
+    msecnode_t*	n;
+
+    if (comp[comp_floors])
+	return P_ChangeSector (sector, crunch);
+
+    nofit = false;
+    crushchange = crunch;
+
+    for (n = sector->touching_thinglist; n; n = n->m_snext)
+	n->visited = false;
+    do
+	for (n = sector->touching_thinglist; n; n = n->m_snext)
+	    if (!n->visited)
+	    {
+		n->visited = true;
+		if (!(n->m_thing->flags & MF_NOBLOCKMAP))
+		    PIT_ChangeSector (n->m_thing);
+		break;		// start over
+	    }
+    while (n);
+    return nofit;
+}
+
+
+//
+// RDOOM: Boom's Check_Sides (from PrBoom+, GPL-2+): true if the line
+// from a Pain Elemental to the spot it would spit a Lost Soul at
+// crosses a one-sided, blocking or monster-blocking line. Boom rules
+// refuse that spawn (vanilla let Lost Souls through walls).
+//
+static fixed_t	pe_x, pe_y, ls_x, ls_y;
+
+static boolean PIT_CrossLine (line_t* ld)
+{
+    if (!(ld->flags & ML_TWOSIDED)
+	|| (ld->flags & (ML_BLOCKING|ML_BLOCKMONSTERS)))
+	if (!(tmbbox[BOXLEFT]   > ld->bbox[BOXRIGHT]
+	      || tmbbox[BOXRIGHT]  < ld->bbox[BOXLEFT]
+	      || tmbbox[BOXTOP]    < ld->bbox[BOXBOTTOM]
+	      || tmbbox[BOXBOTTOM] > ld->bbox[BOXTOP]))
+	    if (P_PointOnLineSide (pe_x, pe_y, ld)
+		!= P_PointOnLineSide (ls_x, ls_y, ld))
+		return false;
+    return true;
+}
+
+boolean Check_Sides (mobj_t* actor, fixed_t x, fixed_t y)
+{
+    int		bx, by, xl, xh, yl, yh;
+
+    pe_x = actor->x;
+    pe_y = actor->y;
+    ls_x = x;
+    ls_y = y;
+
+    tmbbox[BOXLEFT]   = pe_x < x ? pe_x : x;
+    tmbbox[BOXRIGHT]  = pe_x > x ? pe_x : x;
+    tmbbox[BOXTOP]    = pe_y > y ? pe_y : y;
+    tmbbox[BOXBOTTOM] = pe_y < y ? pe_y : y;
+
+    xl = (tmbbox[BOXLEFT]   - bmaporgx) >> MAPBLOCKSHIFT;
+    xh = (tmbbox[BOXRIGHT]  - bmaporgx) >> MAPBLOCKSHIFT;
+    yl = (tmbbox[BOXBOTTOM] - bmaporgy) >> MAPBLOCKSHIFT;
+    yh = (tmbbox[BOXTOP]    - bmaporgy) >> MAPBLOCKSHIFT;
+
+    validcount++;
+    for (bx = xl; bx <= xh; bx++)
+	for (by = yl; by <= yh; by++)
+	    if (!P_BlockLinesIterator (bx, by, PIT_CrossLine))
+		return true;
+    return false;
+}
