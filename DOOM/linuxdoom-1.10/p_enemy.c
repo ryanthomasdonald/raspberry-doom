@@ -1060,7 +1060,11 @@ void A_Tracer (mobj_t* actor)
     mobj_t*	dest;
     mobj_t*	th;
 		
-    if (gametic & 3)
+    // RDOOM: vanilla tested gametic, which starts anywhere for the title
+    // screen's demos (a Revenant put them out of sync); counted from the
+    // demo's start instead, as PrBoom+ does (and from each level's
+    // start under Boom rules)
+    if ((gametic - basetic) & 3)
 	return;
     
     // spawn a puff of smoke behind the rocket		

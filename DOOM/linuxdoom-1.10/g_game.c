@@ -141,6 +141,7 @@ int             consoleplayer;          // player taking events and displaying
 int             displayplayer;          // view being displayed 
 int             gametic; 
 int             levelstarttic;          // gametic at level start 
+int             basetic;                // RDOOM: see A_Tracer
 int             totalkills, totalitems, totalsecret;    // for intermission 
  
 char            demoname[32]; 
@@ -582,6 +583,9 @@ void G_DoLoadLevel (void)
     G_SetSky ();
 
     levelstarttic = gametic;        // for time calculation
+    // RDOOM: Boom counts the Revenant tracer's tic from each level start
+    if (!demo_compatibility)
+	basetic = gametic;
     
     if (wipegamestate == GS_LEVEL) 
 	wipegamestate = -1;             // force a wipe 
@@ -1790,7 +1794,8 @@ void G_RecordDemo (char* name)
  
  
 void G_BeginRecording (void) 
-{ 
+{
+    basetic = gametic;	// RDOOM: see A_Tracer 
     int             i; 
 		
     demo_p = demobuffer;
@@ -1829,6 +1834,7 @@ void G_DoPlayDemo (void)
 	 
     gameaction = ga_nothing; 
     demobuffer = demo_p = W_CacheLumpName (defdemoname, PU_STATIC); 
+    basetic = gametic;	// RDOOM: see A_Tracer
     // RDOOM: the released 1.9 IWADs carry v1.9 demos (version byte 109).
     // linuxdoom 1.10 plays them identically, so accept both; otherwise the
     // title-screen attract demos never run.
