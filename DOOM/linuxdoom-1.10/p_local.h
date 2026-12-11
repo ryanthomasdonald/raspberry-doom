@@ -222,6 +222,13 @@ void	P_MusInfoTicker (void);
 int	P_MusInfoCurrent (void);		// RDOOM: savegames
 void	P_MusInfoRestore (int changer);
 
+// RDOOM: REJECT tables for maps without one (p_reject.c)
+void	P_RejectLevel (void);
+void	P_RejectTicker (void);
+void	P_RejectStop (void);
+void	P_RejectCheck (int s1, int s2, boolean seen);
+boolean	P_RejectChecking (void);
+
 // RDOOM: Boom's sector nodes (p_secnode.c)
 extern msecnode_t*	sector_list;
 void	P_InitSecnodes (void);

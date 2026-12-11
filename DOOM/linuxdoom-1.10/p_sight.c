@@ -321,6 +321,22 @@ P_CheckSight
     {
 	sightcounts[0]++;
 
+	// RDOOM: tests: was the table right? (p_reject.c)
+	if (P_RejectChecking ())
+	{
+	    validcount++;
+	    sightzstart = t1->z + t1->height - (t1->height>>2);
+	    topslope = (t2->z+t2->height) - sightzstart;
+	    bottomslope = (t2->z) - sightzstart;
+	    strace.x = t1->x;
+	    strace.y = t1->y;
+	    t2x = t2->x;
+	    t2y = t2->y;
+	    strace.dx = t2->x - t1->x;
+	    strace.dy = t2->y - t1->y;
+	    P_RejectCheck (s1, s2, P_CrossBSPNode (numnodes-1));
+	}
+
 	// can't possibly be connected
 	return false;	
     }

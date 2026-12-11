@@ -1370,6 +1370,7 @@ P_SetupLevel
     P_LoadReject (lumpnum+ML_REJECT);
     P_GroupLines ();
     P_RemoveSlimeTrails ();	// RDOOM
+    P_RejectLevel ();		// RDOOM: a REJECT table for maps without one
 
     bodyqueslot = 0;
     deathmatch_p = deathmatchstarts;
