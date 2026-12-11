@@ -907,6 +907,44 @@ void R_SortVisSprites (void)
 //
 // R_DrawSprite
 //
+//
+// RDOOM: the drawsegs that can clip a sprite (a silhouette or a masked
+// texture: vanilla's R_DrawSprite skipped the rest), with their spans,
+// gathered once per frame (as PrBoom+'s drawsegs_xrange, e6y): hundreds
+// of sprites each scanned every drawseg of the frame.
+//
+typedef struct
+{
+    int		x1, x2;
+    drawseg_t*	ds;
+} clipseg_t;
+
+static clipseg_t*	clipsegs;
+static int		numclipsegs, maxclipsegs;
+
+static void R_GatherClipSegs (void)
+{
+    drawseg_t*	ds;
+
+    numclipsegs = 0;
+    for (ds = drawsegs ; ds < ds_p ; ds++)
+    {
+	if (!ds->silhouette && !ds->maskedtexturecol)
+	    continue;
+	if (numclipsegs == maxclipsegs)
+	{
+	    maxclipsegs = maxclipsegs ? maxclipsegs * 2 : 512;
+	    clipsegs = realloc (clipsegs, maxclipsegs * sizeof(*clipsegs));
+	    if (!clipsegs)
+		I_Error ("R_GatherClipSegs: out of memory");
+	}
+	clipsegs[numclipsegs].x1 = ds->x1;
+	clipsegs[numclipsegs].x2 = ds->x2;
+	clipsegs[numclipsegs].ds = ds;
+	numclipsegs++;
+    }
+}
+
 void R_DrawSprite (vissprite_t* spr)
 {
     drawseg_t*		ds;
@@ -925,17 +963,18 @@ void R_DrawSprite (vissprite_t* spr)
     // Scan drawsegs from end to start for obscuring segs.
     // The first drawseg that has a greater scale
     //  is the clip seg.
-    for (ds=ds_p-1 ; ds >= drawsegs ; ds--)
+    // RDOOM: only those that can clip a sprite, from the compact list
+    // R_DrawMasked made (same drawsegs, same order)
+    for (int k = numclipsegs - 1 ; k >= 0 ; k--)
     {
 	// determine if the drawseg obscures the sprite
-	if (ds->x1 > spr->x2
-	    || ds->x2 < spr->x1
-	    || (!ds->silhouette
-		&& !ds->maskedtexturecol) )
+	if (clipsegs[k].x1 > spr->x2
+	    || clipsegs[k].x2 < spr->x1)
 	{
 	    // does not cover sprite
 	    continue;
 	}
+	ds = clipsegs[k].ds;
 			
 	r1 = ds->x1 < spr->x1 ? spr->x1 : ds->x1;
 	r2 = ds->x2 > spr->x2 ? spr->x2 : ds->x2;
@@ -1071,6 +1110,7 @@ void R_DrawMasked (void)
     drawseg_t*		ds;
 	
     R_SortVisSprites ();
+    R_GatherClipSegs ();	// RDOOM
 
     if (vissprite_p > vissprites)
     {
