@@ -583,10 +583,10 @@ frames bit-identical to the x86-64 build.
     read-only except while saving (done; verified on a Pi 4).
 11. **v1.5.0**: menu upgrades: key rebinding, music volume per soundfont,
     options arranged by mode.
-12. **v1.6.0** (released; Pi 4 and Pi 5): add-ons: SIGIL II as episode 6, community WADs dropped
+12. **v1.6.0**: add-ons: SIGIL II as episode 6, community WADs dropped
     in as folders (UMAPINFO, DEHACKED, limit-removing maps).
-13. **v1.7.0** (in progress): Boom compatibility (most of today's
-    community maps).
+13. **v1.7.0** (released; Pi 4 and Pi 5): Boom compatibility (most of
+    today's community maps; experimental, as all community add-ons).
 14. **v1.8.0**: hardening: every optimisation and loose end tied up
     before LAN play.
 15. **v2.0.0**: LAN multiplayer between two Pis.

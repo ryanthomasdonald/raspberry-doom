@@ -407,8 +407,8 @@ and Deus Vult play from folders dropped in as downloaded.
 **Goal**: the Boom-format add-ons most of today's community maps use
 (Speed of Doom, Community Chest 2, Ancient Aliens in the user's set).
 
-*Built on `claude/v1.7-boom` (in progress; checked on the host, not yet
-on a Pi).* The approach: PrBoom+'s special-effects code (`p_spec.c`,
+*Released as v1.7.0 (#17, `f6bbba1`), for the Pi 4 and the Pi 5;
+verified on a Pi 4 by the user.* The approach: PrBoom+'s special-effects code (`p_spec.c`,
 `p_floor.c`, `p_ceilng.c`, `p_doors.c`, `p_plats.c`, `p_lights.c`,
 `p_switch.c`, `p_telept.c`, `p_genlin.c`), ported whole: it keeps the
 original rules and Boom's behind a compatibility level, and its original
