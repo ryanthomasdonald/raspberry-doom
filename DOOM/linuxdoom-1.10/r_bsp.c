@@ -266,6 +266,11 @@ void R_ClearClipSegs (void)
 // the viewer is under (or above) them, with the control sector's flats
 // and light. Also Boom's floor/ceiling light from other sectors (213,
 // 261). Returns the sector to draw (tempsec when faked).
+// RDOOM: the line R_AddLine just took was a door Boom's rules call closed
+// (PrBoom+'s doorclosed, killough 4/16/98): R_StoreWallRange then clips
+// sprites behind it at both ends, as for a vanilla closed door
+boolean		doorclosed;
+
 //
 sector_t* R_FakeFlat (sector_t* sec, sector_t* tempsec,
 		      int* floorlightlevel, int* ceilinglightlevel,
@@ -427,6 +432,8 @@ void R_AddLine (seg_t*	line)
 	
     backsector = line->backsector;
 
+    doorclosed = false;		// RDOOM: see below
+
     // Single sided line?
     if (!backsector)
 	goto clipsolid;		
@@ -452,7 +459,10 @@ void R_AddLine (seg_t*	line)
 	    || curline->sidedef->bottomtexture)
 	&& (backsector->ceilingpic != skyflatnum
 	    || frontsector->ceilingpic != skyflatnum))
+    {
+	doorclosed = true;	// r_segs.c clips sprites behind it
 	goto clipsolid;
+    }
 
     // Window.
     if (backsector->ceilingheight != frontsector->ceilingheight

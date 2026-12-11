@@ -160,3 +160,21 @@ void P_MusInfoTicker (void)
 	    S_ChangeMusicLump (tracks[track], true);
     }
 }
+
+// For savegames: the changer whose track plays (-1 none), and back
+int P_MusInfoCurrent (void)
+{
+    return current;
+}
+
+void P_MusInfoRestore (int changer)
+{
+    if (changer < 0 || changer >= numchangers)
+	return;
+    pending = current = changer;
+    tics = 0;
+    if (changers[changer].track == 0)
+	S_LevelMusic ();
+    else if (tracks[changers[changer].track][0])
+	S_ChangeMusicLump (tracks[changers[changer].track], true);
+}

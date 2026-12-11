@@ -29,8 +29,7 @@
 #define LittleShort(x)		SHORT(x)
 #define LittleLong(x)		LONG(x)
 #define compatibility		demo_compatibility	// Boom's name
-#define variable_friction	1	// Boom's options: on
-#define allow_pushers		1
+// variable_friction, allow_pushers: p_boom.h (Boom's demo options)
 #define P_GetSafeBlockX(c)	((c) >> MAPBLOCKSHIFT)
 #define P_GetSafeBlockY(c)	((c) >> MAPBLOCKSHIFT)
 extern fixed_t	tmbbox[4];		// p_map.c

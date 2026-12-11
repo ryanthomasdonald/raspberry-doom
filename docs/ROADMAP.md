@@ -433,13 +433,18 @@ Done:
    textures; patches checked before use.
 4. ANIMATED and SWITCHES lumps (the original tables built in); Boom's
    thing flags; MUSINFO; UMAPINFO music for DOOM II maps too.
-5. Savegames version 4: Boom's thinkers and fields, the random state;
+5. Savegames version 5 (4 in the development images): Boom's thinkers
+   and fields, the random state, the Revenant tracer's phase, MUSINFO's
+   track;
    version 3 saves (v1.1-v1.6) still load (the same game as in v1.6).
 6. Loader: Boom maps and extended nodes play (no tag); NEEDS MBF21 for a
    COMPLVL lump asking for it.
 7. Boom-format demos (2.00-2.02) play, on the title screen too (header,
    Boom's seeded random numbers, 4-bit weapons, the out-of-ammo switch
-   carried in the demo).
+   carried in the demo; the header's options: monsters remembering,
+   friction, pushers, recoil, bobbing; 2.00/2.01's own rules). Not:
+   Boom's "demo insurance" (a random stream per kind of roll: a warning),
+   and recording a Boom game (-record says so and doesn't record).
 
 Checked (host): the shareware demos as before; all 8 Freedoom demos and
 the 6 Boom demos in Ancient Aliens and Speed of Doom identical tic for
@@ -583,6 +588,9 @@ both Pis have the best chance (the user's plan, during v1.4.0).
    (hundreds of sprites clipped against many drawsegs), sight checks
    about 6% (its maps all ship an empty REJECT, see 5). Same demo, same
    settings, before and after each change.
+7. Boom loose ends left by v1.7.0's review: Boom's "demo insurance"
+   (needs a random stream per kind of roll, as PrBoom+'s classes), and
+   recording Boom-format demos (-record refuses under Boom rules today).
 
 ---
 

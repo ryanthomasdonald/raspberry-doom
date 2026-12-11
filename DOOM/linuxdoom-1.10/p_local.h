@@ -219,6 +219,8 @@ int	P_GetMoveFactor (mobj_t* mo);		// RDOOM: Boom's (p_mobj.c)
 void	P_MusInfoLevel (const char* mapname);
 boolean	P_MusInfoThing (int type, fixed_t x, fixed_t y);
 void	P_MusInfoTicker (void);
+int	P_MusInfoCurrent (void);		// RDOOM: savegames
+void	P_MusInfoRestore (int changer);
 
 // RDOOM: Boom's sector nodes (p_secnode.c)
 extern msecnode_t*	sector_list;

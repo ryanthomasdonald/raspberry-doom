@@ -77,7 +77,17 @@ extern int	mbf_features;		// always 0 here
 extern int	comp[COMP_TOTAL];
 
 // The game's level: 1 Boom, 0 vanilla. Sets everything above.
-void		G_SetBoomCompatibility (int boom);
+void		G_SetBoomCompatibility (int boom);	// 0, 1 (= 2.02) or 201
+
+// RDOOM: Boom's game options, as a Boom-format demo's header sets them
+// (G_DoPlayDemo); Boom's defaults otherwise (P_BoomDefaultOptions)
+extern int	monsters_remember;	// monsters go back to their last enemy
+extern int	variable_friction;	// ice and mud
+extern int	allow_pushers;		// wind, currents, push/pull things
+extern int	weapon_recoil;		// firing pushes the player back
+extern int	player_bobbing;		// the view bobs when moving
+extern int	demo_insurance;		// Boom's extra random shuffle
+void		P_BoomDefaultOptions (void);
 extern int	game_boom;	// the game's (P_DetectBoom)
 extern int	boom_demo;	// a Boom-format demo is playing
 

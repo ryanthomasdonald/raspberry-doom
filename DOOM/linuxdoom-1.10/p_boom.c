@@ -60,11 +60,23 @@ static const complevel_t comp_fixed_at[COMP_NUM] =
     boom_compatibility_compatibility,	// translucency
 };
 
+int	monsters_remember = 1, variable_friction = 1, allow_pushers = 1;
+int	weapon_recoil = 0, player_bobbing = 1, demo_insurance = 0;
+
+void P_BoomDefaultOptions (void)
+{
+    monsters_remember = variable_friction = allow_pushers = 1;
+    player_bobbing = 1;
+    weapon_recoil = demo_insurance = 0;
+}
+
+// boom: 0 the original rules, 1 Boom 2.02's, 201 Boom 2.00/2.01's (demos)
 void G_SetBoomCompatibility (int boom)
 {
     int		i;
 
-    compatibility_level = boom ? boom_202_compatibility : ultdoom_compatibility;
+    compatibility_level = boom == 201 ? boom_201_compatibility
+			: boom ? boom_202_compatibility : ultdoom_compatibility;
     demo_compatibility = !boom;
     mbf_features = 0;
     for (i = 0; i < COMP_NUM; i++)

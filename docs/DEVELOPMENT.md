@@ -37,7 +37,7 @@ v1.2.0 (`8667ff6`, #11): stats. v1.1.0 (`d191a8c`, #10): 4:3. v1.0.0
 (`9f74a2f`): the MVP. All verified on a Pi 4 by the user. Next:
 **v1.7.0, Boom compatibility**, in progress on `claude/v1.7-boom` (see
 ROADMAP's v1.7.0 for what's done and what isn't): PrBoom+'s specials
-ported, Boom's drawing, extended nodes, MUSINFO, savegame version 4.
+ported, Boom's drawing, extended nodes, MUSINFO, savegame version 5 (4 was the dev images').
 Vanilla games unchanged (`RDOOM_STATEHASH=1` prints a world checksum
 once a second; compare two builds on a demo). Demo sync is checked
 against dsda-doom 0.27.5 (Debian's source package, built locally with

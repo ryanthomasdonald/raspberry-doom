@@ -128,7 +128,8 @@ void P_RunThinkers (void)
 //
 // RDOOM: RDOOM_STATEHASH=1 prints a checksum of the world (every thing's
 // position, health, type and animation; every sector's heights, light
-// and special; the random number index) once a second of game time, so
+// and special; the random number index: under Boom rules a count of
+// calls, as the matching dsda-doom hook prints) once a second of game time, so
 // two builds can be checked to play a demo identically (tests only).
 //
 #include <stdio.h>

@@ -249,6 +249,25 @@ boolean P_CheckAmmo (player_t* player)
 
 //
 // P_FireWeapon.
+
+//
+// RDOOM: Boom's weapon recoil (phares, PrBoom+'s A_FireSomething), on
+// only when a Boom demo asks for it (Boom's option, off by default)
+//
+static const int recoil_values[] = {
+    10, 10, 30, 10, 100, 20, 100, 0, 80	// fist ... chainsaw, super shotgun
+};
+
+void P_Thrust (player_t* player, angle_t angle, fixed_t move);	// p_user.c
+
+static void P_Recoil (player_t* player)
+{
+    if (!(player->mo->flags & MF_NOCLIP) && !demo_compatibility
+	&& weapon_recoil)
+	P_Thrust (player, ANG180+player->mo->angle,
+		  2048*recoil_values[player->readyweapon]);
+}
+
 //
 void P_FireWeapon (player_t* player)
 {
@@ -459,6 +478,7 @@ A_GunFlash
 {
     P_SetMobjState (player->mo, S_PLAY_ATK2);
     P_SetPsprite (player,ps_flash,weaponinfo[player->readyweapon].flashstate);
+    P_Recoil (player);	// RDOOM
 }
 
 
@@ -591,6 +611,7 @@ A_FirePlasma
     P_SetPsprite (player,
 		  ps_flash,
 		  weaponinfo[player->readyweapon].flashstate+(P_Random ()&1) );
+    P_Recoil (player);	// RDOOM
 
     P_SpawnPlayerMissile (player->mo, MT_PLASMA);
 }
@@ -663,6 +684,7 @@ A_FirePistol
     P_SetPsprite (player,
 		  ps_flash,
 		  weaponinfo[player->readyweapon].flashstate);
+    P_Recoil (player);	// RDOOM
 
     P_BulletSlope (player->mo);
     P_GunShot (player->mo, !player->refire);
@@ -687,6 +709,7 @@ A_FireShotgun
     P_SetPsprite (player,
 		  ps_flash,
 		  weaponinfo[player->readyweapon].flashstate);
+    P_Recoil (player);	// RDOOM
 
     P_BulletSlope (player->mo);
 	
@@ -717,6 +740,7 @@ A_FireShotgun2
     P_SetPsprite (player,
 		  ps_flash,
 		  weaponinfo[player->readyweapon].flashstate);
+    P_Recoil (player);	// RDOOM
 
     P_BulletSlope (player->mo);
 	
@@ -754,6 +778,7 @@ A_FireCGun
 		  weaponinfo[player->readyweapon].flashstate
 		  + psp->state
 		  - &states[S_CHAIN1] );
+    P_Recoil (player);	// RDOOM
 
     P_BulletSlope (player->mo);
 	

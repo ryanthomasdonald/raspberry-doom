@@ -526,11 +526,11 @@ P_LookForPlayers
 			
 	// RDOOM: Boom rules look at every player (killough 2/15/98,
 	// 9/9/98), and fall back on the last enemy (as PrBoom+)
-	if (c++ == (demo_compatibility ? 2 : MAXPLAYERS)
+	if (c++ == (demo_compatibility || !monsters_remember ? 2 : MAXPLAYERS)
 	    || actor->lastlook == stop)
 	{
 	    // done looking
-	    if (!demo_compatibility && actor->lastenemy
+	    if (!demo_compatibility && monsters_remember && actor->lastenemy
 		&& actor->lastenemy->health > 0)
 	    {
 		actor->target = actor->lastenemy;
@@ -621,7 +621,7 @@ boolean P_LookForTargets (mobj_t* actor, boolean allaround)
 {
     if (P_LookForPlayers (actor, allaround))
 	return true;
-    if (!demo_compatibility && actor->lastenemy
+    if (!demo_compatibility && monsters_remember && actor->lastenemy
 	&& actor->lastenemy->health > 0)
     {
 	actor->target = actor->lastenemy;

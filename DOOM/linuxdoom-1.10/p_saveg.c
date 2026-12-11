@@ -36,7 +36,7 @@ rcsid[] = "$Id: p_tick.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 #include "r_state.h"
 
 byte*		save_p;
-int		savegame_version = 4;	// RDOOM: of the save being read
+int		savegame_version = 5;	// RDOOM: of the save being read
 
 // RDOOM: a structure as version 3 saves hold it: today's, up to its
 // first Boom field (rounded up to its alignment, as sizeof was)
@@ -116,7 +116,7 @@ size_t P_ArchiveSize (void)
 	+ (size_t)numsectors * 7 * sizeof(short)		// world
 	+ (size_t)numlines * 13 * sizeof(short)
 	+ SAVEALIGN + (size_t)numsectors * 7 * sizeof(fixed_t)	// v4's
-	+ (size_t)numsides * 2 * sizeof(fixed_t) + 3 * sizeof(int)
+	+ (size_t)numsides * 2 * sizeof(fixed_t) + 5 * sizeof(int)
 	+ n * (1 + SAVEALIGN - 1 + biggest) + 2;		// thinkers, 2 end markers
 }
 
@@ -332,6 +332,12 @@ void P_ArchiveWorldBoom (void)
     }
     M_GetRandomState (put);	// the random numbers' state
     put += 3;
+    // the Revenant tracer's phase (A_Tracer), and MUSINFO's track
+    {
+	extern int gametic, basetic;
+	*put++ = (gametic - basetic) & 3;
+    }
+    *put++ = P_MusInfoCurrent ();
     save_p = (byte *)put;
 }
 
@@ -343,7 +349,7 @@ void P_UnArchiveWorldBoom (void)
     if (savegame_version < 4)
 	return;
     PADSAVEP();
-    P_SaveNeed (((size_t)numsectors * 7 + (size_t)numsides * 2 + 3) * sizeof(fixed_t));
+    P_SaveNeed (((size_t)numsectors * 7 + (size_t)numsides * 2 + 5) * sizeof(fixed_t));
     get = (fixed_t *)save_p;
     for (i = 0; i < numsectors; i++)
     {
@@ -362,6 +368,11 @@ void P_UnArchiveWorldBoom (void)
     }
     M_SetRandomState (get);
     get += 3;
+    {
+	extern int gametic, basetic;
+	basetic = gametic - (*get++ & 3);
+    }
+    P_MusInfoRestore (*get++);
     save_p = (byte *)get;
 }
 

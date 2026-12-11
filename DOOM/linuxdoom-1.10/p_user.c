@@ -86,11 +86,15 @@ void P_CalcHeight (player_t* player)
     // OPTIMIZE: tablify angle
     // Note: a LUT allows for effects
     //  like a ramp with low health.
+    // RDOOM: unless a Boom demo turned bobbing off (it keeps the last)
+    if (demo_compatibility || player_bobbing)
+    {
     player->bob =
 	FixedMul (player->mo->momx, player->mo->momx)
 	+ FixedMul (player->mo->momy,player->mo->momy);
     
     player->bob >>= 2;
+    }
 
     // RDOOM: Boom 2.02 calmed the bobbing on ice
     if (!demo_compatibility && player->mo->friction > ORIG_FRICTION)
