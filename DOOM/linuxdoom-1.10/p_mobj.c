@@ -164,7 +164,16 @@ void P_XYMovement (mobj_t* mo)
 	    xmove = ymove = 0;
 	}
 		
-	if (!P_TryMove (mo, ptryx, ptryy))
+	{
+	    // RDOOM: under Boom rules, over dropoffs too (killough 3/15/98)
+	    boolean	moved;
+
+	    tm_dropoff = !demo_compatibility;
+	    moved = P_TryMove (mo, ptryx, ptryy);
+	    tm_dropoff = false;
+	    if (moved)
+		continue;
+	}
 	{
 	    // blocked move
 	    if (mo->player)
@@ -174,9 +183,13 @@ void P_XYMovement (mobj_t* mo)
 	    else if (mo->flags & MF_MISSILE)
 	    {
 		// explode a missile
+		// RDOOM: under Boom rules only above the back ceiling
+		// (killough: a missile hitting the wall below explodes)
 		if (ceilingline &&
 		    ceilingline->backsector &&
-		    ceilingline->backsector->ceilingpic == skyflatnum)
+		    ceilingline->backsector->ceilingpic == skyflatnum
+		    && (demo_compatibility
+			|| mo->z > ceilingline->backsector->ceilingheight))
 		{
 		    // Hack to prevent missiles exploding
 		    // against the sky.
@@ -228,7 +241,10 @@ void P_XYMovement (mobj_t* mo)
 		&& player->cmd.sidemove == 0 ) ) )
     {
 	// if in a walking frame, stop moving
-	if ( player&&(unsigned)((player->mo->state - states)- S_PLAY_RUN1) < 4)
+	// RDOOM: under Boom rules a voodoo doll coming to rest leaves the
+	// player's own frames alone (as PrBoom+ and dsda-doom do)
+	if ( player&&(unsigned)((player->mo->state - states)- S_PLAY_RUN1) < 4
+	     && (demo_compatibility || player->mo == mo))
 	    P_SetMobjState (player->mo, S_PLAY);
 	
 	mo->momx = 0;

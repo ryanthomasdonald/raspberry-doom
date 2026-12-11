@@ -189,7 +189,9 @@ void P_MovePlayer (player_t* player)
 	P_Thrust (player, player->mo->angle-ANG90, cmd->sidemove*2048);
     }
 
-    if ( (cmd->forwardmove || cmd->sidemove) 
+    // RDOOM: Boom 2.02 sets the running frames every tic, moving or not
+    // (killough 10/98; P_XYMovement sets standing again when still)
+    if ( (cmd->forwardmove || cmd->sidemove || !demo_compatibility) 
 	 && player->mo->state == &states[S_PLAY] )
     {
 	P_SetMobjState (player->mo, S_PLAY_RUN1);

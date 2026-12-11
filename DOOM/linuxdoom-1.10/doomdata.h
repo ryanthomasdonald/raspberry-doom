@@ -134,6 +134,9 @@ typedef struct
 // Set if already seen, thus drawn in automap.
 #define ML_MAPPED		256
 
+// RDOOM: Boom's: a use goes on through this line to the next (jff 3/21/98)
+#define ML_PASSUSE		512
+
 
 
 

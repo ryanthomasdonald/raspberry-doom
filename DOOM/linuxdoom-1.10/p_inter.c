@@ -908,6 +908,12 @@ P_DamageMobj
     {
 	// if not intent on another player,
 	// chase after this one
+	// RDOOM: under Boom rules, remembering the one it was after
+	// unless that was a living player (killough 2/15/98, 2/21/98)
+	if (!demo_compatibility
+	    && (!target->lastenemy || target->lastenemy->health <= 0
+		|| !target->lastenemy->player))
+	    target->lastenemy = target->target;
 	target->target = source;
 	target->threshold = BASETHRESHOLD;
 	if (target->state == &states[target->info->spawnstate]

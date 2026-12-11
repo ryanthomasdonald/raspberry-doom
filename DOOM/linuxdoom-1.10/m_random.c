@@ -62,7 +62,7 @@ int	prndindex = 0;
 // class, which every game call uses when demo insurance is off.
 unsigned	rngseed = 1993;
 static unsigned	boomseed;
-#define PR_ALL_IN_ONE	50
+#define PR_ALL_IN_ONE	49	// (its number in Boom's list of classes)
 
 // Which one is deterministic?
 int P_Random (void)

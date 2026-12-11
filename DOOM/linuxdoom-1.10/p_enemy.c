@@ -322,6 +322,11 @@ boolean P_Move (mobj_t*	actor)
 	    if (P_UseSpecialLine (actor, ld, 0, false))
 		good = true;
 	}
+	// RDOOM: Boom 2.02 (jff 8/13/98): a monster that opened a door
+	// doesn't always count it as a move, so it can't get stuck in
+	// the door track (comp_doorstuck)
+	if (good && !demo_compatibility)
+	    return P_Random() & 3;
 	return good;
     }
     else
@@ -518,10 +523,19 @@ P_LookForPlayers
 	if (!playeringame[actor->lastlook])
 	    continue;
 			
-	if (c++ == 2
+	// RDOOM: Boom rules look at every player (killough 2/15/98,
+	// 9/9/98), and fall back on the last enemy (as PrBoom+)
+	if (c++ == (demo_compatibility ? 2 : MAXPLAYERS)
 	    || actor->lastlook == stop)
 	{
 	    // done looking
+	    if (!demo_compatibility && actor->lastenemy
+		&& actor->lastenemy->health > 0)
+	    {
+		actor->target = actor->lastenemy;
+		actor->lastenemy = NULL;
+		return true;
+	    }
 	    return false;	
 	}
 	
@@ -599,6 +613,24 @@ void A_KeenDie (mobj_t* mo)
 //
 
 //
+// RDOOM: Boom's P_LookForTargets (killough 9/5/98, without MBF's
+// friends): the players, else the last enemy if it still lives
+//
+boolean P_LookForTargets (mobj_t* actor, boolean allaround)
+{
+    if (P_LookForPlayers (actor, allaround))
+	return true;
+    if (!demo_compatibility && actor->lastenemy
+	&& actor->lastenemy->health > 0)
+    {
+	actor->target = actor->lastenemy;
+	actor->lastenemy = NULL;
+	return true;
+    }
+    return false;
+}
+
+//
 // A_Look
 // Stay in state until a player is sighted.
 //
@@ -624,7 +656,7 @@ void A_Look (mobj_t* actor)
     }
 	
 	
-    if (!P_LookForPlayers (actor, false) )
+    if (!P_LookForTargets (actor, false) )	// RDOOM: Boom's
 	return;
 		
     // go into chase state
@@ -706,7 +738,7 @@ void A_Chase (mobj_t*	actor)
 	|| !(actor->target->flags&MF_SHOOTABLE))
     {
 	// look for a new target
-	if (P_LookForPlayers(actor,true))
+	if (P_LookForTargets(actor,true))	// RDOOM: Boom's
 	    return; 	// got a new target
 	
 	P_SetMobjState (actor, actor->info->spawnstate);
@@ -2032,7 +2064,7 @@ void A_SpawnFly (mobj_t* mo)
 	type = MT_BRUISER;		
 
     newmobj	= P_SpawnMobj (targ->x, targ->y, targ->z, type);
-    if (P_LookForPlayers (newmobj, true) )
+    if (P_LookForTargets (newmobj, true) )	// RDOOM: Boom's
 	P_SetMobjState (newmobj, newmobj->info->seestate);
 	
     // telefrag anything in this spot

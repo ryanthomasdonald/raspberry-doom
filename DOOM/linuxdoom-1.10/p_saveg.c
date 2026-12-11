@@ -453,6 +453,7 @@ void P_ArchiveThinkers (void)
 	    mobj->state = (state_t *)(mobj->state - states);
 	    mobj->target = P_SavedRef (mobj->target);	// RDOOM
 	    mobj->tracer = P_SavedRef (mobj->tracer);
+	    mobj->lastenemy = P_SavedRef (mobj->lastenemy);	// v4
 	    
 	    if (mobj->player)
 		mobj->player = (player_t *)((mobj->player-players) + 1);
@@ -484,17 +485,17 @@ static void P_LinkTargets (mobj_t **loaded, intptr_t *saved, int n)
     for (i = 0; i < n; i++)
     {
 	if (i + 1 < n)
-	    ptrindex[m++] = (P_PtrIndex) { saved[4*(i+1)+2], i };
+	    ptrindex[m++] = (P_PtrIndex) { saved[5*(i+1)+2], i };
 	if (i > 0)
-	    ptrindex[m++] = (P_PtrIndex) { saved[4*(i-1)+3], i };
+	    ptrindex[m++] = (P_PtrIndex) { saved[5*(i-1)+3], i };
     }
     numptrindex = m;
     qsort (ptrindex, numptrindex, sizeof(*ptrindex), P_ComparePtr);
 
     for (i = 0; i < n; i++)
-	for (k = 0; k < 2; k++)
+	for (k = 0; k < 3; k++)		// target, tracer, lastenemy
 	{
-	    intptr_t	v = saved[4*i+k];
+	    intptr_t	v = saved[5*i + (k == 2 ? 4 : k)];
 	    int		j = -1;
 	    want += v != 0;
 	    if (v < 0 && v >= -(intptr_t) n)
@@ -505,8 +506,10 @@ static void P_LinkTargets (mobj_t **loaded, intptr_t *saved, int n)
 	    {
 		if (k == 0)
 		    loaded[i]->target = loaded[j];
-		else
+		else if (k == 1)
 		    loaded[i]->tracer = loaded[j];
+		else
+		    loaded[i]->lastenemy = loaded[j];
 		got++;
 	    }
 	}
@@ -542,7 +545,7 @@ void P_UnArchiveThinkers (void)
 
     // RDOOM: the things read, and what each saved (see P_ArchiveThinkers)
     mobj_t**	loaded = NULL;
-    intptr_t*	saved = NULL;	// per thing: target, tracer, prev, next
+    intptr_t*	saved = NULL;	// per thing: target, tracer, prev, next, lastenemy
     int		nloaded = 0, maxloaded = 0;
 	
     // read in saved thinkers
@@ -582,18 +585,20 @@ void P_UnArchiveThinkers (void)
 	    {
 		maxloaded = maxloaded ? maxloaded * 2 : 256;
 		loaded = realloc (loaded, maxloaded * sizeof(*loaded));
-		saved = realloc (saved, maxloaded * 4 * sizeof(*saved));
+		saved = realloc (saved, maxloaded * 5 * sizeof(*saved));
 		if (!loaded || !saved)
 		    I_Error ("P_UnArchiveThinkers: out of memory");
 	    }
 	    loaded[nloaded] = mobj;
-	    saved[4*nloaded] = (intptr_t) mobj->target;
-	    saved[4*nloaded+1] = (intptr_t) mobj->tracer;
-	    saved[4*nloaded+2] = (intptr_t) mobj->thinker.prev;
-	    saved[4*nloaded+3] = (intptr_t) mobj->thinker.next;
+	    saved[5*nloaded] = (intptr_t) mobj->target;
+	    saved[5*nloaded+1] = (intptr_t) mobj->tracer;
+	    saved[5*nloaded+2] = (intptr_t) mobj->thinker.prev;
+	    saved[5*nloaded+3] = (intptr_t) mobj->thinker.next;
+	    saved[5*nloaded+4] = (intptr_t) mobj->lastenemy;	// RDOOM: v4
 	    nloaded++;
 	    mobj->target = NULL;
 	    mobj->tracer = NULL;
+	    mobj->lastenemy = NULL;
 	    if (mobj->player)
 	    {
 		mobj->player = &players[P_SaveIndex ((intptr_t)mobj->player-1, MAXPLAYERS)];

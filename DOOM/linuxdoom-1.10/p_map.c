@@ -342,6 +342,12 @@ boolean PIT_CheckThing (mobj_t* thing)
 	return !solid;
     }
 	
+    // RDOOM: under Boom rules a non-solid moving thing (a corpse
+    // sliding) passes through solid ones, and no-clipping things don't
+    // block (killough 3/16/98, 4/11/98)
+    if (!demo_compatibility)
+	return !((thing->flags & MF_SOLID && !(thing->flags & MF_NOCLIP))
+		 && (tmthing->flags & MF_SOLID));
     return !(thing->flags & MF_SOLID);
 }
 
@@ -449,6 +455,9 @@ P_CheckPosition
 // P_TryMove
 // Attempt to move to a new position,
 // crossing special lines unless MF_TELEPORT is set.
+// RDOOM: Boom rules let P_XYMovement move things over dropoffs
+boolean		tm_dropoff;
+
 //
 boolean
 P_TryMove
@@ -481,8 +490,11 @@ P_TryMove
 	     && tmfloorz - thing->z > 24*FRACUNIT )
 	    return false;	// too big a step up
 
+	// RDOOM: under Boom rules, things moved by their momentum may go
+	// over a dropoff (killough 3/15/98: P_XYMovement's tm_dropoff)
 	if ( !(thing->flags&(MF_DROPOFF|MF_FLOAT))
-	     && tmfloorz - tmdropoffz > 24*FRACUNIT )
+	     && tmfloorz - tmdropoffz > 24*FRACUNIT
+	     && !tm_dropoff )
 	    return false;	// don't stand over a dropoff
     }
     
@@ -596,14 +608,34 @@ void P_HitSlideLine (line_t* ld)
     fixed_t		newlen;
 	
 	
+    // RDOOM: Boom's ice (phares): a player on ice hitting a wall at more
+    // than 45 degrees bounces off it, losing half the speed
+    extern boolean onground;
+    boolean icyfloor = !demo_compatibility && slidemo->player && onground
+		       && slidemo->friction > ORIG_FRICTION;
+
     if (ld->slopetype == ST_HORIZONTAL)
     {
+	if (icyfloor && abs (tmymove) > abs (tmxmove))
+	{
+	    tmxmove /= 2;		// absorb half the momentum
+	    tmymove = -tmymove/2;
+	    S_StartSound (slidemo, sfx_oof);
+	}
+	else
 	tmymove = 0;
 	return;
     }
     
     if (ld->slopetype == ST_VERTICAL)
     {
+	if (icyfloor && abs (tmxmove) > abs (tmymove))
+	{
+	    tmxmove = -tmxmove/2;	// absorb half the momentum
+	    tmymove /= 2;
+	    S_StartSound (slidemo, sfx_oof);
+	}
+	else
 	tmxmove = 0;
 	return;
     }
@@ -616,7 +648,23 @@ void P_HitSlideLine (line_t* ld)
 	lineangle += ANG180;
 
     moveangle = R_PointToAngle2 (0,0, tmxmove, tmymove);
+    // RDOOM: Boom's: prevents a sudden reversal from rounding (killough
+    // 3/2/98; not under the original rules: it breaks v1.9 demos)
+    if (!demo_compatibility)
+	moveangle += 10;
     deltaangle = moveangle-lineangle;
+    movelen = P_AproxDistance (tmxmove, tmymove);
+
+    if (icyfloor && deltaangle > ANG45 && deltaangle < ANG90+ANG45)
+    {
+	moveangle = lineangle - deltaangle;
+	movelen /= 2;			// absorb
+	S_StartSound (slidemo, sfx_oof);
+	moveangle >>= ANGLETOFINESHIFT;
+	tmxmove = FixedMul (movelen, finecosine[moveangle]);
+	tmymove = FixedMul (movelen, finesine[moveangle]);
+	return;
+    }
 
     if (deltaangle > ANG180)
 	deltaangle += ANG180;
@@ -625,7 +673,6 @@ void P_HitSlideLine (line_t* ld)
     lineangle >>= ANGLETOFINESHIFT;
     deltaangle >>= ANGLETOFINESHIFT;
 	
-    movelen = P_AproxDistance (tmxmove, tmymove);
     newlen = FixedMul (movelen, finecosine[deltaangle]);
 
     tmxmove = FixedMul (newlen, finecosine[lineangle]);	
@@ -963,7 +1010,10 @@ boolean PTR_ShootTraverse (intercept_t* in)
 		return false;
 	    
 	    // it's a sky hack wall
-	    if	(li->backsector && li->backsector->ceilingpic == skyflatnum)
+	    // RDOOM: Boom's: only above the back ceiling (fixes bullets
+	    // vanishing; killough 1/18/98)
+	    if	(li->backsector && li->backsector->ceilingpic == skyflatnum
+		 && (demo_compatibility || li->backsector->ceilingheight < z))
 		return false;		
 	}
 
@@ -1122,7 +1172,8 @@ boolean	PTR_UseTraverse (intercept_t* in)
     P_UseSpecialLine (usething, in->d.line, side, false);
 
     // can't use for than one special line in a row
-    return false;
+    // RDOOM: Boom's pass-through flag (jff 3/21/98) lets the use go on
+    return !demo_compatibility && (in->d.line->flags & ML_PASSUSE);
 }
 
 

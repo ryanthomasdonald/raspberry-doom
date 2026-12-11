@@ -299,6 +299,9 @@ typedef struct mobj_s
     // Boom's friction: set each tic by friction thinkers (type 223)
     int			friction;
     int			movefactor;
+    // Boom's: the target before the current one, gone back to when
+    // that one is lost (killough 2/15/98, "monsters remember")
+    struct mobj_s*	lastenemy;
     
 } mobj_t;
 

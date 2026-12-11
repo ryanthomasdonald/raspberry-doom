@@ -210,6 +210,7 @@ extern	line_t*		ceilingline;
 
 boolean P_CheckPosition (mobj_t *thing, fixed_t x, fixed_t y);
 boolean P_TryMove (mobj_t* thing, fixed_t x, fixed_t y);
+extern boolean	tm_dropoff;	// RDOOM: P_TryMove may go over dropoffs
 boolean P_TeleportMove (mobj_t* thing, fixed_t x, fixed_t y);
 void	P_CalcHeight (player_t* player);	// RDOOM: p_user.c
 int	P_GetMoveFactor (mobj_t* mo);		// RDOOM: Boom's (p_mobj.c)
