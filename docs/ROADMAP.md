@@ -560,37 +560,55 @@ to the menu cleanly when one quits or the cable is pulled.
 **Goal**: before LAN play (after Boom, so it covers that code too), every optimisation and loose end tied up, so
 both Pis have the best chance (the user's plan, during v1.4.0).
 
+**Benchmark** (the user's, after v1.7.0): **Deus Vult MAP05's giant room
+at a steady 60 FPS in High detail on a Pi 4.** Whether the hardware
+allows it is to be seen; every change is built to get as close as it
+can. Measured on the Pi by the user's photos with the verbose stats in
+view (hard numbers, not feel), and on the host by the same scene before
+and after each change. A second scene: Ancient Aliens' DEMO2 (MAP15, the
+title screen), which dips into the 50s in its big fights at High detail
+(v1.7.0). Not a target: NUTS.WAD (about 10,000 monsters in one arena).
+
 **Work** (collected as we go)
-1. Hi-res scaling cost: SCALE 3.4 -> 6.0 ms in hi-res at 1080p (the
-   640-wide source makes nearly every source pixel a filtered seam).
-   Candidates: precomputed seam mixes per weight, cheaper seams where
-   the 2x source makes the filter's edges invisible.
-2. The intermittent ThreadSanitizer report (once in ~40 full runs,
+1. **A REJECT table built for maps that ship without one, kept on the
+   card** (the user's choice: build once, use many). Deus Vult MAP05
+   (2,229 sectors, 7,711 things) and all of Ancient Aliens' maps ship an
+   empty table, so every idle monster's sight check walks the BSP
+   (P_CheckSight: 60% of MAP05's game logic; on the Pi, v1.6.0: 48 FPS in
+   its big room at classic detail, 30 at high, GAME 64-72%).
+   - The table only says "these two sectors can never see each other"
+     (a sight check then answers no at once); it must be conservative:
+     never reject a pair that a real line of sight joins. Then every
+     sight check answers as today and demos stay exact (checked against
+     dsda-doom as in v1.7.0).
+   - Built from the map's geometry (sector-to-sector visibility through
+     two-sided lines), on the first visit, in the background: until it is
+     ready, sight checks work as now, so there's no hitch at the start.
+   - Saved on RDOOMBOOT (`rdoom/cache/`, the same safe-write path as
+     saves), keyed by a hash of the map's geometry lumps, so an edited or
+     different map never uses a stale table. Later visits load it at once.
+   - Only for maps whose REJECT is empty or too short; a map's own table
+     is used as it is (some maps rely on theirs for effects).
+2. Hi-res scaling cost: SCALE 3.4 -> 6.0 ms in hi-res at 1080p (the
+   640-wide source makes nearly every source pixel a filtered seam); 35%
+   of the main thread in the DEMO2 profile. Candidates: precomputed seam
+   mixes per weight, cheaper seams where the 2x source makes the filter's
+   edges invisible, more of it on the other cores.
+3. Busy scenes: R_DrawSprite 8% in the DEMO2 profile (hundreds of
+   sprites, each clipped against every drawseg); then whatever the
+   benchmark's profile shows next (rendering in High detail).
+4. The intermittent ThreadSanitizer report (once in ~40 full runs,
    under load, during v1.4.0): stacks are printed now; chase it if seen.
-3. E1M1-style slime trails at linedef-shared points (v1.4.0's fix moves
+5. E1M1-style slime trails at linedef-shared points (v1.4.0's fix moves
    only points no linedef uses; PrBoom+'s looser rule, with demo tests).
-4. Anything else the stats or testing turn up.
-5. Sight checks on maps without a REJECT table: Deus Vult MAP05 (2,229
-   sectors, 7,711 things) ships an empty one, so every idle monster's
-   A_Look walks the whole BSP (P_CheckSight: 60% of its game logic). On
-   the Pi (user, v1.6.0): 48 FPS in its big room at classic detail, 30
-   at high, RENDER/SCALE small, GAME 64-72%. Candidates: build a REJECT
-   on load for maps whose table is empty, or a faster sight walk; game
-   logic, so demos must stay exact.
-   Not a target: NUTS.WAD (about 10,000 monsters in one arena) drops to
-   single digits in High detail on the Pi (user, v1.6.0 testing), as in
-   any software renderer; it stays stable and cool. Reasonable maps at
-   60 FPS are the goal, not stress tests.
-6. Benchmark: Ancient Aliens' DEMO2 (MAP15, title screen) on the Pi 4 at
-   High detail and 60 FPS dips into the 50s in its big fights (user,
-   v1.7.0 testing; drawing now matches dsda-doom frame for frame). A host
-   profile of the demo: scaler 35% of the main thread, R_DrawSprite 8%
-   (hundreds of sprites clipped against many drawsegs), sight checks
-   about 6% (its maps all ship an empty REJECT, see 5). Same demo, same
-   settings, before and after each change.
-7. Boom loose ends left by v1.7.0's review: Boom's "demo insurance"
+6. Boom loose ends left by v1.7.0's review: Boom's "demo insurance"
    (needs a random stream per kind of roll, as PrBoom+'s classes), and
    recording Boom-format demos (-record refuses under Boom rules today).
+7. Anything else the stats or testing turn up.
+
+**Not in v1.8.0**: MBF and MBF21 support goes to v1.9.0 (the user has a
+sketch of that release, the last before multiplayer; to be discussed as
+v1.8.0 nears release).
 
 ---
 
