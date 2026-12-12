@@ -45,3 +45,4 @@ __pycache__/
 
 # test frames written by the PPM video backend (RDOOM_FAKE_OUT defaults to frame.ppm)
 *.ppm
+/src/tests/test_pq

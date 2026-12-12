@@ -450,7 +450,9 @@ static void second_done(double now)
     double scale = (t.scale - F.t0.scale) / n * 1000;
     double wait_p = (t.wait_present - F.t0.wait_present) / n * 1000;
     double wait_r = (t.wait_ready - F.t0.wait_ready) / n * 1000;
-    double render = F.display / n * 1000 - scale - wait_p;
+    /* (buffered: the scaling runs beside the drawing, on the presenter,
+     * so it isn't part of the display time) */
+    double render = F.display / n * 1000 - (t.buffered ? 0 : scale) - wait_p;
     if (render < 0)
         render = 0;
     /* the scaler's helper threads (bands 2..n), as a share of one core,

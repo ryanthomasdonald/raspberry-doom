@@ -17,6 +17,10 @@ typedef struct {
     rs_fit fit;
     int vsync;             /* 1 = wait for vblank on present */
     const char *device;    /* NULL = /dev/dri/card* auto-detect */
+    int buffered;          /* 1 = scale each frame on a presenter thread
+                            * while the caller draws the next (one more
+                            * frame of latency; see present_queue.h).
+                            * Default 0; the caller decides. */
 } rv_config;
 
 typedef struct {
@@ -57,6 +61,8 @@ typedef struct {
     double scale, wait_ready, wait_present;
     double helper_cpu;          /* CPU time of the scaler's helper threads */
     int bands;                  /* the scaler's bands (1: no helpers) */
+    int buffered;               /* scaling runs beside drawing: scale is
+                                 * not part of the caller's frame time */
 } rv_timing;
 void rv_get_timing(rv_timing *t);
 

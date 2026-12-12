@@ -224,8 +224,11 @@ badge takes the place of id's logo; both are drawn by the menu itself:
   and saved when you leave the page:
   * **Video**: frame rate (smooth 60 / classic 35) first, as it decides
     what else applies; detail (classic / high, i.e. 640x400; greyed, marked
-    "SMOOTH ONLY", in Classic); scaling (4:3 / square pixels); stats
-    (off / simple / verbose, see below)
+    "SMOOTH ONLY", in Classic); buffered scaling (on / off, high detail
+    only: each frame is scaled on the other cores while the next is drawn,
+    so busy scenes hold 60 FPS more often, for one frame more latency);
+    scaling (4:3 / square pixels); stats (off / simple / verbose, see
+    below)
   * **Audio**: music on/off, soundfont (Auto or any `.sf2` in
     `SoundFonts/`), music level (remembered for each soundfont, as they
     differ a lot in loudness: a new one starts at 0 dB), reverb on/off,
@@ -357,6 +360,7 @@ partition, which the menu edits and DOOM rewrites when you quit.
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
 | `RDOOM_UNCAPPED` | `1` (default) = smooth framerate: one frame per display refresh (60 FPS at 60 Hz), interpolated between DOOM's 35 Hz game tics; `0` = classic 35 FPS |
 | `RDOOM_HIRES` | `0` (default) = DOOM's 320x200; `1` = high detail: the 3D view and the automap at 640x400, status bar, menus and text as they were (Smooth only: ignored in Classic) |
+| `RDOOM_BUFFERED` | `0` (default); `1` = buffered scaling, high detail only: each frame is scaled to the screen on a presenter thread (and the scaler's helpers) while DOOM draws the next, so a frame costs the longer of drawing and scaling rather than both; one frame (~17 ms at 60 Hz) more latency |
 | `RDOOM_SCALE_BANDS` | how many CPU cores scale each frame to the screen at once, `1`-`4` (default: all four; `1` = only DOOM's own core) |
 | `RDOOM_CPU_GOVERNOR` | the CPU clock policy while DOOM runs: `performance` (default: full clock, steadier frame times) or `ondemand` (drops the clock between frames; the menu always uses it) |
 | `RDOOM_STATS` | `off` (default); `simple` = FPS, frame time, GAME and temperature in DOOM's own font, top right; `verbose` = the stats panel (below). The older `RDOOM_SHOW_FPS=1` means `simple` |

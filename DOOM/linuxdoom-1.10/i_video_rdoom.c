@@ -55,6 +55,12 @@ void I_InitGraphics (void)
 	return;
 
     rv_default_config (&cfg, SCREENWIDTH, SCREENHEIGHT);
+    // RDOOM: "buffered" scaling (v1.8.0, Options > Video, hi-res only):
+    // each frame is scaled on a presenter thread while the next is drawn
+    // (a frame costs the longer of drawing and scaling, not their sum; one
+    // frame more of latency)
+    e = getenv ("RDOOM_BUFFERED");
+    cfg.buffered = hires && e && *e && atoi (e) != 0;
     if (rv_init (&cfg) < 0)
 	I_Error ("I_InitGraphics: could not open a display");
     graphics_up = true;

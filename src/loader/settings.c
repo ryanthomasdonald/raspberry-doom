@@ -22,8 +22,9 @@ static const char *FIT_V[] = { "aspect", "square" };
 static const char *FIT_N[] = { "4:3 (ORIGINAL)", "SQUARE PIXELS" };
 static const char *SHIFT_V[] = { "0", "1", "2" };     /* RDOOM_MOUSE_SHIFT */
 static const char *SHIFT_N[] = { "X1", "X2", "X4" };
-static const char *HIRES_V[] = { "0", "1" };
-static const char *HIRES_N[] = { "CLASSIC", "HIGH" };
+/* (HIGH first: an option that depends on another needs its choice 0) */
+static const char *HIRES_V[] = { "1", "0" };
+static const char *HIRES_N[] = { "HIGH", "CLASSIC" };
 
 /* soundfont choice: "" = automatic, then every .sf2 in the folder */
 static const char **sf_values, **sf_names;
@@ -31,10 +32,13 @@ static char **sf_files, **sf_shown;
 static int nsf;
 
 /* The frame rate first: it decides which of the rest apply (Classic is
- * vanilla throughout: Smooth-only options are greyed, with a note). */
+ * vanilla throughout: Smooth-only options are greyed, with a note).
+ * BUFFERED SCALING (v1.8.0) needs high detail: each frame is scaled on
+ * the other cores while the next is drawn, for one frame more latency. */
 static setting VIDEO[] = {
     { "FRAME RATE", "RDOOM_UNCAPPED", OPT_CHOICE, 2, FPS_V, FPS_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0, NULL },
-    { "DETAIL", "RDOOM_HIRES", OPT_CHOICE, 2, HIRES_V, HIRES_N, 0, 0, 0, 0, NULL, 0, 0, 0, 0, "SMOOTH ONLY" },
+    { "DETAIL", "RDOOM_HIRES", OPT_CHOICE, 2, HIRES_V, HIRES_N, 0, 0, 0, 0, NULL, 1, 0, 0, 0, "SMOOTH ONLY" },
+    { "BUFFERED SCALING", "RDOOM_BUFFERED", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 1, 1, 0, 0, "HIGH ONLY" },
     { "SCALING", "RDOOM_FIT", OPT_CHOICE, 2, FIT_V, FIT_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0, NULL },
     { "STATS", "RDOOM_STATS", OPT_CHOICE, 3, STATS_V, STATS_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0, NULL },
 };

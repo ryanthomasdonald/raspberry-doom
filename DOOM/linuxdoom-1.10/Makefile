@@ -136,6 +136,7 @@ OBJS =					\
 		$(O)/i_main.o		\
 		$(O)/platform_scale.o	\
 		$(O)/platform_video.o	\
+		$(O)/platform_pq.o	\
 		$(O)/platform_input.o	\
 		$(O)/platform_mixer.o	\
 		$(O)/platform_audio.o	\
@@ -155,6 +156,8 @@ $(O)/%.o: %.c | $(O)
 $(O)/platform_scale.o: $(PLATFORM_DIR)/scale.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_video.o: $(PLATFORM_DIR)/video_$(VIDEO).c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(O)/platform_pq.o: $(PLATFORM_DIR)/present_queue.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_input.o: $(PLATFORM_DIR)/input_evdev.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@

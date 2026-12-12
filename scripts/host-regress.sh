@@ -232,6 +232,20 @@ done
 [ $hr_ok = 1 ] && ok "hi-res: demos in sync at 640x400 (${hr_got# } tics); classic stays 320x200" \
 	|| bad "hi-res: demo sync or the Smooth-only rule failed (${hr_got# })"
 
+echo ">>> Buffered scaling (v1.8.0, hi-res only): presented on its own thread"
+# each frame is scaled on a presenter thread while the next is drawn; the
+# game must play exactly the same, and the option is ignored in classic
+# detail (the presenter's own checks: src/tests/test_pq)
+bf_ok=1; bf_got=""
+for d in demo1 demo2 demo3; do
+	out=$( { RDOOM_BUFFERED=1 RDOOM_HIRES=1 RDOOM_UNCAPPED=1 run_doom "${DOOM}" -timedemo "$d" || true; } )
+	got=$(echo "$out" | sed -n 's/.*timed \([0-9]*\) gametics.*/\1/p'); bf_got="$bf_got $got"
+	{ [ "$got" = "${expect[$d]}" ] && echo "$out" | grep -q "video_ppm: buffered"; } || bf_ok=0
+done
+{ RDOOM_BUFFERED=1 RDOOM_HIRES=0 RDOOM_UNCAPPED=1 run_doom "${DOOM}" -timedemo demo1 || true; } | grep -q "buffered" && bf_ok=0
+[ $bf_ok = 1 ] && ok "buffered: demos in sync (${bf_got# } tics); off in classic detail" \
+	|| bad "buffered: demo sync or the hi-res-only rule failed (${bf_got# })"
+
 echo ">>> Boom (v1.7.0): a test map through Boom's specials, rules and drawing"
 # tools/boom/boomtest.py: eight rooms (generalized floor, lift and door,
 # conveyor, translucent wall, sky transfer, ice, wind, silent teleport,

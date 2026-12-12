@@ -8,6 +8,8 @@
 #define _GNU_SOURCE
 #include "video.h"
 #include "modepick.h"
+#include "present_queue.h"
+#include <pthread.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -41,7 +43,13 @@ static struct {
     rs_scaler sc;
     uint32_t pal[256];
     char conn_name[32];
+    int buffered;               /* frames go through present_queue */
+    const uint32_t *ov;         /* buffered: the overlay, for pq_submit */
+    int ow, oh;
 } V = { .fd = -1 };
+
+static void show_frame(const uint8_t *src, const uint32_t pal[256],
+                       const uint32_t *ov, int ow, int oh);
 
 static const char *conn_type_name(uint32_t t)
 {
@@ -275,7 +283,16 @@ int rv_init(const rv_config *cfg)
         rv_shutdown();
         return -1;
     }
-    printf("video: scaling in %d band(s)\n", rs_set_bands(&V.sc, rs_bands_from_env()));
+    if (cfg->buffered) {
+        /* the caller draws on one core meanwhile: the presenter and its
+         * helpers take the others */
+        int n = rs_bands_from_env();
+        rs_set_bands(&V.sc, n > 1 ? n - 1 : 1);
+        V.buffered = pq_start(show_frame, cfg->src_w, cfg->src_h) == 0;
+    } else
+        rs_set_bands(&V.sc, rs_bands_from_env());
+    printf("video: scaling in %d band(s)%s\n", V.sc.bands,
+           V.buffered ? ", buffered (on a presenter thread)" : "");
 
     for (int i = 0; i < 2; i++) {
         if (create_buf(&V.buf[i], pw, ph) < 0) {
@@ -353,6 +370,8 @@ static void wait_flip(void)
 }
 
 static rv_timing T;
+static pthread_mutex_t T_lock = PTHREAD_MUTEX_INITIALIZER;  /* T (buffered:
+                                                         * the presenter adds) */
 
 static double now_s(void)
 {
@@ -363,31 +382,73 @@ static double now_s(void)
 
 void rv_get_timing(rv_timing *t)
 {
+    pthread_mutex_lock(&T_lock);
     *t = T;
+    pthread_mutex_unlock(&T_lock);
     t->helper_cpu = rs_helper_cpu();
     t->bands = V.sc.bands;
+    if (V.buffered) {
+        /* the caller's waits are for the presenter; the presenter is one
+         * more of the threads scaling */
+        t->wait_present = pq_wait_time();
+        t->helper_cpu += pq_presenter_cpu();
+        t->bands = V.sc.bands + 1;
+        t->buffered = 1;
+    }
 }
 
 void rv_set_overlay(const uint32_t *ov, int w, int h)
 {
+    if (V.buffered) {           /* copied with each frame (pq_submit) */
+        V.ov = ov;
+        V.ow = w;
+        V.oh = h;
+        return;
+    }
     rs_set_overlay(&V.sc, ov, w, h);
 }
 
 void rv_wait_ready(void)
 {
+    if (V.buffered)
+        return;     /* the presenter waits for the screen, not the caller */
     if (V.fd >= 0) {
         double t0 = now_s();
         wait_flip();
-        T.wait_ready += now_s() - t0;
+        double w = now_s() - t0;
+        pthread_mutex_lock(&T_lock);
+        T.wait_ready += w;
+        pthread_mutex_unlock(&T_lock);
     }
 }
 
 static void flip(dumb_buf *b);
 
+/* Buffered: one frame, on the presenter thread (the only thread that
+ * touches the scanout buffers, the flips and the scaler meanwhile). */
+static void show_frame(const uint8_t *src, const uint32_t pal[256],
+                       const uint32_t *ov, int ow, int oh)
+{
+    wait_flip();
+    double t1 = now_s();
+    dumb_buf *b = &V.buf[V.back];
+    rs_set_overlay(&V.sc, ov, ow, oh);
+    rs_blit(&V.sc, b->map, b->pitch, src, pal);
+    double t2 = now_s();
+    pthread_mutex_lock(&T_lock);
+    T.scale += t2 - t1;
+    pthread_mutex_unlock(&T_lock);
+    flip(b);
+}
+
 void rv_present(const uint8_t *src)
 {
     if (V.fd < 0)
         return;
+    if (V.buffered) {
+        pq_submit(src, V.pal, V.ov, V.ow, V.oh);
+        return;
+    }
     /* The back buffer may still be on screen until the previous flip
      * completes, so wait for it before drawing. */
     double t0 = now_s();
@@ -395,8 +456,10 @@ void rv_present(const uint8_t *src)
     double t1 = now_s();
     dumb_buf *b = &V.buf[V.back];
     rs_blit(&V.sc, b->map, b->pitch, src, V.pal);
+    pthread_mutex_lock(&T_lock);
     T.wait_present += t1 - t0;
     T.scale += now_s() - t1;
+    pthread_mutex_unlock(&T_lock);
     flip(b);
 }
 
@@ -404,6 +467,7 @@ void rv_present32(const uint32_t *src)
 {
     if (V.fd < 0)
         return;
+    pq_drain();         /* (buffered: the presenter's frame first) */
     wait_flip();
     dumb_buf *b = &V.buf[V.back];
     rs_blit32(&V.sc, b->map, b->pitch, src);
@@ -427,6 +491,8 @@ void rv_shutdown(void)
 {
     if (V.fd < 0)
         return;
+    pq_stop();
+    V.buffered = 0;
     wait_flip();
     if (V.saved_crtc) {
         drmModeSetCrtc(V.fd, V.saved_crtc->crtc_id, V.saved_crtc->buffer_id,
