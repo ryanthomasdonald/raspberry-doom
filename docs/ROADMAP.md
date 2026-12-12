@@ -589,6 +589,15 @@ title screen), which dips into the 50s in its big fights at High detail
      different map never uses a stale table. Later visits load it at once.
    - Only for maps whose REJECT is empty or too short; a map's own table
      is used as it is (some maps rely on theirs for effects).
+   - **Measured** (user, Pi 4, first v1.8 dev image): Deus Vult MAP05's
+     start area went from the 40s to a solid 60 FPS in High detail once
+     the table was built; the giant room holds 60 in Classic (it was 30)
+     and is just short in High (RENDER 9.2 + SCALE 6.7 ms: see 2). The
+     build took about 15-20 minutes on 2 cores, starving the scaler's
+     helpers meanwhile (30 FPS, SCALE 12.3 ms): run it at the lowest
+     priority, or before play (below). The host builds MAP05 in about 2
+     minutes on 4 cores; the builder itself still wants speeding up for
+     add-ons with many big maps.
    - **When to build** (the user's idea, to decide near the end): from the
      boot menu rather than during play. Pressing Enter on an add-on whose
      tables aren't built yet asks, in a dialog like the menu's others,
