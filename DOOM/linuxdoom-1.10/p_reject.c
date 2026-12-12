@@ -108,6 +108,12 @@ static int		needsize;	// bytes of the table
 static int		checkmode = -1;
 static int		wrongs;
 
+// The y of every horizontal partition line, sorted, while the table in
+// use is one built here (see P_RejectSkip).
+static fixed_t*		hys;
+static int		numhys;
+static int		ours;
+
 #define BIT(row, n)	((row)[(n) >> 3] & (1 << ((n) & 7)))
 #define SETBIT(row, n)	((row)[(n) >> 3] |= (1 << ((n) & 7)))
 
@@ -990,6 +996,7 @@ static void Install (rejbuild_t* b)
 	    }
     }
     rejectmatrix = table;
+    ours = 1;
     CacheSave (table);
 }
 
@@ -1018,6 +1025,57 @@ void P_RejectStop (void)
     FreeJob ();
 }
 
+static int CompareFixed (const void* a, const void* b)
+{
+    fixed_t x = *(const fixed_t*)a, y = *(const fixed_t*)b;
+    return x < y ? -1 : x > y;
+}
+
+static void HorizontalNodes (void)
+{
+    int i;
+
+    free (hys);
+    hys = malloc ((numnodes + 1) * sizeof(*hys));
+    numhys = 0;
+    if (!hys)
+	return;
+    for (i = 0; i < numnodes; i++)
+	if (!nodes[i].dy && nodes[i].dx)
+	    hys[numhys++] = nodes[i].y;
+    qsort (hys, numhys, sizeof(*hys), CompareFixed);
+}
+
+//
+// P_RejectSkip
+// DOOM's P_DivlineSide tests a horizontal partition line with
+// "x == node->y" (it means y): a looker whose x is exactly a horizontal
+// partition's y counts as standing on that line, and the sight check then
+// skips the looker's side of it, walls and all. Boom and PrBoom+ keep
+// that for demos, and so does RDOOM. Such a looker can see past walls the
+// table counts on, so for it the table built here is not consulted (a
+// map's own table always is, as in DOOM).
+//
+boolean P_RejectSkip (fixed_t x)
+{
+    int lo = 0, hi = numhys - 1;
+
+    if (!ours)
+	return false;
+    while (lo <= hi)
+    {
+	int mid = (lo + hi) / 2;
+
+	if (hys[mid] == x)
+	    return true;
+	if (hys[mid] < x)
+	    lo = mid + 1;
+	else
+	    hi = mid - 1;
+    }
+    return false;
+}
+
 static int TableEmpty (void)
 {
     int i;
@@ -1044,6 +1102,7 @@ void P_RejectLevel (void)
     struct timespec t0, t1;
 
     P_RejectStop ();
+    ours = 0;
     needsize = (numsectors * numsectors + 7) / 8;
     if (checkmode < 0)
 	checkmode = getenv ("RDOOM_REJECTCHECK") != NULL;
@@ -1054,12 +1113,14 @@ void P_RejectLevel (void)
 	|| numsubsectors < 2 || !numnodes)
 	return;
 
+    HorizontalNodes ();
     hash = GeometryHash ();
     CachePath (hash);
     table = Z_Malloc (needsize, PU_LEVEL, 0);
     if (CacheLoad (table))
     {
 	rejectmatrix = table;
+	ours = 1;
 	printf ("P_Reject: table from %s\n", cachepath);
 	return;
     }

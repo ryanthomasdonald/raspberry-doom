@@ -228,6 +228,7 @@ void	P_RejectTicker (void);
 void	P_RejectStop (void);
 void	P_RejectCheck (int s1, int s2, boolean seen);
 boolean	P_RejectChecking (void);
+boolean	P_RejectSkip (fixed_t x);
 
 // RDOOM: Boom's sector nodes (p_secnode.c)
 extern msecnode_t*	sector_list;

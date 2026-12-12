@@ -317,7 +317,9 @@ P_CheckSight
     bitnum = 1 << (pnum&7);
 
     // Check in REJECT table.
-    if (rejectmatrix[bytenum]&bitnum)
+    // (RDOOM: not a table built here, for a looker DOOM's horizontal-line
+    // slip lets see past walls: P_RejectSkip)
+    if ((rejectmatrix[bytenum]&bitnum) && !P_RejectSkip (t1->x))
     {
 	sightcounts[0]++;
 
