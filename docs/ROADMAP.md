@@ -598,6 +598,20 @@ title screen), which dips into the 50s in its big fights at High detail
      priority, or before play (below). The host builds MAP05 in about 2
      minutes on 4 cores; the builder itself still wants speeding up for
      add-ons with many big maps.
+   - **Checked** (host, `RDOOM_REJECT=force` builds over a map's own
+     table, `RDOOM_REJECTCHECK=1` traces every rejection): 222 of the 223
+     sweep maps and all seven IWAD demos, no wrong rejection (void.wad is
+     ZDoom-only). The sweep found one real case, fixed: DOOM's
+     `P_DivlineSide` tests horizontal partitions with `x == node->y`, so a
+     looker whose x equals a horizontal partition's y sees past walls on
+     its side (Community Chest 2 MAP08 and MAP18). A built table is not
+     consulted for such lookers. Second dev image: the build runs at idle
+     priority (SCHED_IDLE) on 3 workers; precaching covers animation
+     frames, switch partners and composite walls (nothing loads mid-play
+     in MAP05's giant room).
+   - Slowest host builds (4 threads, forced): Sunlust MAP28 1,150 s,
+     Community Chest 2 MAP32 285 s, Deus Vult MAP05 183 s; most maps
+     under 10 s.
    - **When to build** (the user's idea, to decide near the end): from the
      boot menu rather than during play. Pressing Enter on an add-on whose
      tables aren't built yet asks, in a dialog like the menu's others,
@@ -607,7 +621,11 @@ title screen), which dips into the 50s in its big fights at High detail
      built on all four cores and saved, then quit) and shows progress
      (map 3 of 32). Nothing else runs meanwhile, so it's several times
      faster than building in the background during play.
-2. Hi-res scaling cost: SCALE 3.4 -> 6.0 ms in hi-res at 1080p (the
+2. Hi-res scaling cost (first step done: one pass, no 2.3 MB intermediate
+   image, blends on packed linear colour, identical output, ~24% faster
+   on the host; Pi numbers pending, at 1080p and on a 1920x1200 screen
+   where Classic is whole-number 5x6 and High 2.5x3):
+   SCALE 3.4 -> 6.0 ms in hi-res at 1080p (the
    640-wide source makes nearly every source pixel a filtered seam); 35%
    of the main thread in the DEMO2 profile. Candidates: precomputed seam
    mixes per weight, cheaper seams where the 2x source makes the filter's
@@ -619,7 +637,9 @@ title screen), which dips into the 50s in its big fights at High detail
    under load, during v1.4.0): stacks are printed now; chase it if seen.
 5. E1M1-style slime trails at linedef-shared points (v1.4.0's fix moves
    only points no linedef uses; PrBoom+'s looser rule, with demo tests).
-6. Boom loose ends left by v1.7.0's review: Boom's "demo insurance"
+6. Boom loose ends left by v1.7.0's review (done: fake floors and
+   ceilings block monster sight, killough 4/19/98, demos match dsda):
+   Boom's "demo insurance"
    (needs a random stream per kind of roll, as PrBoom+'s classes), and
    recording Boom-format demos (-record refuses under Boom rules today).
 7. Anything else the stats or testing turn up.
