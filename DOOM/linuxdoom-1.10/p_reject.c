@@ -483,7 +483,6 @@ static void* Worker (void* arg)
 static void* BuildThread (void* arg)
 {
     rejbuild_t*	b = arg;
-    IdlePriority ();
     int		rowbytes = (b->numsectors + 7) / 8;
     int		nthreads = b->threads > 0 ? b->threads : 1;
     pthread_t	th[16];
@@ -965,6 +964,13 @@ static void CacheSave (const byte* table)
 
 // ------------------------------------------------------------------ the level
 
+// the background build's thread
+static void* BuildEntry (void* arg)
+{
+    IdlePriority ();
+    return BuildThread (arg);
+}
+
 static void Install (rejbuild_t* b)
 {
     byte*	table = Z_Malloc (needsize, PU_LEVEL, 0);
@@ -1030,6 +1036,7 @@ void P_RejectLevel (void)
     const char*	mode = getenv ("RDOOM_REJECT");
     unsigned long long hash;
     byte*	table;
+    int		force;
     polys_t	P;
     int		i;
     double	box = 40000;
@@ -1040,7 +1047,10 @@ void P_RejectLevel (void)
     needsize = (numsectors * numsectors + 7) / 8;
     if (checkmode < 0)
 	checkmode = getenv ("RDOOM_REJECTCHECK") != NULL;
-    if ((mode && !strcmp (mode, "0")) || !TableEmpty () || numsectors < 2
+    // (RDOOM_REJECT=force, for testing the builder: build, at once, even
+    // over the map's own table; check mode then verifies every rejection)
+    force = mode && !strcmp (mode, "force");
+    if ((mode && !strcmp (mode, "0")) || (!force && !TableEmpty ()) || numsectors < 2
 	|| numsubsectors < 2 || !numnodes)
 	return;
 
@@ -1095,7 +1105,7 @@ void P_RejectLevel (void)
 		numsubsectors, job->numportals,
 		(t1.tv_sec - t0.tv_sec) + (t1.tv_nsec - t0.tv_nsec) / 1e9);
 
-    if (mode && !strcmp (mode, "sync"))
+    if (force || (mode && !strcmp (mode, "sync")))
     {
 	BuildThread (job);
 	P_RejectTicker ();
@@ -1107,7 +1117,7 @@ void P_RejectLevel (void)
 	// deep chains recurse deeply: a big stack (touched only as used)
 	pthread_attr_init (&attr);
 	pthread_attr_setstacksize (&attr, 64 << 20);
-	if (pthread_create (&jobthread, &attr, BuildThread, job) == 0)
+	if (pthread_create (&jobthread, &attr, BuildEntry, job) == 0)
 	    jobrunning = 1;
 	else
 	    FreeJob ();

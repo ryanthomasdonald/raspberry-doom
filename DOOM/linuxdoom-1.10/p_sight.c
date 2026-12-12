@@ -341,6 +341,26 @@ P_CheckSight
 	return false;	
     }
 
+    // RDOOM: Boom's rule (killough 4/19/98): fake floors and ceilings
+    // (type 242) block monster view, like the solid ones they stand for.
+    // (As Boom and PrBoom+ have it, t1's height in two places included.)
+    {
+	const sector_t*	sec1 = t1->subsector->sector;
+	const sector_t*	sec2 = t2->subsector->sector;
+
+	if ((sec1->heightsec != -1
+	     && ((t1->z + t1->height <= sectors[sec1->heightsec].floorheight
+		  && t2->z >= sectors[sec1->heightsec].floorheight)
+		 || (t1->z >= sectors[sec1->heightsec].ceilingheight
+		     && t2->z + t1->height <= sectors[sec1->heightsec].ceilingheight)))
+	    || (sec2->heightsec != -1
+		&& ((t2->z + t2->height <= sectors[sec2->heightsec].floorheight
+		     && t1->z >= sectors[sec2->heightsec].floorheight)
+		    || (t2->z >= sectors[sec2->heightsec].ceilingheight
+			&& t1->z + t2->height <= sectors[sec2->heightsec].ceilingheight))))
+	    return false;
+    }
+
     // An unobstructed LOS is possible.
     // Now look from eyes of t1 to any part of t2.
     sightcounts[1]++;
