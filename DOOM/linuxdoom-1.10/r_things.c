@@ -27,6 +27,7 @@ rcsid[] = "$Id: r_things.c,v 1.5 1997/02/03 16:47:56 b1 Exp $";
 
 
 #include <stdio.h>
+#include <limits.h>
 #include <stdlib.h>
 
 
@@ -916,11 +917,25 @@ void R_SortVisSprites (void)
 typedef struct
 {
     int		x1, x2;
+    fixed_t	lowscale, scale;	// the drawseg's scales, low and high
     drawseg_t*	ds;
 } clipseg_t;
 
 static clipseg_t*	clipsegs;
 static int		numclipsegs, maxclipsegs;
+
+// ...and filed by screen column, in strips (8 columns at classic detail,
+// 16 in hi-res: the same slice of the view): each strip lists the
+// clipsegs that reach into it, in drawseg order. A sprite visits only its
+// strips' clipsegs (big maps have a thousand clipsegs a frame, of which a
+// sprite overlaps a few dozen).
+#define MINCLIPSHIFT	3
+#define MAXSTRIPS	((MAXSCREENWIDTH + (1 << MINCLIPSHIFT) - 1) >> MINCLIPSHIFT)
+static int		clipshift;
+static int		stripstart[MAXSTRIPS + 1];
+static int*		striplist;
+static int		maxstriplist;
+static int*		candlist;	// a wide sprite's strips, merged
 
 static void R_GatherClipSegs (void)
 {
@@ -940,8 +955,41 @@ static void R_GatherClipSegs (void)
 	}
 	clipsegs[numclipsegs].x1 = ds->x1;
 	clipsegs[numclipsegs].x2 = ds->x2;
+	clipsegs[numclipsegs].lowscale = ds->scale1 < ds->scale2 ? ds->scale1 : ds->scale2;
+	clipsegs[numclipsegs].scale = ds->scale1 < ds->scale2 ? ds->scale2 : ds->scale1;
 	clipsegs[numclipsegs].ds = ds;
 	numclipsegs++;
+    }
+
+    // file them by strip (a counting sort: each strip's list stays in
+    // drawseg order)
+    {
+	int	count[MAXSTRIPS + 1];
+	int	k, b, total = 0;
+
+	clipshift = viewwidth > 320 ? MINCLIPSHIFT + 1 : MINCLIPSHIFT;
+	memset (count, 0, sizeof(count));
+	for (k = 0 ; k < numclipsegs ; k++)
+	    for (b = clipsegs[k].x1 >> clipshift ; b <= clipsegs[k].x2 >> clipshift ; b++)
+		count[b]++;
+	for (b = 0 ; b < MAXSTRIPS ; b++)
+	{
+	    stripstart[b] = total;
+	    total += count[b];
+	    count[b] = stripstart[b];
+	}
+	stripstart[MAXSTRIPS] = total;
+	if (total > maxstriplist)
+	{
+	    maxstriplist = total * 2;
+	    striplist = realloc (striplist, maxstriplist * sizeof(*striplist));
+	    candlist = realloc (candlist, maxstriplist * sizeof(*candlist));
+	    if (!striplist || !candlist)
+		I_Error ("R_GatherClipSegs: out of memory");
+	}
+	for (k = 0 ; k < numclipsegs ; k++)
+	    for (b = clipsegs[k].x1 >> clipshift ; b <= clipsegs[k].x2 >> clipshift ; b++)
+		striplist[count[b]++] = k;
     }
 }
 
@@ -965,8 +1013,54 @@ void R_DrawSprite (vissprite_t* spr)
     //  is the clip seg.
     // RDOOM: only those that can clip a sprite, from the compact list
     // R_DrawMasked made (same drawsegs, same order)
-    for (int k = numclipsegs - 1 ; k >= 0 ; k--)
+    // (RDOOM: in that order, but only the clipsegs filed in the sprite's
+    // strips: the strips' lists merged, latest first, each once)
+    // (a sprite can be empty, x1 = x2 + 1: the clipsegs it meets then
+    // span both columns, so the strips run from the lower one)
+    int		b1 = (spr->x1 < spr->x2 ? spr->x1 : spr->x2) >> clipshift;
+    int		b2 = (spr->x1 > spr->x2 ? spr->x1 : spr->x2) >> clipshift;
+    int		head[MAXSTRIPS];
+
+    if (b2 > MAXSTRIPS - 1)
+	b2 = MAXSTRIPS - 1;
+
+    const int*	cand;		// the clipsegs to visit, latest first...
+    int		ncand;		// ...backwards from cand[ncand-1]
+
+    if (b1 == b2)
     {
+	// (most sprites: one strip, its list as it is)
+	cand = striplist + stripstart[b1];
+	ncand = stripstart[b1+1] - stripstart[b1];
+    }
+    else
+    {
+	// merge the strips' lists, earliest first, each clipseg once
+	int	n = 0;
+
+	for (int b = b1 ; b <= b2 ; b++)
+	    head[b] = stripstart[b];
+	for (;;)
+	{
+	    int	k = INT_MAX;
+
+	    for (int b = b1 ; b <= b2 ; b++)
+		if (head[b] < stripstart[b+1] && striplist[head[b]] < k)
+		    k = striplist[head[b]];
+	    if (k == INT_MAX)
+		break;
+	    for (int b = b1 ; b <= b2 ; b++)
+		if (head[b] < stripstart[b+1] && striplist[head[b]] == k)
+		    head[b]++;
+	    candlist[n++] = k;
+	}
+	cand = candlist;
+	ncand = n;
+    }
+    for (int c = ncand - 1 ; c >= 0 ; c--)
+    {
+	int	k = cand[c];
+
 	// determine if the drawseg obscures the sprite
 	if (clipsegs[k].x1 > spr->x2
 	    || clipsegs[k].x2 < spr->x1)
@@ -974,21 +1068,11 @@ void R_DrawSprite (vissprite_t* spr)
 	    // does not cover sprite
 	    continue;
 	}
+	r1 = clipsegs[k].x1 < spr->x1 ? spr->x1 : clipsegs[k].x1;
+	r2 = clipsegs[k].x2 > spr->x2 ? spr->x2 : clipsegs[k].x2;
+	lowscale = clipsegs[k].lowscale;
+	scale = clipsegs[k].scale;
 	ds = clipsegs[k].ds;
-			
-	r1 = ds->x1 < spr->x1 ? spr->x1 : ds->x1;
-	r2 = ds->x2 > spr->x2 ? spr->x2 : ds->x2;
-
-	if (ds->scale1 > ds->scale2)
-	{
-	    lowscale = ds->scale2;
-	    scale = ds->scale1;
-	}
-	else
-	{
-	    lowscale = ds->scale1;
-	    scale = ds->scale2;
-	}
 		
 	if (scale < spr->scale
 	    || ( lowscale < spr->scale
