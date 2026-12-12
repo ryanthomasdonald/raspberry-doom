@@ -1039,6 +1039,8 @@ int EV_DoGenLockedDoor
 void P_InitPicAnims
 ( void );
 
+void P_PrecacheAnims (char* flatpresent, char* texturepresent);
+void P_PrecacheSwitches (char* texturepresent);
 void P_InitSwitchList
 ( void );
 
