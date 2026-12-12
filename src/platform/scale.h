@@ -67,10 +67,11 @@ typedef struct {
      * the weight (0..256) of the next one; and the work buffers */
     int32_t *fx_src, *fy_src;
     uint16_t *fx_w, *fy_w;
-    uint32_t *srgb;            /* src_h rows x img_w pixels: the horizontal pass */
     int32_t *run_x0, *run_n;   /* per source column: its run of copies */
     uint16_t *seam_w;          /* ... then a seam pixel with this share of x+1 */
+    int run_max;               /* the longest run */
     uint32_t *tmp[RS_MAX_BANDS];   /* per band: one source-width row */
+    uint64_t *tmpl[RS_MAX_BANDS];  /* ... and its colours in linear light */
     uint32_t *frame;           /* rotated screens: the image, then rotated */
 
     /* overlay (the stats panel): premultiplied 0xAARRGGBB, drawn over the
