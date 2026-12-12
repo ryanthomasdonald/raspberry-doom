@@ -38,8 +38,12 @@
 //
 //-----------------------------------------------------------------------------
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE	// SCHED_IDLE
+#endif
 #include <math.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -405,8 +409,19 @@ typedef struct
     int		floods;
 } worker_t;
 
+// The build runs at the lowest priority there is: it only gets CPU time
+// that the game, the scaler bands and the sound leave free.
+static void IdlePriority (void)
+{
+#ifdef SCHED_IDLE
+    struct sched_param	sp = { 0 };
+    pthread_setschedparam (pthread_self (), SCHED_IDLE, &sp);
+#endif
+}
+
 static void* Worker (void* arg)
 {
+    IdlePriority ();
     worker_t*	w = arg;
     rejbuild_t*	b = w->b;
     int		rowbytes = (b->numsectors + 7) / 8;
@@ -468,6 +483,7 @@ static void* Worker (void* arg)
 static void* BuildThread (void* arg)
 {
     rejbuild_t*	b = arg;
+    IdlePriority ();
     int		rowbytes = (b->numsectors + 7) / 8;
     int		nthreads = b->threads > 0 ? b->threads : 1;
     pthread_t	th[16];
@@ -1045,11 +1061,11 @@ void P_RejectLevel (void)
 	return;
     job->numsectors = numsectors;
     job->numleaves = numsubsectors;
-    // workers: RDOOM_REJECTTHREADS, else 2 (the Pi's other cores scale
-    // the picture and mix the sound)
+    // workers: RDOOM_REJECTTHREADS, else 3: they run at idle priority,
+    // so the game, the scaler's bands and the sound still come first
     {
 	const char* t = getenv ("RDOOM_REJECTTHREADS");
-	job->threads = t ? atoi (t) : 2;
+	job->threads = t ? atoi (t) : 3;
     }
     job->leafsector = malloc (numsubsectors * sizeof(int));
     job->first = calloc (numsubsectors + 1, sizeof(int));
