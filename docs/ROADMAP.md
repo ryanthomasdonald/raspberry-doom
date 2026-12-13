@@ -648,6 +648,22 @@ title screen), which dips into the 50s in its big fights at High detail
 sketch of that release, the last before multiplayer; to be discussed as
 v1.8.0 nears release).
 
+### Planned for v1.9.0 (so far)
+
+- MBF and MBF21 support (the user's sketch, to be discussed).
+- **rdoom-sight for Windows.** v1.8.0's builds run on macOS and Linux
+  (and under WSL); a native Windows .exe: the tool's POSIX parts (the
+  child DOOM it starts through fork/exec and a pipe, finding the card
+  under drive letters instead of /Volumes) get Windows versions
+  (CreateProcess, or the build run in-process), built with mingw-w64
+  in the same CI workflow (windows-latest) and checked by
+  scripts/sight-check.sh for the same bytes as the Pi's. Then a true
+  benchmark on the user's desktop (i9-14900K: 8 performance and 16
+  efficiency cores, 32 threads): Ancient Aliens' 32 tables against the
+  2019 MacBook Pro's 41:40 (8 cores, 16 threads) and the Pi 4's ~8 hours,
+  to see how the builder scales with threads (and whether per-map work
+  needs splitting finer for 32 of them).
+
 ---
 
 ## v1.x.y patches (whenever convenient)

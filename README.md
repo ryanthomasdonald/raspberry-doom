@@ -652,8 +652,8 @@ frames bit-identical to the x86-64 build.
 14. **v1.8.0**: hardening: frame rate first (the goal: Deus Vult MAP05's
     giant room at a steady 60 FPS in High detail on a Pi 4), and every
     loose end tied up before LAN play.
-15. **v1.9.0**: MBF and MBF21 support, and more (planned as v1.8.0 nears
-    release).
+15. **v1.9.0**: MBF and MBF21 support; rdoom-sight for Windows; more
+    planned as v1.8.0 nears release.
 16. **v2.0.0**: LAN multiplayer between two Pis.
 
 Later: gamepad support; two keys per action; the Touch Display 2 on the
