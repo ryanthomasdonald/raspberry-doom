@@ -428,7 +428,7 @@ PY
 	echo ">>> Loader under AddressSanitizer + UBSan"
 	gcc -O1 -g -std=gnu11 -fsanitize=address,undefined -fno-sanitize-recover=undefined \
 		-I"${ROOT}/src/platform" -o "${WORK}/loader-asan" "${ROOT}"/src/loader/*.c \
-		"${ROOT}"/src/platform/{scale,input_evdev,mixer,video_ppm,audio_wav,doomkeys}.c -lm -lpthread
+		"${ROOT}"/src/platform/{scale,present_queue,input_evdev,mixer,video_ppm,audio_wav,doomkeys}.c -lm -lpthread
 	if loader_session "${WORK}/loader-asan" && ! grep -qE "ERROR|runtime error" "${WORK}/loader.txt"; then
 		ok "loader: clean under ASan/UBSan"
 	else
