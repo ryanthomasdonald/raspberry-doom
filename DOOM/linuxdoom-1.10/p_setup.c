@@ -1276,6 +1276,60 @@ void P_GroupLines (void)
 
 
 //
+// RDOOM: the map's geometry, from the vertexes to its REJECT table (built
+// here for a map that ships without one: p_reject.c). P_SetupLevel goes
+// on to the things; the boot menu's table build stops here.
+//
+static void P_LoadGeometry (int lumpnum)
+{
+    P_LoadVertexes (lumpnum+ML_VERTEXES);
+    P_LoadSectors (lumpnum+ML_SECTORS);
+    P_LoadSideDefs (lumpnum+ML_SIDEDEFS);
+
+    P_LoadLineDefs (lumpnum+ML_LINEDEFS);
+    P_LoadSideDefs2 (lumpnum+ML_SIDEDEFS);	// RDOOM: Boom's overloading
+    P_SetTranslucentLines ();			// RDOOM: Boom's 260
+    P_LoadBlockMap (lumpnum+ML_BLOCKMAP);	// RDOOM: after the lines (may
+						//  be rebuilt from them)
+    P_LoadBSP (lumpnum);			// RDOOM: vanilla or extended
+	
+    P_LoadReject (lumpnum+ML_REJECT);
+    P_GroupLines ();
+    P_RemoveSlimeTrails ();	// RDOOM
+    P_RejectLevel ();		// RDOOM: a REJECT table for maps without one
+}
+
+//
+// RDOOM: build (or find on the card) the REJECT table of map `name` and
+// nothing else: rdoom -buildreject (d_main.c). Prints what was done.
+//
+void P_BuildRejectFor (const char* name)
+{
+    int		lumpnum = W_CheckNumForName ((char*)name);
+    static const char* what[] = { "has its own", "already built", "built" };
+
+    if (lumpnum < 0)
+    {
+	printf ("REJECT skip %s: no such map\n", name);
+	return;
+    }
+    Z_FreeTags (PU_LEVEL, PU_PURGELEVEL-1);
+    P_InitThinkers ();
+    P_InitSecnodes ();
+    snprintf (p_mapname, sizeof(p_mapname), "%s", name);
+    leveltime = 0;
+    if (W_LumpLength (lumpnum+ML_NODES) == 0
+	&& W_LumpLength (lumpnum+ML_SSECTORS) == 0)
+    {
+	printf ("REJECT skip %s: no nodes (made for ZDoom)\n", name);
+	return;
+    }
+    P_LoadGeometry (lumpnum);
+    printf ("REJECT done %s: %s\n", name, what[P_RejectStatus ()]);
+    fflush (stdout);
+}
+
+//
 // P_SetupLevel
 //
 void
@@ -1356,20 +1410,7 @@ P_SetupLevel
 		 "them itself. This DOOM can't play it.", P_MapName ());
 
     // note: most of this ordering is important	
-    P_LoadVertexes (lumpnum+ML_VERTEXES);
-    P_LoadSectors (lumpnum+ML_SECTORS);
-    P_LoadSideDefs (lumpnum+ML_SIDEDEFS);
-
-    P_LoadLineDefs (lumpnum+ML_LINEDEFS);
-    P_LoadSideDefs2 (lumpnum+ML_SIDEDEFS);	// RDOOM: Boom's overloading
-    P_SetTranslucentLines ();			// RDOOM: Boom's 260
-    P_LoadBlockMap (lumpnum+ML_BLOCKMAP);	// RDOOM: after the lines (may
-						//  be rebuilt from them)
-    P_LoadBSP (lumpnum);			// RDOOM: vanilla or extended
-	
-    P_LoadReject (lumpnum+ML_REJECT);
-    P_GroupLines ();
-    P_RemoveSlimeTrails ();	// RDOOM
+    P_LoadGeometry (lumpnum);
 
     bodyqueslot = 0;
     deathmatch_p = deathmatchstarts;

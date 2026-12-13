@@ -8,6 +8,8 @@
 #define _GNU_SOURCE
 #include "video.h"
 #include "modepick.h"
+#include "present_queue.h"
+#include <pthread.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -41,7 +43,15 @@ static struct {
     rs_scaler sc;
     uint32_t pal[256];
     char conn_name[32];
+    char monitor[16];           /* from the display's EDID */
+    int modes;
+    int buffered;               /* frames go through present_queue */
+    const uint32_t *ov;         /* buffered: the overlay, for pq_submit */
+    int ow, oh;
 } V = { .fd = -1 };
+
+static void show_frame(const uint8_t *src, const uint32_t pal[256],
+                       const uint32_t *ov, int ow, int oh);
 
 static const char *conn_type_name(uint32_t t)
 {
@@ -73,6 +83,42 @@ void rv_default_config(rv_config *cfg, int src_w, int src_h)
         cfg->vsync = atoi(e) != 0;
     if ((e = getenv("RDOOM_DRM_DEVICE")) && *e)
         cfg->device = e;
+}
+
+/* The display's name from its EDID (the "monitor name" descriptor), for
+ * the stats panel; "" when it has none. */
+static void read_monitor_name(int fd, drmModeConnector *c, char *out, size_t n)
+{
+    out[0] = 0;
+    drmModeObjectProperties *props =
+        drmModeObjectGetProperties(fd, c->connector_id, DRM_MODE_OBJECT_CONNECTOR);
+    if (!props)
+        return;
+    for (uint32_t i = 0; i < props->count_props && !out[0]; i++) {
+        drmModePropertyRes *p = drmModeGetProperty(fd, props->props[i]);
+        if (!p)
+            continue;
+        if (strcmp(p->name, "EDID") == 0 && (p->flags & DRM_MODE_PROP_BLOB)) {
+            drmModePropertyBlobRes *b = drmModeGetPropertyBlob(fd, (uint32_t)props->prop_values[i]);
+            if (b && b->length >= 128) {
+                const uint8_t *e = b->data;
+                /* four 18-byte descriptors from byte 54; 0xFC: the name */
+                for (int d = 54; d <= 108 && !out[0]; d += 18)
+                    if (!e[d] && !e[d + 1] && e[d + 3] == 0xFC) {
+                        size_t k = 0;
+                        for (int j = d + 5; j < d + 18 && e[j] != 0x0A && k + 1 < n; j++)
+                            out[k++] = (char)(e[j] >= 32 && e[j] < 127 ? e[j] : ' ');
+                        while (k && out[k - 1] == ' ')
+                            k--;
+                        out[k] = 0;
+                    }
+            }
+            if (b)
+                drmModeFreePropertyBlob(b);
+        }
+        drmModeFreeProperty(p);
+    }
+    drmModeFreeObjectProperties(props);
 }
 
 /* Pick a connected connector, preferring DSI (the built-in panel) over
@@ -121,6 +167,8 @@ static int find_output(int fd, drmModeRes *res)
     }
     V.mode = best->modes[m];
     V.conn_id = best->connector_id;
+    V.modes = best->count_modes;
+    read_monitor_name(fd, best, V.monitor, sizeof(V.monitor));
     snprintf(V.conn_name, sizeof(V.conn_name), "%s-%u",
              conn_type_name(best->connector_type), best->connector_type_id);
 
@@ -275,7 +323,16 @@ int rv_init(const rv_config *cfg)
         rv_shutdown();
         return -1;
     }
-    printf("video: scaling in %d band(s)\n", rs_set_bands(&V.sc, rs_bands_from_env()));
+    if (cfg->buffered) {
+        /* the caller draws on one core meanwhile: the presenter and its
+         * helpers take the others */
+        int n = rs_bands_from_env();
+        rs_set_bands(&V.sc, n > 1 ? n - 1 : 1);
+        V.buffered = pq_start(show_frame, cfg->src_w, cfg->src_h) == 0;
+    } else
+        rs_set_bands(&V.sc, rs_bands_from_env());
+    printf("video: scaling in %d band(s)%s\n", V.sc.bands,
+           V.buffered ? ", buffered (on a presenter thread)" : "");
 
     for (int i = 0; i < 2; i++) {
         if (create_buf(&V.buf[i], pw, ph) < 0) {
@@ -319,6 +376,14 @@ void rv_get_info(rv_info *info)
     info->off_y = V.sc.off_y;
     info->rotation = V.sc.rotation;
     snprintf(info->connector, sizeof(info->connector), "%s", V.conn_name);
+    long long t = (long long)V.mode.htotal * V.mode.vtotal;
+    info->refresh_mhz = t ? (int)((long long)V.mode.clock * 1000000LL / t)
+                          : (int)V.mode.vrefresh * 1000;
+    info->clock_khz = (int)V.mode.clock;
+    info->preferred = (V.mode.type & DRM_MODE_TYPE_PREFERRED) != 0;
+    info->modes = V.modes;
+    info->vsync = V.vsync;
+    snprintf(info->monitor, sizeof(info->monitor), "%s", V.monitor);
 }
 
 void rv_set_palette(const uint8_t rgb[768])
@@ -353,6 +418,8 @@ static void wait_flip(void)
 }
 
 static rv_timing T;
+static pthread_mutex_t T_lock = PTHREAD_MUTEX_INITIALIZER;  /* T (buffered:
+                                                         * the presenter adds) */
 
 static double now_s(void)
 {
@@ -363,31 +430,73 @@ static double now_s(void)
 
 void rv_get_timing(rv_timing *t)
 {
+    pthread_mutex_lock(&T_lock);
     *t = T;
+    pthread_mutex_unlock(&T_lock);
     t->helper_cpu = rs_helper_cpu();
     t->bands = V.sc.bands;
+    if (V.buffered) {
+        /* the caller's waits are for the presenter; the presenter is one
+         * more of the threads scaling */
+        t->wait_present = pq_wait_time();
+        t->helper_cpu += pq_presenter_cpu();
+        t->bands = V.sc.bands + 1;
+        t->buffered = 1;
+    }
 }
 
 void rv_set_overlay(const uint32_t *ov, int w, int h)
 {
+    if (V.buffered) {           /* copied with each frame (pq_submit) */
+        V.ov = ov;
+        V.ow = w;
+        V.oh = h;
+        return;
+    }
     rs_set_overlay(&V.sc, ov, w, h);
 }
 
 void rv_wait_ready(void)
 {
+    if (V.buffered)
+        return;     /* the presenter waits for the screen, not the caller */
     if (V.fd >= 0) {
         double t0 = now_s();
         wait_flip();
-        T.wait_ready += now_s() - t0;
+        double w = now_s() - t0;
+        pthread_mutex_lock(&T_lock);
+        T.wait_ready += w;
+        pthread_mutex_unlock(&T_lock);
     }
 }
 
 static void flip(dumb_buf *b);
 
+/* Buffered: one frame, on the presenter thread (the only thread that
+ * touches the scanout buffers, the flips and the scaler meanwhile). */
+static void show_frame(const uint8_t *src, const uint32_t pal[256],
+                       const uint32_t *ov, int ow, int oh)
+{
+    wait_flip();
+    double t1 = now_s();
+    dumb_buf *b = &V.buf[V.back];
+    rs_set_overlay(&V.sc, ov, ow, oh);
+    rs_blit(&V.sc, b->map, b->pitch, src, pal);
+    double t2 = now_s();
+    pthread_mutex_lock(&T_lock);
+    T.scale += t2 - t1;
+    pthread_mutex_unlock(&T_lock);
+    flip(b);
+}
+
 void rv_present(const uint8_t *src)
 {
     if (V.fd < 0)
         return;
+    if (V.buffered) {
+        pq_submit(src, V.pal, V.ov, V.ow, V.oh);
+        return;
+    }
     /* The back buffer may still be on screen until the previous flip
      * completes, so wait for it before drawing. */
     double t0 = now_s();
@@ -395,8 +504,10 @@ void rv_present(const uint8_t *src)
     double t1 = now_s();
     dumb_buf *b = &V.buf[V.back];
     rs_blit(&V.sc, b->map, b->pitch, src, V.pal);
+    pthread_mutex_lock(&T_lock);
     T.wait_present += t1 - t0;
     T.scale += now_s() - t1;
+    pthread_mutex_unlock(&T_lock);
     flip(b);
 }
 
@@ -404,6 +515,7 @@ void rv_present32(const uint32_t *src)
 {
     if (V.fd < 0)
         return;
+    pq_drain();         /* (buffered: the presenter's frame first) */
     wait_flip();
     dumb_buf *b = &V.buf[V.back];
     rs_blit32(&V.sc, b->map, b->pitch, src);
@@ -427,6 +539,8 @@ void rv_shutdown(void)
 {
     if (V.fd < 0)
         return;
+    pq_stop();
+    V.buffered = 0;
     wait_flip();
     if (V.saved_crtc) {
         drmModeSetCrtc(V.fd, V.saved_crtc->crtc_id, V.saved_crtc->buffer_id,

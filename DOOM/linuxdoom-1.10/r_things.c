@@ -27,6 +27,7 @@ rcsid[] = "$Id: r_things.c,v 1.5 1997/02/03 16:47:56 b1 Exp $";
 
 
 #include <stdio.h>
+#include <limits.h>
 #include <stdlib.h>
 
 
@@ -855,49 +856,46 @@ void R_DrawPlayerSprites (void)
 vissprite_t	vsprsortedhead;
 
 
+//
+// RDOOM: vanilla pulled out the farthest remaining sprite again and again
+// (count squared steps: 7% of a frame with hundreds of monsters in view).
+// That is a stable sort by scale (the first of equal scales came first),
+// so a stable sort here gives the same order, in count * log(count).
+//
+static int CompareVis (const void* a, const void* b)
+{
+    const vissprite_t* x = *(vissprite_t* const*)a;
+    const vissprite_t* y = *(vissprite_t* const*)b;
+
+    if (x->scale != y->scale)
+	return x->scale < y->scale ? -1 : 1;
+    return x < y ? -1 : x > y;		// equal scales: in the order made
+}
+
 void R_SortVisSprites (void)
 {
-    int			i;
-    int			count;
-    vissprite_t*	ds;
-    vissprite_t*	best;
-    vissprite_t		unsorted;
-    fixed_t		bestscale;
+    static vissprite_t**	order;
+    static int			maxorder;
+    int				i, count;
 
     count = vissprite_p - vissprites;
-	
-    unsorted.next = unsorted.prev = &unsorted;
-
+    vsprsortedhead.next = vsprsortedhead.prev = &vsprsortedhead;
     if (!count)
 	return;
-		
-    for (ds=vissprites ; ds<vissprite_p ; ds++)
+    if (count > maxorder)
     {
-	ds->next = ds+1;
-	ds->prev = ds-1;
+	maxorder = count * 2;
+	order = realloc (order, maxorder * sizeof(*order));
+	if (!order)
+	    I_Error ("R_SortVisSprites: out of memory");
     }
-    
-    vissprites[0].prev = &unsorted;
-    unsorted.next = &vissprites[0];
-    (vissprite_p-1)->next = &unsorted;
-    unsorted.prev = vissprite_p-1;
-    
-    // pull the vissprites out by scale
-    //best = 0;		// shut up the compiler warning
-    vsprsortedhead.next = vsprsortedhead.prev = &vsprsortedhead;
-    for (i=0 ; i<count ; i++)
+    for (i = 0; i < count; i++)
+	order[i] = &vissprites[i];
+    qsort (order, count, sizeof(*order), CompareVis);
+    for (i = 0; i < count; i++)
     {
-	bestscale = MAXINT;
-	for (ds=unsorted.next ; ds!= &unsorted ; ds=ds->next)
-	{
-	    if (ds->scale < bestscale)
-	    {
-		bestscale = ds->scale;
-		best = ds;
-	    }
-	}
-	best->next->prev = best->prev;
-	best->prev->next = best->next;
+	vissprite_t* best = order[i];
+
 	best->next = &vsprsortedhead;
 	best->prev = vsprsortedhead.prev;
 	vsprsortedhead.prev->next = best;
@@ -910,6 +908,91 @@ void R_SortVisSprites (void)
 //
 // R_DrawSprite
 //
+//
+// RDOOM: the drawsegs that can clip a sprite (a silhouette or a masked
+// texture: vanilla's R_DrawSprite skipped the rest), with their spans,
+// gathered once per frame (as PrBoom+'s drawsegs_xrange, e6y): hundreds
+// of sprites each scanned every drawseg of the frame.
+//
+typedef struct
+{
+    int		x1, x2;
+    fixed_t	lowscale, scale;	// the drawseg's scales, low and high
+    drawseg_t*	ds;
+} clipseg_t;
+
+static clipseg_t*	clipsegs;
+static int		numclipsegs, maxclipsegs;
+
+// ...and filed by screen column, in strips (8 columns at classic detail,
+// 16 in hi-res: the same slice of the view): each strip lists the
+// clipsegs that reach into it, in drawseg order. A sprite visits only its
+// strips' clipsegs (big maps have a thousand clipsegs a frame, of which a
+// sprite overlaps a few dozen).
+#define MINCLIPSHIFT	3
+#define MAXSTRIPS	((MAXSCREENWIDTH + (1 << MINCLIPSHIFT) - 1) >> MINCLIPSHIFT)
+static int		clipshift;
+static int		stripstart[MAXSTRIPS + 1];
+static int*		striplist;
+static int		maxstriplist;
+static int*		candlist;	// a wide sprite's strips, merged
+
+static void R_GatherClipSegs (void)
+{
+    drawseg_t*	ds;
+
+    numclipsegs = 0;
+    for (ds = drawsegs ; ds < ds_p ; ds++)
+    {
+	if (!ds->silhouette && !ds->maskedtexturecol)
+	    continue;
+	if (numclipsegs == maxclipsegs)
+	{
+	    maxclipsegs = maxclipsegs ? maxclipsegs * 2 : 512;
+	    clipsegs = realloc (clipsegs, maxclipsegs * sizeof(*clipsegs));
+	    if (!clipsegs)
+		I_Error ("R_GatherClipSegs: out of memory");
+	}
+	clipsegs[numclipsegs].x1 = ds->x1;
+	clipsegs[numclipsegs].x2 = ds->x2;
+	clipsegs[numclipsegs].lowscale = ds->scale1 < ds->scale2 ? ds->scale1 : ds->scale2;
+	clipsegs[numclipsegs].scale = ds->scale1 < ds->scale2 ? ds->scale2 : ds->scale1;
+	clipsegs[numclipsegs].ds = ds;
+	numclipsegs++;
+    }
+
+    // file them by strip (a counting sort: each strip's list stays in
+    // drawseg order)
+    {
+	int	count[MAXSTRIPS + 1];
+	int	k, b, total = 0;
+
+	clipshift = viewwidth > 320 ? MINCLIPSHIFT + 1 : MINCLIPSHIFT;
+	memset (count, 0, sizeof(count));
+	for (k = 0 ; k < numclipsegs ; k++)
+	    for (b = clipsegs[k].x1 >> clipshift ; b <= clipsegs[k].x2 >> clipshift ; b++)
+		count[b]++;
+	for (b = 0 ; b < MAXSTRIPS ; b++)
+	{
+	    stripstart[b] = total;
+	    total += count[b];
+	    count[b] = stripstart[b];
+	}
+	stripstart[MAXSTRIPS] = total;
+	if (total > maxstriplist)
+	{
+	    maxstriplist = total * 2;
+	    striplist = realloc (striplist, maxstriplist * sizeof(*striplist));
+	    candlist = realloc (candlist, maxstriplist * sizeof(*candlist));
+	    if (!striplist || !candlist)
+		I_Error ("R_GatherClipSegs: out of memory");
+	}
+	for (k = 0 ; k < numclipsegs ; k++)
+	    for (b = clipsegs[k].x1 >> clipshift ; b <= clipsegs[k].x2 >> clipshift ; b++)
+		striplist[count[b]++] = k;
+    }
+}
+
 void R_DrawSprite (vissprite_t* spr)
 {
     drawseg_t*		ds;
@@ -928,31 +1011,68 @@ void R_DrawSprite (vissprite_t* spr)
     // Scan drawsegs from end to start for obscuring segs.
     // The first drawseg that has a greater scale
     //  is the clip seg.
-    for (ds=ds_p-1 ; ds >= drawsegs ; ds--)
+    // RDOOM: only those that can clip a sprite, from the compact list
+    // R_DrawMasked made (same drawsegs, same order)
+    // (RDOOM: in that order, but only the clipsegs filed in the sprite's
+    // strips: the strips' lists merged, latest first, each once)
+    // (a sprite can be empty, x1 = x2 + 1: the clipsegs it meets then
+    // span both columns, so the strips run from the lower one)
+    int		b1 = (spr->x1 < spr->x2 ? spr->x1 : spr->x2) >> clipshift;
+    int		b2 = (spr->x1 > spr->x2 ? spr->x1 : spr->x2) >> clipshift;
+    int		head[MAXSTRIPS];
+
+    if (b2 > MAXSTRIPS - 1)
+	b2 = MAXSTRIPS - 1;
+
+    const int*	cand;		// the clipsegs to visit, latest first...
+    int		ncand;		// ...backwards from cand[ncand-1]
+
+    if (b1 == b2)
     {
+	// (most sprites: one strip, its list as it is)
+	cand = striplist + stripstart[b1];
+	ncand = stripstart[b1+1] - stripstart[b1];
+    }
+    else
+    {
+	// merge the strips' lists, earliest first, each clipseg once
+	int	n = 0;
+
+	for (int b = b1 ; b <= b2 ; b++)
+	    head[b] = stripstart[b];
+	for (;;)
+	{
+	    int	k = INT_MAX;
+
+	    for (int b = b1 ; b <= b2 ; b++)
+		if (head[b] < stripstart[b+1] && striplist[head[b]] < k)
+		    k = striplist[head[b]];
+	    if (k == INT_MAX)
+		break;
+	    for (int b = b1 ; b <= b2 ; b++)
+		if (head[b] < stripstart[b+1] && striplist[head[b]] == k)
+		    head[b]++;
+	    candlist[n++] = k;
+	}
+	cand = candlist;
+	ncand = n;
+    }
+    for (int c = ncand - 1 ; c >= 0 ; c--)
+    {
+	int	k = cand[c];
+
 	// determine if the drawseg obscures the sprite
-	if (ds->x1 > spr->x2
-	    || ds->x2 < spr->x1
-	    || (!ds->silhouette
-		&& !ds->maskedtexturecol) )
+	if (clipsegs[k].x1 > spr->x2
+	    || clipsegs[k].x2 < spr->x1)
 	{
 	    // does not cover sprite
 	    continue;
 	}
-			
-	r1 = ds->x1 < spr->x1 ? spr->x1 : ds->x1;
-	r2 = ds->x2 > spr->x2 ? spr->x2 : ds->x2;
-
-	if (ds->scale1 > ds->scale2)
-	{
-	    lowscale = ds->scale2;
-	    scale = ds->scale1;
-	}
-	else
-	{
-	    lowscale = ds->scale1;
-	    scale = ds->scale2;
-	}
+	r1 = clipsegs[k].x1 < spr->x1 ? spr->x1 : clipsegs[k].x1;
+	r2 = clipsegs[k].x2 > spr->x2 ? spr->x2 : clipsegs[k].x2;
+	lowscale = clipsegs[k].lowscale;
+	scale = clipsegs[k].scale;
+	ds = clipsegs[k].ds;
 		
 	if (scale < spr->scale
 	    || ( lowscale < spr->scale
@@ -1074,6 +1194,7 @@ void R_DrawMasked (void)
     drawseg_t*		ds;
 	
     R_SortVisSprites ();
+    R_GatherClipSegs ();	// RDOOM
 
     if (vissprite_p > vissprites)
     {

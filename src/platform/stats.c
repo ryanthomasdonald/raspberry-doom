@@ -138,7 +138,8 @@ int rst_text_width(const char *s)
 #define BACKDROP RS_OV_BACKDROP  /* black at 62.5%: the scaler's fast path */
 #define LABEL 0xaaaaaau
 
-static void put_text(uint32_t *buf, int bw, int bh, int fx, int fy, const char *s,
+/* Text at screen pixel (sx, sy), `sc` screen pixels per font pixel. */
+static void put_text(uint32_t *buf, int bw, int bh, int sx, int sy, int sc, const char *s,
                      uint32_t colour)
 {
     for (; *s; s++) {
@@ -146,26 +147,43 @@ static void put_text(uint32_t *buf, int bw, int bh, int fx, int fy, const char *
         for (int r = 0; r < 5; r++)
             for (int c = 0; c < 5; c++)
                 if (g[r] & (0x80 >> c))
-                    for (int yy = 0; yy < RST_SCALE; yy++)
-                        for (int xx = 0; xx < RST_SCALE; xx++) {
-                            int x = (fx + c) * RST_SCALE + xx, y = (fy + r) * RST_SCALE + yy;
+                    for (int yy = 0; yy < sc; yy++)
+                        for (int xx = 0; xx < sc; xx++) {
+                            int x = sx + c * sc + xx, y = sy + r * sc + yy;
                             if (x < bw && y < bh)
                                 buf[y * bw + x] = 0xff000000u | colour;
                         }
-        fx += glyph_w(*s) + 1;
+        sx += (glyph_w(*s) + 1) * sc;
     }
 }
 
-void rst_render(uint32_t *buf, int max_w, int max_h, const rst_line *lines, int n,
-                int min_w, int *w, int *h)
+static int lines_width(const rst_line *l, int n)
 {
-    int fw = min_w;
+    int fw = 0;
     for (int i = 0; i < n; i++) {
-        int need = rst_text_width(lines[i].label) + GAP + rst_text_width(lines[i].value);
+        int need = rst_text_width(l[i].label) + GAP + rst_text_width(l[i].value);
         if (need > fw)
             fw = need;
     }
-    int pw = (fw + 2 * PAD) * RST_SCALE, ph = (n * LINE_H - 2 + 2 * PAD) * RST_SCALE;
+    return fw;
+}
+
+void rst_render(uint32_t *buf, int max_w, int max_h, const rst_line *lines, int n,
+                const rst_line *small, int nsmall, int min_w, int *w, int *h)
+{
+    /* inner width in screen pixels: the wider of the two sections */
+    int iw = lines_width(lines, n) * RST_SCALE;
+    if (nsmall && lines_width(small, nsmall) * RST_SCALE_SMALL > iw)
+        iw = lines_width(small, nsmall) * RST_SCALE_SMALL;
+    if (min_w - 2 * PAD * RST_SCALE > iw)
+        iw = min_w - 2 * PAD * RST_SCALE;
+    int x0 = PAD * RST_SCALE, x1 = x0 + iw;
+    int big_h = (n * LINE_H - 2) * RST_SCALE;
+    /* (a line's gap between the sections) */
+    int small_y = PAD * RST_SCALE + big_h + LINE_H * RST_SCALE_SMALL;
+    int pw = iw + 2 * PAD * RST_SCALE;
+    int ph = nsmall ? small_y + (nsmall * LINE_H - 2) * RST_SCALE_SMALL + PAD * RST_SCALE
+                    : big_h + 2 * PAD * RST_SCALE;
     if (pw > max_w)
         pw = max_w;
     if (ph > max_h)
@@ -173,10 +191,16 @@ void rst_render(uint32_t *buf, int max_w, int max_h, const rst_line *lines, int 
     for (int i = 0; i < pw * ph; i++)
         buf[i] = BACKDROP;
     for (int i = 0; i < n; i++) {
-        int y = PAD + i * LINE_H;
-        put_text(buf, pw, ph, PAD, y, lines[i].label, LABEL);
-        put_text(buf, pw, ph, PAD + fw - rst_text_width(lines[i].value), y,
+        int y = (PAD + i * LINE_H) * RST_SCALE;
+        put_text(buf, pw, ph, x0, y, RST_SCALE, lines[i].label, LABEL);
+        put_text(buf, pw, ph, x1 - rst_text_width(lines[i].value) * RST_SCALE, y, RST_SCALE,
                  lines[i].value, lines[i].colour);
+    }
+    for (int i = 0; i < nsmall; i++) {
+        int y = small_y + i * LINE_H * RST_SCALE_SMALL;
+        put_text(buf, pw, ph, x0, y, RST_SCALE_SMALL, small[i].label, LABEL);
+        put_text(buf, pw, ph, x1 - rst_text_width(small[i].value) * RST_SCALE_SMALL, y,
+                 RST_SCALE_SMALL, small[i].value, small[i].colour);
     }
     *w = pw;
     *h = ph;
@@ -343,6 +367,8 @@ static struct {
     uint32_t *panel;
     int pw, ph, min_w, dirty, have, nlines;
     rst_line lines[15];
+    rst_line video[RST_MAX_VIDEO];      /* the small lines at the foot */
+    int nvideo;
     double game_cpu;            /* DOOM's thread's CPU time at the window's start */
     int skip;                   /* rst_loading: leave the next frame out */
     char simple[4][24];         /* the simple level's lines */
@@ -450,7 +476,9 @@ static void second_done(double now)
     double scale = (t.scale - F.t0.scale) / n * 1000;
     double wait_p = (t.wait_present - F.t0.wait_present) / n * 1000;
     double wait_r = (t.wait_ready - F.t0.wait_ready) / n * 1000;
-    double render = F.display / n * 1000 - scale - wait_p;
+    /* (buffered: the scaling runs beside the drawing, on the presenter,
+     * so it isn't part of the display time) */
+    double render = F.display / n * 1000 - (t.buffered ? 0 : scale) - wait_p;
     if (render < 0)
         render = 0;
     /* the scaler's helper threads (bands 2..n), as a share of one core,
@@ -562,6 +590,19 @@ static void second_done(double now)
     F.sum_interval = F.worst = F.logic = F.display = 0;
 }
 
+void rst_set_video(const rst_line *lines, int n)
+{
+    if (n > RST_MAX_VIDEO)
+        n = RST_MAX_VIDEO;
+    pthread_mutex_lock(&S.lock);
+    for (int i = 0; i < n; i++)
+        F.video[i] = lines[i];
+    F.nvideo = n;
+    F.min_w = 0;                        /* (it may get narrower) */
+    F.dirty = 1;
+    pthread_mutex_unlock(&S.lock);
+}
+
 void rst_loading(void)
 {
     F.skip = 1;
@@ -592,12 +633,13 @@ const uint32_t *rst_panel(int *w, int *h)
     if (F.level != RST_VERBOSE || !F.panel)
         return NULL;
     if (F.dirty) {
-        int fw = 0;
-        rst_render(F.panel, 640, 640, F.lines, F.nlines, F.min_w, &F.pw, &F.ph);
+        pthread_mutex_lock(&S.lock);
+        rst_render(F.panel, 640, 640, F.lines, F.nlines, F.video, F.nvideo, F.min_w,
+                   &F.pw, &F.ph);
+        pthread_mutex_unlock(&S.lock);
         /* never narrower than before: no jitter as numbers change */
-        fw = F.pw / RST_SCALE - 2 * PAD;
-        if (fw > F.min_w)
-            F.min_w = fw;
+        if (F.pw > F.min_w)
+            F.min_w = F.pw;
         F.dirty = 0;
         F.have = 1;
     }

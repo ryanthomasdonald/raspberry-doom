@@ -162,6 +162,8 @@ R_AddPointToBox
 
 // Called by G_Drawer.
 void R_RenderPlayerView (player_t *player);
+void R_ViewSweep (player_t* player);	// RDOOM: test (RDOOM_VIEWSWEEP)
+extern int r_clipwraps;
 
 // Called by startup code.
 void R_Init (void);

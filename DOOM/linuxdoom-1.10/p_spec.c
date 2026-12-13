@@ -97,6 +97,26 @@ static void P_SpawnFriction(void);    // phares 3/16/98
 static void P_SpawnPushers(void);     // phares 3/20/98
 
 //e6y
+// RDOOM: P_PrecacheAnims marks every frame of an animation one of whose
+// frames is present, so R_PrecacheLevel loads them all at the start (not
+// on the frame each first comes round).
+void P_PrecacheAnims (char* flatpresent, char* texturepresent)
+{
+  anim_t* anim;
+  for (anim = anims ; anim < lastanim ; anim++)
+  {
+    char* present = anim->istexture ? texturepresent : flatpresent;
+    int i, any = 0;
+    if (!present)
+      continue;
+    for (i = 0; i < anim->numpics; i++)
+      any |= present[anim->basepic + i];
+    if (any)
+      for (i = 0; i < anim->numpics; i++)
+        present[anim->basepic + i] = 1;
+  }
+}
+
 void MarkAnimatedTextures(void)
 {
 #ifdef GL_DOOM

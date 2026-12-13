@@ -223,6 +223,7 @@ void P_Ticker (void)
     P_RunThinkers ();
     P_UpdateSpecials ();
     P_MusInfoTicker ();		// RDOOM: MUSINFO
+    P_RejectTicker ();		// RDOOM: a built REJECT table goes into use
     P_RespawnSpecials ();
 
     // for par times

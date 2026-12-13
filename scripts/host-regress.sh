@@ -232,6 +232,20 @@ done
 [ $hr_ok = 1 ] && ok "hi-res: demos in sync at 640x400 (${hr_got# } tics); classic stays 320x200" \
 	|| bad "hi-res: demo sync or the Smooth-only rule failed (${hr_got# })"
 
+echo ">>> Buffered scaling (v1.8.0, hi-res only): presented on its own thread"
+# each frame is scaled on a presenter thread while the next is drawn; the
+# game must play exactly the same, and the option is ignored in classic
+# detail (the presenter's own checks: src/tests/test_pq)
+bf_ok=1; bf_got=""
+for d in demo1 demo2 demo3; do
+	out=$( { RDOOM_BUFFERED=1 RDOOM_HIRES=1 RDOOM_UNCAPPED=1 run_doom "${DOOM}" -timedemo "$d" || true; } )
+	got=$(echo "$out" | sed -n 's/.*timed \([0-9]*\) gametics.*/\1/p'); bf_got="$bf_got $got"
+	{ [ "$got" = "${expect[$d]}" ] && echo "$out" | grep -q "video_ppm: buffered"; } || bf_ok=0
+done
+{ RDOOM_BUFFERED=1 RDOOM_HIRES=0 RDOOM_UNCAPPED=1 run_doom "${DOOM}" -timedemo demo1 || true; } | grep -q "buffered" && bf_ok=0
+[ $bf_ok = 1 ] && ok "buffered: demos in sync (${bf_got# } tics); off in classic detail" \
+	|| bad "buffered: demo sync or the hi-res-only rule failed (${bf_got# })"
+
 echo ">>> Boom (v1.7.0): a test map through Boom's specials, rules and drawing"
 # tools/boom/boomtest.py: eight rooms (generalized floor, lift and door,
 # conveyor, translucent wall, sky transfer, ice, wind, silent teleport,
@@ -269,6 +283,67 @@ boom_run 45 "${WORK}/d45.ppm" -file boomdeep.wad -playdemo boomtest >/dev/null |
 cmp -s "${WORK}/b45.ppm" "${WORK}/d45.ppm" \
 	&& ok "extended nodes: DeePBSP draws the same frame" \
 	|| bad "extended nodes: DeePBSP frame differs"
+
+echo ">>> Sight tables (v1.8.0): built from the boot menu, once per WAD"
+# DOOM's headless build (-buildreject): the Boom test map ships without a
+# table (built, then found on the card), E1M9 of the stand-in has its own
+st="${WORK}/st"; rm -rf "$st"; mkdir -p "$st/WADs" "$st/saves"
+br() { HOME="$st" RDOOM_REJECTCACHE="$st/cache" "${DOOM}" -iwad "${WORK}/ult.wad" \
+	-file "${WORK}/boomtest.wad" -buildreject E1M1 E1M9 2>/dev/null | grep -a "^REJECT done" | tr '\n' '|' || true; }
+b1=$(br); b2=$(br)
+[ "$b1" = "REJECT done E1M1: built|REJECT done E1M9: has its own|" ] \
+	&& [ "$b2" = "REJECT done E1M1: already built|REJECT done E1M9: has its own|" ] \
+	&& ok "build mode: E1M1 built, then found on the card; E1M9 keeps its own" \
+	|| bad "build mode: '$b1' then '$b2'"
+# a table where v1.8 development builds kept them (all in one folder) is
+# found and moved into its game's folder
+mv "$st/cache/ult + boomtest"/reject-*.bin "$st/cache/"
+b3=$(br)
+[ "$b3" = "REJECT done E1M1: already built|REJECT done E1M9: has its own|" ] \
+	&& ls "$st/cache/ult + boomtest"/reject-*.bin > /dev/null 2>&1 \
+	&& ! ls "$st/cache"/reject-*.bin > /dev/null 2>&1 \
+	&& ok "build mode: a table from the old flat folder is moved into its game's folder" \
+	|| bad "build mode: old flat-folder table: '$b3'"
+# the menu: Enter on the add-on asks; "not now" starts the game and is
+# remembered (no question the next time); "build now" builds, then starts it
+cp "${WORK}/ult.wad" "${WORK}/boomtest.wad" "$st/WADs/"
+st_menu() {	# st_menu <script>: prints "<exit>/<chosen WAD>/<asked>/<built>"
+	rm -f "$st/choice"
+	RDOOM_SAVEDIR="$st/saves" RDOOM_DOOM_BIN="${DOOM}" DOOMWADDIR="$st/WADs" \
+	RDOOM_LOADER_SETTINGS="$st/settings.env" RDOOM_LOADER_CHOICE="$st/choice" \
+	RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \
+	RDOOM_LOADER_SCRIPT="$1" timeout 120 "${ROOT}/src/tests/loader-ppm" > "$st/menu.txt" 2>&1 || true
+	echo "$?/$(head -1 "$st/choice" 2>/dev/null | xargs -r basename)/$(grep -c 'without a sight table' "$st/menu.txt" || true)/$(grep -c 'sight tables done' "$st/menu.txt" || true)"
+}
+m1=$(st_menu "wait,enter,enter,back"); m2=$(st_menu "wait,enter,enter")
+rm -rf "$st/cache"
+m3=$(st_menu "wait,enter,enter,enter")
+# the answer and the tables share the game's folder (as its savegames
+# are named): cache/sight/ult + boomtest/
+gd="$st/cache/sight/ult + boomtest"
+built=$(head -1 "$gd/menu.txt" 2>/dev/null || true)
+ls "$gd"/reject-*.bin > /dev/null 2>&1 || built="no tables in '$gd'"
+[ "$m1" = "0/boomtest.wad/1/0" ] && [ "$m2" = "0/boomtest.wad/0/0" ] \
+	&& [ "$m3" = "0/boomtest.wad/1/1" ] && [ "$built" = built ] \
+	&& ok "menu: asks once; not now starts the game; build now builds, then starts it" \
+	|| bad "menu: not now '$m1', next time '$m2', build '$m3' ($built)"
+# rdoom-sight (tools/rdoom-sight): the same tables built on a computer,
+# straight onto a card: the same bytes, in the same folder, and the Pi's
+# DOOM and menu take them as built
+make -s -C "${ROOT}/tools/rdoom-sight" O="${WORK}/sight" >/dev/null 2>&1 || true
+cd_="${WORK}/card"; rm -rf "$cd_"; mkdir -p "$cd_/WADs"; touch "$cd_/rdoom.env"
+cp "${WORK}/ult.wad" "${WORK}/boomtest.wad" "$cd_/WADs/"
+so=$(env -u RDOOM_REJECTCACHE "${WORK}/sight/rdoom-sight" "$cd_" all 2>&1 || true)
+cg="$cd_/rdoom/cache/sight/ult + boomtest"
+sb=$(HOME="$cd_/rdoom" RDOOM_SAVEDIR="$cd_/rdoom/saves" "${DOOM}" -iwad "$cd_/WADs/ult.wad" \
+	-file "$cd_/WADs/boomtest.wad" -buildreject E1M1 2>/dev/null | grep -a "^REJECT done" || true)
+st="$cd_/rdoom"; cp -r "$cd_/WADs" "$st/"
+sm=$(st_menu "wait,enter,enter")
+echo "$so" | grep -q "E1M1 *built" && [ "$(head -1 "$cg/menu.txt" 2>/dev/null)" = built ] \
+	&& cmp -s "$cg"/reject-*.bin "$gd"/reject-*.bin \
+	&& [ "$sb" = "REJECT done E1M1: already built" ] && [ "$sm" = "0/boomtest.wad/0/0" ] \
+	&& ok "rdoom-sight: builds a card's tables; the Pi's DOOM and menu take them as built" \
+	|| bad "rdoom-sight: '$(echo "$so" | tail -3 | tr '\n' ' ')' DOOM '$sb' menu '$sm'"
 
 echo ">>> Smooth framerate on a simulated 60 Hz panel"
 for mode in 1 0; do
@@ -353,7 +428,7 @@ PY
 	echo ">>> Loader under AddressSanitizer + UBSan"
 	gcc -O1 -g -std=gnu11 -fsanitize=address,undefined -fno-sanitize-recover=undefined \
 		-I"${ROOT}/src/platform" -o "${WORK}/loader-asan" "${ROOT}"/src/loader/*.c \
-		"${ROOT}"/src/platform/{scale,input_evdev,mixer,video_ppm,audio_wav,doomkeys}.c -lm -lpthread
+		"${ROOT}"/src/platform/{scale,present_queue,input_evdev,mixer,video_ppm,audio_wav,doomkeys}.c -lm -lpthread
 	if loader_session "${WORK}/loader-asan" && ! grep -qE "ERROR|runtime error" "${WORK}/loader.txt"; then
 		ok "loader: clean under ASan/UBSan"
 	else

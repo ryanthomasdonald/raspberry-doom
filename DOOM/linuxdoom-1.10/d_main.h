@@ -38,6 +38,9 @@ extern char*		wadfiles[MAXWADFILES];
 
 void D_AddFile (char *file);
 
+// RDOOM: the game's name after its WADs, e.g. "doom2 + aaliens_v1_2"
+void D_GameName (char* name, size_t size);
+
 
 
 //

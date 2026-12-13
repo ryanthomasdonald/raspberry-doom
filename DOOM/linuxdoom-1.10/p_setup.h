@@ -40,6 +40,9 @@ P_SetupLevel
 // Called by startup code.
 void P_Init (void);
 
+// RDOOM: rdoom -buildreject: one map's REJECT table only
+void P_BuildRejectFor (const char* name);
+
 #endif
 //-----------------------------------------------------------------------------
 //

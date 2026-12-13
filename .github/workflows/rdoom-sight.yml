@@ -1,0 +1,90 @@
+# rdoom-sight (tools/rdoom-sight): Raspberry DOOM's sight tables, built on
+# a Mac or a Linux PC. Built and checked here (scripts/sight-check.sh: the
+# Pi's tables, to the byte), and attached to each published release.
+name: rdoom-sight
+
+on:
+  push:
+    paths:
+      - 'tools/rdoom-sight/**'
+      - 'DOOM/linuxdoom-1.10/**'
+      - 'src/loader/**'
+      - 'src/platform/bootrw.h'
+      - 'scripts/sight-check.sh'
+      - '.github/workflows/rdoom-sight.yml'
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest   # (Apple Silicon; builds for macOS 12+)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # (git describe: the version)
+      - name: Build (Apple Silicon + Intel, macOS 12 and later)
+        run: make -C tools/rdoom-sight universal
+      - name: Check Apple Silicon
+        run: scripts/sight-check.sh tools/rdoom-sight/build/arm64/rdoom-sight
+      - name: Check Intel (Rosetta)
+        run: |
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            arch -x86_64 scripts/sight-check.sh tools/rdoom-sight/build/x86_64/rdoom-sight
+          else
+            echo "::warning::no Rosetta on this runner: Intel half not run"
+          fi
+      - name: Package
+        run: |
+          lipo -info tools/rdoom-sight/build/rdoom-sight
+          mkdir -p pkg/rdoom-sight
+          cp tools/rdoom-sight/build/rdoom-sight tools/rdoom-sight/README.txt pkg/rdoom-sight/
+          codesign --force -s - pkg/rdoom-sight/rdoom-sight
+          (cd pkg && ditto -c -k --keepParent rdoom-sight ../rdoom-sight-macos.zip)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rdoom-sight-macos
+          path: rdoom-sight-macos.zip
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build
+        run: make -C tools/rdoom-sight
+      - name: Check
+        run: scripts/sight-check.sh tools/rdoom-sight/build/rdoom-sight
+      - name: Package
+        run: |
+          mkdir -p pkg/rdoom-sight
+          cp tools/rdoom-sight/build/rdoom-sight tools/rdoom-sight/README.txt pkg/rdoom-sight/
+          strip pkg/rdoom-sight/rdoom-sight
+          tar -C pkg -czf rdoom-sight-linux-x86_64.tar.gz rdoom-sight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rdoom-sight-linux-x86_64
+          path: rdoom-sight-linux-x86_64.tar.gz
+
+  release:
+    if: github.event_name == 'release'
+    needs: [macos, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" \
+            dl/rdoom-sight-macos/rdoom-sight-macos.zip \
+            dl/rdoom-sight-linux-x86_64/rdoom-sight-linux-x86_64.tar.gz \
+            --repo "${{ github.repository }}" --clobber

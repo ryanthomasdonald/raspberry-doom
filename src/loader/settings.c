@@ -22,8 +22,9 @@ static const char *FIT_V[] = { "aspect", "square" };
 static const char *FIT_N[] = { "4:3 (ORIGINAL)", "SQUARE PIXELS" };
 static const char *SHIFT_V[] = { "0", "1", "2" };     /* RDOOM_MOUSE_SHIFT */
 static const char *SHIFT_N[] = { "X1", "X2", "X4" };
-static const char *HIRES_V[] = { "0", "1" };
-static const char *HIRES_N[] = { "CLASSIC", "HIGH" };
+/* (HIGH first: an option that depends on another needs its choice 0) */
+static const char *HIRES_V[] = { "1", "0" };
+static const char *HIRES_N[] = { "HIGH", "NORMAL" };
 
 /* soundfont choice: "" = automatic, then every .sf2 in the folder */
 static const char **sf_values, **sf_names;
@@ -31,12 +32,36 @@ static char **sf_files, **sf_shown;
 static int nsf;
 
 /* The frame rate first: it decides which of the rest apply (Classic is
- * vanilla throughout: Smooth-only options are greyed, with a note). */
+ * vanilla throughout: Smooth-only options are greyed, with a note).
+ * BUFFERED SCALING (v1.8.0) needs high detail: each frame is scaled on
+ * the other cores while the next is drawn, for one frame more latency. */
 static setting VIDEO[] = {
     { "FRAME RATE", "RDOOM_UNCAPPED", OPT_CHOICE, 2, FPS_V, FPS_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0, NULL },
-    { "DETAIL", "RDOOM_HIRES", OPT_CHOICE, 2, HIRES_V, HIRES_N, 0, 0, 0, 0, NULL, 0, 0, 0, 0, "SMOOTH ONLY" },
+    { "DETAIL", "RDOOM_HIRES", OPT_CHOICE, 2, HIRES_V, HIRES_N, 0, 0, 0, 0, NULL, 1, 0, 0, 0, "SMOOTH ONLY" },
+    { "BUFFERED SCALING", "RDOOM_BUFFERED", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 1, 1, 0, 0, "HIGH ONLY" },
     { "SCALING", "RDOOM_FIT", OPT_CHOICE, 2, FIT_V, FIT_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0, NULL },
     { "STATS", "RDOOM_STATS", OPT_CHOICE, 3, STATS_V, STATS_N, 0, 0, 0, 0, NULL, 0, -1, 0, 0, NULL },
+};
+
+/* What each Video option does, shown under the page for the one under the
+ * cursor (the HUD font: upper case). Enough for a power user to know what
+ * happens underneath, plain enough to pick the right setting. */
+static const char *VIDEO_INFO[] = {
+    "SMOOTH: 60 FPS (OR THE SCREEN'S OWN RATE); MOVEMENT IS BLENDED BETWEEN "
+    "DOOM'S 35 GAME TICS PER SECOND. CLASSIC: DOOM EXACTLY AS IN 1993, 35 FPS. "
+    "THE GAME ITSELF PLAYS THE SAME EITHER WAY.",
+    "NORMAL: DOOM'S OWN 320X200. HIGH: THE 3D VIEW AND AUTOMAP AT 640X400, FOR "
+    "SHARPER WALLS AND MONSTERS (MENUS AND STATUS BAR UNCHANGED). TWICE THE "
+    "DRAWING WORK, SO HUGE MAPS MAY DIP BELOW 60 FPS.",
+    "SCALES EACH FINISHED FRAME ON THE SPARE CPU CORES WHILE THE NEXT IS DRAWN, "
+    "SO HUGE MAPS HOLD 60 FPS IN HIGH DETAIL. ADDS ONE FRAME (ABOUT 17 MS) OF "
+    "INPUT LAG: ONLY TURN ON IF BIG MAPS CONSISTENTLY DIP BELOW 60.",
+    "4:3: FILLS THE SCREEN'S HEIGHT IN THE SHAPE DOOM WAS MADE FOR - 1990S CRT "
+    "MONITORS (TALLER, SMOOTHLY BLENDED PIXELS). SQUARE PIXELS: WHOLE-NUMBER "
+    "SCALING, RAZOR SHARP, BUT A LITTLE FLATTER AND SMALLER.",
+    "SIMPLE: FRAME RATE, FRAME TIME, CPU LOAD, AND TEMPERATURE. VERBOSE: A PANEL "
+    "OF WHERE EACH FRAME'S TIME GOES (DRAWING, SCALING, WAITING FOR THE "
+    "SCREEN), CORE LOADS, CLOCK, RAM, MUSIC, THROTTLING.",
 };
 
 static setting AUDIO[] = {
@@ -301,6 +326,13 @@ void settings_init(void)
     mark_saved();
     levels_load();
     dirty = lv_force;
+}
+
+const char *settings_info(int page, int i)
+{
+    if (page == PAGE_VIDEO && i >= 0 && i < (int)(sizeof(VIDEO_INFO) / sizeof(VIDEO_INFO[0])))
+        return VIDEO_INFO[i];
+    return NULL;
 }
 
 setting *settings_page(int page, int *n)

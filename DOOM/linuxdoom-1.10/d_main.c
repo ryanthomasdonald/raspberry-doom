@@ -322,6 +322,8 @@ void D_Display (void)
     I_UpdateNoBlit ();
     
     // draw the view directly
+    if (gamestate == GS_LEVEL && gametic && getenv ("RDOOM_VIEWSWEEP"))
+	R_ViewSweep (&players[displayplayer]);	// RDOOM: test
     if (gamestate == GS_LEVEL && !automapactive && gametic)
 	R_RenderPlayerView (&players[displayplayer]);
 
@@ -958,25 +960,14 @@ void FindResponseFile (void)
 //
 extern char*	defaultfile;	// m_misc.c
 
-static void D_SetSaveDir (void)
+//
+// RDOOM: the game's name, after its WADs ("doom2", "doom2 + aaliens_v1_2"):
+// its savegame folder (D_SetSaveDir) and its sight tables' (p_reject.c).
+//
+void D_GameName (char* name, size_t size)
 {
-    char*	base = getenv ("RDOOM_SAVEDIR");
-    char	name[256];
-    char	dir[1024];
     int		i;
     size_t	n = 0;
-
-    if (!base || !*base)
-	return;
-
-    // a relative -config file was read from the current folder: keep
-    // writing it there, not into the save folder
-    if (defaultfile && defaultfile[0] != '/' && getcwd (dir, sizeof(dir)))
-    {
-	static char	absdefault[1024];
-	snprintf (absdefault, sizeof(absdefault), "%s/%s", dir, defaultfile);
-	defaultfile = absdefault;
-    }
 
     name[0] = 0;
     for (i = 0; wadfiles[i]; i++)
@@ -992,7 +983,7 @@ static void D_SetSaveDir (void)
 	if (!dot || strcasecmp (dot, ".wad") != 0)
 	    continue;		// demo lumps (-playdemo) and the like
 	len = dot - f;
-	if (n + len + 4 >= sizeof(name))
+	if (n + len + 4 >= size)
 	    break;
 	if (n)
 	{
@@ -1007,7 +998,28 @@ static void D_SetSaveDir (void)
 	name[n] = 0;
     }
     if (!n)
-	strcpy (name, "other");
+	snprintf (name, size, "other");
+}
+
+static void D_SetSaveDir (void)
+{
+    char*	base = getenv ("RDOOM_SAVEDIR");
+    char	name[256];
+    char	dir[1024];
+
+    if (!base || !*base)
+	return;
+
+    // a relative -config file was read from the current folder: keep
+    // writing it there, not into the save folder
+    if (defaultfile && defaultfile[0] != '/' && getcwd (dir, sizeof(dir)))
+    {
+	static char	absdefault[1024];
+	snprintf (absdefault, sizeof(absdefault), "%s/%s", dir, defaultfile);
+	defaultfile = absdefault;
+    }
+
+    D_GameName (name, sizeof(name));
 
     snprintf (dir, sizeof(dir), "%s/%s", base, name);
     if (access (dir, F_OK) != 0)	// RDOOM: the card is read-only otherwise
@@ -1054,6 +1066,38 @@ static boolean D_HasEpisode5 (void)
     return true;
 }
 
+
+//
+// RDOOM: -buildreject (see D_DoomMain)
+//
+static void D_BuildRejects (int p)
+{
+    int		i, n = 0;
+    char	threads[24];
+
+    // (force, the builder's test mode, stays: tables for every map)
+    if (!getenv ("RDOOM_REJECT") || strcmp (getenv ("RDOOM_REJECT"), "force"))
+	setenv ("RDOOM_REJECT", "sync", 1);
+    setenv ("RDOOM_REJECTPROGRESS", "1", 1);
+    if (!getenv ("RDOOM_REJECTTHREADS"))
+    {
+	long	cores = sysconf (_SC_NPROCESSORS_ONLN);
+	snprintf (threads, sizeof(threads), "%ld", cores > 0 ? cores : 4);
+	setenv ("RDOOM_REJECTTHREADS", threads, 1);
+    }
+    while (p + 1 + n < myargc && myargv[p + 1 + n][0] != '-')
+	n++;
+    printf ("REJECT maps %d\n", n);
+    for (i = 0; i < n; i++)
+    {
+	printf ("REJECT map %d %d %s\n", i + 1, n, myargv[p + 1 + i]);
+	fflush (stdout);
+	P_BuildRejectFor (myargv[p + 1 + i]);
+    }
+    printf ("REJECT finished\n");
+    fflush (stdout);
+    exit (0);
+}
 
 //
 // D_DoomMain
@@ -1407,6 +1451,14 @@ void D_DoomMain (void)
 
     printf ("\nP_Init: Init Playloop state.\n");
     P_Init ();
+
+    // RDOOM: the boot menu's "build the sight tables" step (v1.8.0):
+    // rdoom <the game's WADs> -buildreject MAP01 MAP05 ... builds the
+    // REJECT table of each map that ships without one (p_reject.c) on all
+    // the cores and saves it on the card, then quits; nothing is shown or
+    // played. Progress for the menu on stdout ("REJECT ..." lines).
+    if ((p = M_CheckParm ("-buildreject")))
+	D_BuildRejects (p);
 
     printf ("I_Init: Setting up machine state.\n");
     I_Init ();

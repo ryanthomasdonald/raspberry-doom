@@ -954,3 +954,61 @@ void R_RenderPlayerView (player_t* player)
     // Check for new console commands.
     NetUpdate ();				
 }
+
+
+//
+// RDOOM: a test (RDOOM_VIEWSWEEP=1): the map drawn from every subsector,
+// standing on its floor, halfway up and just under its ceiling, facing
+// eight ways; says how many wall columns reached rows outside 16 bits (the
+// clip arrays' range: r_segs.c) and exits. Deep pits and tall walls seen
+// from up close are where vanilla's renderer overflowed.
+//
+int		r_clipwraps;
+
+void R_ViewSweep (player_t* player)
+{
+    mobj_t*	mo = player->mo;
+    int		i, k, a, h, views = 0, at = 0;
+
+    for (i = 0; i < numsubsectors; i++)
+    {
+	subsector_t*	ss = &subsectors[i];
+	sector_t*	s = ss->sector;
+	fixed_t		x = 0, y = 0, z[3];
+
+	if (!ss->numlines || s->ceilingheight - s->floorheight < 64*FRACUNIT)
+	    continue;
+	for (k = 0; k < ss->numlines; k++)
+	{
+	    x += segs[ss->firstline + k].v1->x / ss->numlines;
+	    y += segs[ss->firstline + k].v1->y / ss->numlines;
+	}
+	z[0] = s->floorheight + 41*FRACUNIT;
+	z[1] = s->floorheight / 2 + s->ceilingheight / 2;
+	z[2] = s->ceilingheight - 8*FRACUNIT;
+	for (h = 0; h < 3; h++)
+	    for (a = 0; a < 8; a++)
+	    {
+		int before = r_clipwraps;
+
+		mo->x = x;
+		mo->y = y;
+		mo->z = z[h] - 41*FRACUNIT;
+		mo->angle = (angle_t)a << 29;
+		mo->subsector = ss;
+		player->viewz = z[h];
+		if (getenv ("RDOOM_VIEWSWEEP")[0] == 'v')	// (verbose: each view)
+		    printf ("VIEWSWEEP view subsector %d (%d,%d) z %d angle %d\n", i,
+			    x >> FRACBITS, y >> FRACBITS, z[h] >> FRACBITS, a * 45);
+		R_RenderPlayerView (player);
+		views++;
+		if (r_clipwraps > before && !at++)
+		    printf ("VIEWSWEEP first at subsector %d (%d,%d) z %d angle %d\n",
+			    i, x >> FRACBITS, y >> FRACBITS, z[h] >> FRACBITS, a * 45);
+	    }
+    }
+    printf ("VIEWSWEEP views %d, with wrapped clip rows %d (columns %d)\n",
+	    views, at, r_clipwraps);
+    exit (0);
+}
+

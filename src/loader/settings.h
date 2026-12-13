@@ -45,6 +45,8 @@ enum { PAGE_VIDEO, PAGE_AUDIO, PAGE_CONTROLS, PAGE_COUNT };
 void settings_init(void);
 /* The editable options of a page. */
 setting *settings_page(int page, int *n);
+/* What option i of a page does (a paragraph, upper case), or NULL. */
+const char *settings_info(int page, int i);
 /* Text for the value. */
 void setting_text(const setting *s, char *buf, size_t n);
 /* Step the value (dir -1 or +1; choices wrap, ranges stop at the ends).

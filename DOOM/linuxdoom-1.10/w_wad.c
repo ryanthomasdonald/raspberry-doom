@@ -32,7 +32,7 @@ rcsid[] = "$Id: w_wad.c,v 1.5 1997/02/03 16:47:57 b1 Exp $";
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
-#include <malloc.h>
+#include <stdlib.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <alloca.h>
@@ -173,7 +173,9 @@ void W_AddFile (char *filename)
     // background, so that loading a level or the intermission later reads
     // RAM, not the SD card (a level start could take long enough to miss
     // a frame or two just before the melt)
+#ifdef POSIX_FADV_WILLNEED	// (Linux; not macOS: rdoom-sight)
     (void) posix_fadvise (handle, 0, 0, POSIX_FADV_WILLNEED);
+#endif
     startlump = numlumps;
 	
     if (strcmpi (filename+strlen(filename)-3 , "wad" ) )

@@ -62,7 +62,7 @@ int main(void)
         lines[i].colour = 0xffffff;
     }
     int w, h;
-    rst_render(buf, 640, 640, lines, 13, 0, &w, &h);
+    rst_render(buf, 640, 640, lines, 13, NULL, 0, 0, &w, &h);
     int opaque = 0, back = 0, other = 0;
     for (int i = 0; i < w * h; i++) {
         uint32_t a8 = buf[i] >> 24;
@@ -76,9 +76,23 @@ int main(void)
           "panel pixels: %d text, %d backdrop, %d other", opaque, back, other);
     /* a wider minimum is honoured (no jitter) */
     int w2, h2;
-    rst_render(buf, 640, 640, lines, 13, w / RST_SCALE + 10, &w2, &h2);
+    rst_render(buf, 640, 640, lines, 13, NULL, 0, w + 10 * RST_SCALE, &w2, &h2);
     CHECK(w2 > w, "min width ignored: %d vs %d", w2, w);
     printf("panel %dx%d screen pixels: %d text, %d backdrop\n", w, h, opaque, back);
+
+    /* the video lines: smaller (2x2 blocks), a line's gap below the rest */
+    rst_line vid[2] = { { "MODE", "1920X1200 59.95HZ", 0xffffff },
+                        { "SCALE", "5X6 INTEGER", 0xffffff } };
+    int w3, h3;
+    rst_render(buf, 640, 640, lines, 13, vid, 2, 0, &w3, &h3);
+    CHECK(h3 == h + 7 * RST_SCALE_SMALL + (2 * 7 - 2) * RST_SCALE_SMALL,
+          "panel with video lines: height %d (without %d)", h3, h);
+    int small_px = 0;
+    for (int y = h; y < h3; y++)
+        for (int x = 0; x < w3; x++)
+            small_px += buf[y * w3 + x] >> 24 == 255;
+    CHECK(small_px > 0 && small_px % (RST_SCALE_SMALL * RST_SCALE_SMALL) == 0,
+          "video lines: %d text pixels", small_px);
 
     if (failures) {
         printf("test_stats: %d FAILED\n", failures);

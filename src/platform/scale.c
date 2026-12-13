@@ -139,16 +139,14 @@ int rs_setup(rs_scaler *s, int src_w, int src_h, int phys_w, int phys_h,
 
     if (s->filtered) {
         gamma_tables();
-        size_t n = (size_t)s->img_w * (size_t)src_h;
         s->fx_src = malloc(sizeof(int32_t) * (size_t)s->img_w);
         s->fy_src = malloc(sizeof(int32_t) * (size_t)s->img_h);
         s->fx_w = malloc(sizeof(uint16_t) * (size_t)s->img_w);
         s->fy_w = malloc(sizeof(uint16_t) * (size_t)s->img_h);
-        s->srgb = malloc(sizeof(uint32_t) * n);
         if (rot != RS_ROTATE_0)
             s->frame = malloc(sizeof(uint32_t) * (size_t)s->img_w * (size_t)s->img_h);
         if (!s->fx_src || !s->fy_src || !s->fx_w || !s->fy_w ||
-            !s->srgb || (rot != RS_ROTATE_0 && !s->frame)) {
+            (rot != RS_ROTATE_0 && !s->frame)) {
             rs_free(s);
             return -1;
         }
@@ -161,7 +159,10 @@ int rs_setup(rs_scaler *s, int src_w, int src_h, int phys_w, int phys_h,
         s->seam_w = calloc((size_t)src_w, sizeof(uint16_t));
         int ok = s->run_x0 && s->run_n && s->seam_w;
         for (int b = 0; b < RS_MAX_BANDS; b++)
+        {
             ok &= (s->tmp[b] = malloc(sizeof(uint32_t) * (size_t)src_w)) != NULL;
+            ok &= (s->tmpl[b] = malloc(sizeof(uint64_t) * (size_t)src_w)) != NULL;
+        }
         if (!ok) {
             rs_free(s);
             return -1;
@@ -178,6 +179,9 @@ int rs_setup(rs_scaler *s, int src_w, int src_h, int phys_w, int phys_h,
                 s->run_n[a]++;
             }
         }
+        for (int x = 0; x < src_w; x++)
+            if (s->run_n[x] > s->run_max)
+                s->run_max = s->run_n[x];
         for (int x = 0; x < src_w; x++)         /* (a pixel narrower than */
             if (s->run_x0[x] < 0)               /*  a screen pixel: none here) */
                 s->run_x0[x] = x > 0 ? s->run_x0[x - 1] + s->run_n[x - 1] + (s->seam_w[x - 1] != 0) : 0;
@@ -187,8 +191,10 @@ int rs_setup(rs_scaler *s, int src_w, int src_h, int phys_w, int phys_h,
     s->col_off = malloc(sizeof(int32_t) * (size_t)phys_w);
     int ok = s->row_off && s->col_off;
     for (int b = 0; b < RS_MAX_BANDS; b++) {
-        ok &= (s->line[b] = malloc(sizeof(uint32_t) * (size_t)phys_w)) != NULL;
-        ok &= (s->line2[b] = malloc(sizeof(uint32_t) * (size_t)phys_w)) != NULL;
+        /* (rotated filtered panels build image rows here: up to phys_h) */
+        size_t n = (size_t)(phys_w > phys_h ? phys_w : phys_h) + 4;  /* (+ hexpand's extras) */
+        ok &= (s->line[b] = malloc(sizeof(uint32_t) * n)) != NULL;
+        ok &= (s->line2[b] = malloc(sizeof(uint32_t) * n)) != NULL;
     }
     s->bands = 1;
     if (!ok) {
@@ -262,13 +268,14 @@ void rs_free(rs_scaler *s)
         free(s->line[b]);
         free(s->line2[b]);
         free(s->tmp[b]);
+        free(s->tmpl[b]);
         s->line[b] = s->line2[b] = s->tmp[b] = NULL;
+        s->tmpl[b] = NULL;
     }
     free(s->fx_src);
     free(s->fy_src);
     free(s->fx_w);
     free(s->fy_w);
-    free(s->srgb);
     free(s->frame);
     free(s->run_x0);
     free(s->run_n);
@@ -276,7 +283,7 @@ void rs_free(rs_scaler *s)
     s->run_x0 = s->run_n = NULL;
     s->seam_w = NULL;
     s->row_off = s->col_off = s->fx_src = s->fy_src = NULL;
-    s->srgb = s->frame = NULL;
+    s->frame = NULL;
     s->ov = NULL;
     s->fx_w = s->fy_w = NULL;
 }
@@ -425,6 +432,7 @@ typedef struct {
     const uint8_t *src8;
     const uint32_t *pal;
     const uint32_t *src32;
+    const uint64_t *lin;        /* filtered, 8-bit: the palette in linear light */
 } blit_args;
 
 typedef void (*band_fn)(const rs_scaler *s, int b, int nb, const blit_args *a);
@@ -546,101 +554,159 @@ static inline void band(int n, int b, int nb, int *lo, int *hi)
 
 /* ------------------------------------------------------- filtered blits */
 
-static inline uint32_t mix(uint32_t c0, uint32_t c1, unsigned w)
+/* A colour in linear light, all three channels in one 64-bit word: blue
+ * in bits 0-20, green 21-41, red 42-62. A channel is 12 bits, and a blend
+ * of two at weights summing to 256 stays under 2^20, so one multiply-add
+ * of the words blends all three channels with no carry between them. */
+#define LIN_G 21
+#define LIN_R 42
+
+static inline uint64_t lin_of(uint32_t c)
 {
-    unsigned iw = 256 - w;
-    unsigned r = (s2l[(c0 >> 16) & 255] * iw + s2l[(c1 >> 16) & 255] * w) >> 8;
-    unsigned g = (s2l[(c0 >> 8) & 255] * iw + s2l[(c1 >> 8) & 255] * w) >> 8;
-    unsigned b = (s2l[c0 & 255] * iw + s2l[c1 & 255] * w) >> 8;
-    return (c0 & 0xff000000u) | (uint32_t)l2s[r] << 16 | (uint32_t)l2s[g] << 8 | l2s[b];
+    return (uint64_t)s2l[(c >> 16) & 255] << LIN_R | (uint64_t)s2l[(c >> 8) & 255] << LIN_G |
+           s2l[c & 255];
 }
 
-/* Expand one source row (display colours, src_w pixels) to the image's
- * width: each source pixel is a run of copies, then (where its right edge
- * falls inside a screen pixel) one seam pixel mixing it with the next. */
-static void hexpand(const rs_scaler *s, const uint32_t *row, uint32_t *out)
+/* The blend of c0 (alpha kept) and c1, w/256 of c1, in linear light. */
+static inline uint32_t mix(uint32_t c0, uint64_t l0, uint64_t l1, unsigned w)
 {
+    uint64_t m = l0 * (256 - w) + l1 * w;
+    return (c0 & 0xff000000u) | (uint32_t)l2s[(m >> (LIN_R + 8)) & 0xfff] << 16 |
+           (uint32_t)l2s[(m >> (LIN_G + 8)) & 0xfff] << 8 | l2s[(m >> 8) & 0xfff];
+}
+
+/* Expand one source row (display colours and their linear values, src_w
+ * pixels) to the image's width: each source pixel is a run of copies,
+ * then (where its right edge falls inside a screen pixel) one seam pixel
+ * mixing it with the next. */
+static void hexpand(const rs_scaler *s, const uint32_t *row, const uint64_t *lin, uint32_t *out)
+{
+    if (s->run_max <= 4) {
+        /* (the usual case, 1080p: runs of 1-2 or 3-4) four stores, then
+         * the seam or the next run lands on the extras; the row buffers
+         * have room past the end for them */
+        for (int x = 0; x < s->src_w; x++) {
+            uint32_t c = row[x];
+            uint32_t *o = out + s->run_x0[x];
+            o[0] = c;
+            o[1] = c;
+            o[2] = c;
+            o[3] = c;
+            if (s->seam_w[x])
+                o[s->run_n[x]] = row[x + 1] == c ? c : mix(c, lin[x], lin[x + 1], s->seam_w[x]);
+        }
+        return;
+    }
     for (int x = 0; x < s->src_w; x++) {
         uint32_t c = row[x];
         uint32_t *o = out + s->run_x0[x];
         for (int k = s->run_n[x]; k > 0; k--)
             *o++ = c;
         if (s->seam_w[x])
-            *o = row[x + 1] == c ? c : mix(c, row[x + 1], s->seam_w[x]);
+            *o = row[x + 1] == c ? c : mix(c, lin[x], lin[x + 1], s->seam_w[x]);
     }
 }
 
-/* Pass 1: source rows, expanded (palette or true colour), this band's. */
-static void hpass_band(const rs_scaler *s, int b, int nb, const blit_args *a)
+/* Source row r, expanded, into out. */
+static void expand_src_row(const rs_scaler *s, int b, int r, uint32_t *out, const blit_args *a)
 {
-    int r0, r1;
-    band(s->src_h, b, nb, &r0, &r1);
-    for (int r = r0; r < r1; r++) {
-        uint32_t *out = s->srgb + (size_t)r * s->img_w;
-        if (a->src8) {
-            const uint8_t *row = a->src8 + (size_t)r * s->src_w;
-            uint32_t *tmp = s->tmp[b];
-            for (int x = 0; x < s->src_w; x++)
-                tmp[x] = a->pal[row[x]];
-            hexpand(s, tmp, out);
-        } else
-            hexpand(s, a->src32 + (size_t)r * s->src_w, out);
+    uint32_t *tmp = s->tmp[b];
+    uint64_t *lin = s->tmpl[b];
+    if (a->src8) {
+        const uint8_t *row = a->src8 + (size_t)r * s->src_w;
+        for (int x = 0; x < s->src_w; x++) {
+            tmp[x] = a->pal[row[x]];
+            lin[x] = a->lin[row[x]];
+        }
+    } else {
+        const uint32_t *row = a->src32 + (size_t)r * s->src_w;
+        for (int x = 0; x < s->src_w; x++) {
+            tmp[x] = row[x];
+            lin[x] = lin_of(row[x]);
+        }
     }
+    hexpand(s, tmp, lin, out);
 }
 
-/* Image row y into out (img_w pixels). Rows with no seam are a copy of
- * their expanded source row. Seam rows mix the two source rows first, at
- * source width (320 mixes, not 1440), then expand like any other row. */
-static void vpass_row(const rs_scaler *s, int b, int y, uint32_t *out, const blit_args *a)
+/* Image row y. Rows with no seam are their expanded source row: built
+ * into `cache` unless it already holds it (*built: the source row it
+ * holds), since each is shown two or three times running. Seam rows mix
+ * the two source rows first, at source width (640 mixes, not 1440), then
+ * expand into `scratch`. Returns the row. */
+static const uint32_t *image_row(const rs_scaler *s, int b, int y, uint32_t *cache,
+                                 int *built, uint32_t *scratch, const blit_args *a)
 {
     int r = s->fy_src[y];
     unsigned w = s->fy_w[y];
     if (!w) {
-        memcpy(out, s->srgb + (size_t)r * s->img_w, sizeof(uint32_t) * (size_t)s->img_w);
-        return;
+        if (*built != r) {
+            expand_src_row(s, b, r, cache, a);
+            *built = r;
+        }
+        return cache;
     }
     uint32_t *tmp = s->tmp[b];
-    for (int x = 0; x < s->src_w; x++) {
-        uint32_t c0, c1;
-        if (a->src8) {
-            c0 = a->pal[a->src8[(size_t)r * s->src_w + x]];
-            c1 = a->pal[a->src8[(size_t)(r + 1) * s->src_w + x]];
-        } else {
-            c0 = a->src32[(size_t)r * s->src_w + x];
-            c1 = a->src32[(size_t)(r + 1) * s->src_w + x];
+    uint64_t *lin = s->tmpl[b];
+    if (a->src8) {
+        const uint8_t *p0 = a->src8 + (size_t)r * s->src_w, *p1 = p0 + s->src_w;
+        for (int x = 0; x < s->src_w; x++) {
+            uint32_t c0 = a->pal[p0[x]], c1 = a->pal[p1[x]];
+            if (c0 == c1) {
+                tmp[x] = c0;
+                lin[x] = a->lin[p0[x]];
+            } else {
+                tmp[x] = mix(c0, a->lin[p0[x]], a->lin[p1[x]], w);
+                lin[x] = lin_of(tmp[x]);
+            }
         }
-        tmp[x] = c0 == c1 ? c0 : mix(c0, c1, w);
+    } else {
+        const uint32_t *p0 = a->src32 + (size_t)r * s->src_w, *p1 = p0 + s->src_w;
+        for (int x = 0; x < s->src_w; x++) {
+            uint32_t c0 = p0[x], c1 = p1[x];
+            tmp[x] = c0 == c1 ? c0 : mix(c0, lin_of(c0), lin_of(c1), w);
+            lin[x] = lin_of(tmp[x]);
+        }
     }
-    hexpand(s, tmp, out);
+    hexpand(s, tmp, lin, scratch);
+    return scratch;
 }
 
-/* Pass 2, unrotated: this band's image rows, straight to the screen. */
+/* Unrotated: this band's image rows, straight to the screen. Rows are
+ * built in cached RAM, then copied in one sequential run: the
+ * destination is usually write-combined GPU memory. */
 static void vpass_band(const rs_scaler *s, int b, int nb, const blit_args *a)
 {
-    int y0, y1;
+    int y0, y1, built = -1;
     band(s->img_h, b, nb, &y0, &y1);
+    uint32_t *cache = s->line[b], *scratch = s->line2[b];
     for (int y = y0; y < y1; y++) {
         uint32_t *row = (uint32_t *)((uint8_t *)a->dst + (size_t)(s->off_y + y) * a->pitch);
-        /* build in cached RAM, then one sequential copy: the
-         * destination is usually write-combined GPU memory */
-        vpass_row(s, b, y, s->line[b], a);
-        ov_row(s, s->off_y + y, s->line[b], s->off_x);
-        memcpy(row + s->off_x, s->line[b], sizeof(uint32_t) * (size_t)s->img_w);
+        const uint32_t *p = image_row(s, b, y, cache, &built, scratch, a);
+        int oy = s->off_y + y - ov_y0(s);
+        if (s->ov && oy >= 0 && oy < s->ov_h) {
+            if (p != scratch)       /* (the cache is reused: blend a copy) */
+                memcpy(scratch, p, sizeof(uint32_t) * (size_t)s->img_w);
+            ov_row(s, s->off_y + y, scratch, s->off_x);
+            p = scratch;
+        }
+        memcpy(row + s->off_x, p, sizeof(uint32_t) * (size_t)s->img_w);
     }
 }
 
-/* Pass 2, rotated panels: this band's image rows into the frame... */
+/* Rotated panels: this band's image rows into the frame... */
 static void vframe_band(const rs_scaler *s, int b, int nb, const blit_args *a)
 {
-    int y0, y1;
+    int y0, y1, built = -1;
     band(s->img_h, b, nb, &y0, &y1);
     for (int y = y0; y < y1; y++) {
-        vpass_row(s, b, y, s->frame + (size_t)y * s->img_w, a);
-        ov_row(s, s->off_y + y, s->frame + (size_t)y * s->img_w, s->off_x);
+        uint32_t *f = s->frame + (size_t)y * s->img_w;
+        const uint32_t *p = image_row(s, b, y, s->line[b], &built, s->line2[b], a);
+        memcpy(f, p, sizeof(uint32_t) * (size_t)s->img_w);
+        ov_row(s, s->off_y + y, f, s->off_x);
     }
 }
 
-/* ...pass 3: this band's screen rows, from the frame (physical ->
+/* ...then this band's screen rows, from the frame (physical ->
  * logical as in rs_setup; only the image's pixels). */
 static void rotate_band(const rs_scaler *s, int b, int nb, const blit_args *a)
 {
@@ -664,7 +730,6 @@ static void rotate_band(const rs_scaler *s, int b, int nb, const blit_args *a)
 
 static void filtered_out(const rs_scaler *s, const blit_args *a)
 {
-    run_bands(s, hpass_band, a);
     if (s->rotation == RS_ROTATE_0) {
         run_bands(s, vpass_band, a);
         return;
@@ -738,13 +803,17 @@ void rs_clear(const rs_scaler *s, uint32_t *dst, size_t pitch, uint32_t color)
 
 void rs_blit32(const rs_scaler *s, uint32_t *dst, size_t pitch, const uint32_t *src)
 {
-    blit_args a = { dst, pitch, NULL, NULL, src };
+    blit_args a = { dst, pitch, NULL, NULL, src, NULL };
     blit(s, &a);
 }
 
 void rs_blit(const rs_scaler *s, uint32_t *dst, size_t pitch,
              const uint8_t *src, const uint32_t pal[256])
 {
-    blit_args a = { dst, pitch, src, pal, NULL };
+    uint64_t lin[256];
+    if (s->filtered)
+        for (int i = 0; i < 256; i++)
+            lin[i] = lin_of(pal[i]);
+    blit_args a = { dst, pitch, src, pal, NULL, lin };
     blit(s, &a);
 }

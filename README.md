@@ -127,6 +127,8 @@ buildroot/                Buildroot external tree (BR2_EXTERNAL)
 SoundFonts/                soundfonts for the music (bundled: TimGM6mb.sf2, GPL-2)
 scripts/build.sh          one-command image build
 scripts/host-regress.sh   regression checks without hardware (--full: ~3 min)
+scripts/sight-check.sh    rdoom-sight builds the Pi's tables, to the byte (CI)
+tools/rdoom-sight/        sight tables built on a Mac or PC, onto the card
 tools/gdb/                world-state fingerprint used by the checks
 docs/DEVELOPMENT.md       development notes
 ```
@@ -220,12 +222,32 @@ badge takes the place of id's logo; both are drawn by the menu itself:
   add-on folder in it (see [Add-ons](#add-ons)); Enter starts DOOM with
   it and every current setting. Quitting DOOM returns to the menu, with
   the cursor on the last game played.
+  The first time you start a WAD whose maps ship without a sight table
+  (an empty REJECT lump, common in big community maps), the menu offers
+  to build the tables first. The table tells DOOM at once which monsters
+  can't possibly see you; without one, every monster's sight check traces
+  through the map, and huge maps slow down (Deus Vult's MAP05: 30 FPS
+  without, 60 with). The build uses all four cores, with a progress bar
+  per map and for the whole WAD. A big map can take many minutes and a
+  whole megawad hours (Ancient Aliens: well over an hour on a computer,
+  several times that on a Pi 4), which is why
+  [rdoom-sight](#sight-tables-on-a-computer-rdoom-sight) can build them
+  on a Mac or PC instead. Either way it only happens once: the tables are kept on the card, a folder per game
+  named like its savegame folder (`rdoom/cache/sight/doom2 +
+  aaliens_v1_2/`): copy those folders off before reflashing and back
+  afterwards to keep them. Backspace stops it (the tables built so far
+  are kept). "Not now" is remembered too, and each map then builds its own
+  table in the background the first time it's played.
 * **Options**: three pages of settings, changed with Left/Right (or Enter)
   and saved when you leave the page:
   * **Video**: frame rate (smooth 60 / classic 35) first, as it decides
-    what else applies; detail (classic / high, i.e. 640x400; greyed, marked
-    "SMOOTH ONLY", in Classic); scaling (4:3 / square pixels); stats
-    (off / simple / verbose, see below)
+    what else applies; detail (normal / high, i.e. 640x400; greyed, marked
+    "SMOOTH ONLY", in Classic: the word "classic" is kept for the 35 FPS
+    mode); buffered scaling (on / off, high detail
+    only: each frame is scaled on the other cores while the next is drawn,
+    so busy scenes hold 60 FPS more often, for one frame more latency);
+    scaling (4:3 / square pixels); stats (off / simple / verbose, see
+    below). Under the options, a box explains the one the cursor is on
   * **Audio**: music on/off, soundfont (Auto or any `.sf2` in
     `SoundFonts/`), music level (remembered for each soundfont, as they
     differ a lot in loudness: a new one starts at 0 dB), reverb on/off,
@@ -319,6 +341,30 @@ a set of well-known add-ons (Ancient Aliens, Speed of Doom, Community
 Chest 2, Alien Vendetta, Eternal Doom, Deus Vult and others); if one
 misbehaves, an issue on GitHub naming it helps.
 
+### Sight tables on a computer: `rdoom-sight`
+
+Building a big add-on's sight tables (see **WADs** above) takes a Pi
+hours. `rdoom-sight` builds the very same tables on a Mac (macOS 12 or
+later, Apple Silicon or Intel) or a Linux PC, many times faster, straight
+onto the SD card. Download it from the release (`rdoom-sight-macos.zip`
+or `rdoom-sight-linux-x86_64.tar.gz`), then:
+
+1. Put the SD card in the computer.
+2. Run `rdoom-sight` (on a Mac, double-click it; the first time, macOS
+   can't check the developer: right-click it and choose Open, twice). It
+   finds the card, lists the games on it that need tables, and asks which
+   to build (`all` for every one). Ctrl-C stops; what's built is kept.
+3. Eject the card and put it back in the Pi: the boot menu sees the
+   tables and starts the game straight away.
+
+It needs nothing else: it reads the WADs (and IWADs) on the card, and is
+the Pi's own code (the boot menu's game list, and DOOM's map loading and
+table builder, built without display or sound), so the tables are the
+Pi's to the byte, wherever they're built (checked on every change, on
+Linux and on both kinds of Mac). From the source: `make -C
+tools/rdoom-sight` (`make universal` on a Mac; Apple's Command Line Tools,
+`xcode-select --install`, are all it needs).
+
 ### Controls
 
 The default bindings follow a modern FPS layout. Mouse turning is
@@ -357,6 +403,7 @@ partition, which the menu edits and DOOM rewrites when you quit.
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
 | `RDOOM_UNCAPPED` | `1` (default) = smooth framerate: one frame per display refresh (60 FPS at 60 Hz), interpolated between DOOM's 35 Hz game tics; `0` = classic 35 FPS |
 | `RDOOM_HIRES` | `0` (default) = DOOM's 320x200; `1` = high detail: the 3D view and the automap at 640x400, status bar, menus and text as they were (Smooth only: ignored in Classic) |
+| `RDOOM_BUFFERED` | `0` (default); `1` = buffered scaling, high detail only: each frame is scaled to the screen on a presenter thread (and the scaler's helpers) while DOOM draws the next, so a frame costs the longer of drawing and scaling rather than both; one frame (~17 ms at 60 Hz) more latency |
 | `RDOOM_SCALE_BANDS` | how many CPU cores scale each frame to the screen at once, `1`-`4` (default: all four; `1` = only DOOM's own core) |
 | `RDOOM_CPU_GOVERNOR` | the CPU clock policy while DOOM runs: `performance` (default: full clock, steadier frame times) or `ondemand` (drops the clock between frames; the menu always uses it) |
 | `RDOOM_STATS` | `off` (default); `simple` = FPS, frame time, GAME and temperature in DOOM's own font, top right; `verbose` = the stats panel (below). The older `RDOOM_SHOW_FPS=1` means `simple` |
@@ -404,9 +451,24 @@ turning yellow or red when something needs attention:
 | AUDIO | `OK`, or underruns (red: in the last second; yellow: earlier) |
 | THROTTLE | the Pi firmware's flags: under-voltage, throttled, capped (now: red; earlier: yellow) |
 
+Below those, in a smaller font (2x2 screen pixels per font pixel), the
+video lines: everything about the display and how the game is put on it,
+so a photo of the panel says what a screen is doing:
+
+| Line | Meaning |
+|---|---|
+| MONITOR | the display's own name, from its EDID (`UNKNOWN` if it gives none) |
+| OUTPUT | the connector (`HDMI-A-1`, `DSI-1`...) |
+| MODE / NATIVE | the video mode and its exact refresh rate; whether it is the display's preferred mode, and how many it offers (yellow when not: a 4K screen driven at 1080p, or `RDOOM_MODE`) |
+| CLOCK | the mode's pixel clock |
+| ROTATE | the rotation, when not 0 |
+| GAME / RATE | the game's resolution and detail; smooth or classic, and the frame rate aimed for |
+| FIT / SCALE / IMAGE | 4:3 or square pixels; the scale across x down (`INTEGER`, or `BLENDED` for a fractional one); the image's size and position on the screen |
+| PRESENT | buffered or direct scaling, vsync on or off |
+
 The frame that carries a level start (or the intermission's start) is left
 out of FPS and WORST: it does about 10 ms of one-off loading on a Pi 4 while
-the picture stands still, so it isn't stutter you can see. Every 10 seconds the same numbers go to `/tmp/rdoom.log` as one line. The
+the picture stands still, so it isn't stutter you can see. Every 10 seconds the same numbers go to `/tmp/rdoom.log` as one line (the video lines once, at the start, as a `video:` line). The
 panel's font is the project author's own 5x5 design.
 
 ### The display test (`RDOOM_APP=test`)
@@ -583,13 +645,19 @@ frames bit-identical to the x86-64 build.
     read-only except while saving (done; verified on a Pi 4).
 11. **v1.5.0**: menu upgrades: key rebinding, music volume per soundfont,
     options arranged by mode.
-12. **v1.6.0** (released; Pi 4 and Pi 5): add-ons: SIGIL II as episode 6, community WADs dropped
+12. **v1.6.0**: add-ons: SIGIL II as episode 6, community WADs dropped
     in as folders (UMAPINFO, DEHACKED, limit-removing maps).
-13. **v1.7.0** (in progress): Boom compatibility (most of today's
-    community maps).
-14. **v1.8.0**: hardening: every optimisation and loose end tied up
-    before LAN play.
-15. **v2.0.0**: LAN multiplayer between two Pis.
+13. **v1.7.0** (released; Pi 4 and Pi 5): Boom compatibility (most of
+    today's community maps; experimental, as all community add-ons).
+14. **v1.8.0** (released; Pi 4 and Pi 5): hardening: Deus Vult MAP05's
+    giant room at a steady 60 FPS in High detail on a Pi 4 (sight tables
+    for maps that ship without them, buffered scaling, faster sprites and
+    scaling), sight tables built from the menu or on a computer
+    (rdoom-sight), the video lines on the stats panel, and the deep-pit
+    crash fixed.
+15. **v1.9.0**: MBF and MBF21 support; rdoom-sight for Windows; more to
+    be planned.
+16. **v2.0.0**: LAN multiplayer between two Pis.
 
 Later: gamepad support; two keys per action; the Touch Display 2 on the
 Pi 5. Every release ships a Pi 4 and a Pi 5 image. The detailed plan is

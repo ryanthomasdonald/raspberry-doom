@@ -64,6 +64,7 @@ int rst_parse_stat(const char *text, uint64_t *idle, int max);
 int rst_parse_meminfo(const char *text, long *total_kb, long *avail_kb);
 
 #define RST_SCALE 3     /* screen pixels per font pixel */
+#define RST_SCALE_SMALL 2       /* ...in the video lines, below */
 
 typedef struct {
     const char *label;
@@ -71,12 +72,19 @@ typedef struct {
     uint32_t colour;    /* the value's colour, 0xRRGGBB */
 } rst_line;
 
+/* The video lines at the panel's foot (the display, its mode, how the
+ * game is scaled onto it: for diagnosing from a photo), smaller than the
+ * rest. Copied; set once the display is up (and again if it changes). */
+#define RST_MAX_VIDEO 14
+void rst_set_video(const rst_line *lines, int n);
+
 /* Width of text in font pixels (narrow characters are narrow). */
 int rst_text_width(const char *s);
 /* Draw the panel into buf (max_w x max_h screen pixels); returns its
- * size in *w, *h. min_w: the panel is at least this wide (font pixels),
- * so it doesn't jitter as numbers change. */
+ * size in *w, *h. min_w: the panel is at least this wide (screen pixels),
+ * so it doesn't jitter as numbers change. `small` (nsmall lines, may be
+ * 0) follow, at RST_SCALE_SMALL. */
 void rst_render(uint32_t *buf, int max_w, int max_h, const rst_line *lines, int n,
-                int min_w, int *w, int *h);
+                const rst_line *small, int nsmall, int min_w, int *w, int *h);
 
 #endif

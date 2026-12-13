@@ -30,10 +30,12 @@ void strip_draw(uint32_t *pic, const char *s);
 
 /* The badge in the bottom-right corner, where the title has id's logo:
  * a pixel raspberry over "POWERED", in a frame like the logo's (navy, blue
- * border; taller than the logo, clear of the shotgun). */
+ * border; clear of the shotgun). Its top is the logo's (row 150 in DOOM's,
+ * Ultimate DOOM's and DOOM II's titles): one row lower and the logo
+ * would show above it. */
 #define BADGE_X0 270
 #define BADGE_X1 317
-#define BADGE_Y0 145
+#define BADGE_Y0 150
 #define BADGE_Y1 190
 void badge_draw(uint32_t *pic);
 

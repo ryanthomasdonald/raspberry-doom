@@ -1072,6 +1072,7 @@ void R_PrecacheLevel (void)
 	flatpresent[sectors[i].floorpic] = 1;
 	flatpresent[sectors[i].ceilingpic] = 1;
     }
+    P_PrecacheAnims (flatpresent, NULL);	// RDOOM: every frame
 	
     flatmemory = 0;
 
@@ -1096,6 +1097,10 @@ void R_PrecacheLevel (void)
 	texturepresent[sides[i].bottomtexture] = 1;
     }
 
+    // RDOOM: animation frames and the other half of switches too
+    P_PrecacheAnims (NULL, texturepresent);
+    P_PrecacheSwitches (texturepresent);
+
     // Sky texture is always present.
     // Note that F_SKY1 is the name used to
     //  indicate a sky floor/ceiling as a flat,
@@ -1118,6 +1123,15 @@ void R_PrecacheLevel (void)
 	    texturememory += lumpinfo[lump].size;
 	    W_CacheLumpNum(lump , PU_CACHE);
 	}
+	// RDOOM: and the composite, if it has columns of several patches
+	// (built now, not mid-play the first time the wall is seen)
+	for (j=0 ; j<texture->width ; j++)
+	    if (texturecolumnlump[i][j] <= 0)
+	    {
+		if (!texturecomposite[i])
+		    R_GenerateComposite (i);
+		break;
+	    }
     }
     
     // Precache sprites.

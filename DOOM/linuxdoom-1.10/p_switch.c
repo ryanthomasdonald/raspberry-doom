@@ -148,6 +148,15 @@ void P_InitSwitchList(void)
     Z_ChangeTag ((void *)alphSwitchList, PU_CACHE);
 }
 
+// RDOOM: a present switch texture's other half, for R_PrecacheLevel.
+void P_PrecacheSwitches (char* texturepresent)
+{
+  int i;
+  for (i = 0; i < numswitches*2; i += 2)
+    if (texturepresent[switchlist[i]] || texturepresent[switchlist[i+1]])
+      texturepresent[switchlist[i]] = texturepresent[switchlist[i+1]] = 1;
+}
+
 //
 // P_StartButton()
 //

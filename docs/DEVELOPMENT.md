@@ -22,9 +22,15 @@ its `config.txt`. The Pi 5 image was verified on hardware by the user
 
 ### Next session: start here
 
-State: **v1.6.0 is released, for the Pi 4 and the Pi 5**
-(https://github.com/ryanthomasdonald/raspberry-doom/releases/tag/v1.6.0,
-tag on `f3802e4`, #15 + #16): add-ons (SIGIL II as episode 6, UMAPINFO,
+State: **v1.7.0 is released, for the Pi 4 and the Pi 5**
+(https://github.com/ryanthomasdonald/raspberry-doom/releases/tag/v1.7.0,
+tag on `f6bbba1`, #17): Boom compatibility (PrBoom+'s specials ported,
+Boom's drawing, extended nodes, MUSINFO, Boom demos in sync with
+dsda-doom, savegame version 5; community add-ons called experimental).
+Verified on a Pi 4 by the user (Ancient Aliens and its title-screen
+demos). The uploaded WADs were deleted from the scratchpad after the
+release, as agreed; the originals stay in the session's uploads. v1.6.0
+(`f3802e4`, #15 + #16): add-ons (SIGIL II as episode 6, UMAPINFO,
 DEHACKED/BEX, limit-removing maps, mod folders) and the first Pi 5
 image. Every release from now on ships both images: run
 `scripts/release.sh vX` and then `RDOOM_BOARD=pi5 scripts/release.sh vX`
@@ -35,9 +41,8 @@ soundfont; Video by mode; doom1.wad marked SHAREWARE; a Multiplayer
 trails, read-only RDOOMBOOT. v1.3.0 (`49b724b`, #12): Smooth motion.
 v1.2.0 (`8667ff6`, #11): stats. v1.1.0 (`d191a8c`, #10): 4:3. v1.0.0
 (`9f74a2f`): the MVP. All verified on a Pi 4 by the user. Next:
-**v1.7.0, Boom compatibility**, in progress on `claude/v1.7-boom` (see
-ROADMAP's v1.7.0 for what's done and what isn't): PrBoom+'s specials
-ported, Boom's drawing, extended nodes, MUSINFO, savegame version 5 (4 was the dev images').
+**v1.8.0, hardening**, on `claude/v1.8-hardening` (ROADMAP's v1.8.0;
+its benchmark is Ancient Aliens' DEMO2 on a Pi 4 at High detail).
 Vanilla games unchanged (`RDOOM_STATEHASH=1` prints a world checksum
 once a second; compare two builds on a demo). Demo sync is checked
 against dsda-doom 0.27.5 (Debian's source package, built locally with

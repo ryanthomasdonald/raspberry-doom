@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "present_queue.h"
 
 static struct {
     rs_scaler sc;
@@ -34,7 +35,13 @@ static struct {
     uint8_t *prev;              /* previous source frame, for repeat stats */
     int stat_frames, stat_repeats;
     long long stat_start_ns;
+    int buffered;               /* frames go through present_queue */
+    const uint32_t *ov;
+    int ow, oh;
 } P;
+
+static void show_frame(const uint8_t *src, const uint32_t pal[256],
+                       const uint32_t *ov, int ow, int oh);
 
 void rv_default_config(rv_config *cfg, int src_w, int src_h)
 {
@@ -69,11 +76,18 @@ int rv_init(const rv_config *cfg)
     if (rs_setup(&P.sc, cfg->src_w, cfg->src_h, pw, ph, (rs_rotation)rot,
                  cfg->fit) < 0)
         return -1;
-    rs_set_bands(&P.sc, rs_bands_from_env());
     P.fb = calloc((size_t)pw * ph, 4);
     if (!P.fb)
         return -1;
     rs_clear(&P.sc, P.fb, (size_t)pw * 4, 0xff000000u);
+    if (cfg->buffered) {
+        int n = rs_bands_from_env();
+        rs_set_bands(&P.sc, n > 1 ? n - 1 : 1);
+        P.buffered = pq_start(show_frame, cfg->src_w, cfg->src_h) == 0;
+    } else
+        rs_set_bands(&P.sc, rs_bands_from_env());
+    if (P.buffered)
+        fprintf(stderr, "video_ppm: buffered (scaling on a presenter thread)\n");
     return 0;
 }
 
@@ -87,6 +101,11 @@ void rv_get_info(rv_info *i)
     i->img_w = P.sc.img_w; i->img_h = P.sc.img_h; i->filtered = P.sc.filtered;
     i->rotation = P.sc.rotation;
     snprintf(i->connector, sizeof(i->connector), "FAKE-1");
+    i->refresh_mhz = (P.vsync_hz > 0 ? P.vsync_hz : 60) * 1000;
+    i->preferred = 1;
+    i->modes = 1;
+    i->vsync = P.vsync_hz > 0;
+    snprintf(i->monitor, sizeof(i->monitor), "PPM FILES");
 }
 
 void rv_set_palette(const uint8_t rgb[768])
@@ -119,6 +138,8 @@ static void wait_vblank(void)
 
 void rv_wait_ready(void)
 {
+    if (P.buffered)
+        return;         /* the presenter waits for the "screen" */
     if (!P.waited) {
         wait_vblank();
         P.waited = 1;
@@ -147,6 +168,10 @@ void rv_present(const uint8_t *src)
             P.stat_start_ns = t;
         }
     }
+    if (P.buffered) {
+        pq_submit(src, P.pal, P.ov, P.ow, P.oh);
+        return;
+    }
     if (!P.waited)                      /* caller didn't rv_wait_ready() */
         wait_vblank();
     P.waited = 0;
@@ -154,8 +179,19 @@ void rv_present(const uint8_t *src)
     output_frame();
 }
 
+/* Buffered: one frame, on the presenter thread. */
+static void show_frame(const uint8_t *src, const uint32_t pal[256],
+                       const uint32_t *ov, int ow, int oh)
+{
+    wait_vblank();
+    rs_set_overlay(&P.sc, ov, ow, oh);
+    rs_blit(&P.sc, P.fb, (size_t)P.sc.phys_w * 4, src, pal);
+    output_frame();
+}
+
 void rv_present32(const uint32_t *src)
 {
+    pq_drain();
     if (!P.waited)
         wait_vblank();
     P.waited = 0;
@@ -188,6 +224,8 @@ static void output_frame(void)
 
 void rv_shutdown(void)
 {
+    pq_stop();
+    P.buffered = 0;
     rs_free(&P.sc);
     free(P.fb);
     free(P.prev);
@@ -199,6 +237,12 @@ static rv_timing PT;
 
 void rv_set_overlay(const uint32_t *ov, int w, int h)
 {
+    if (P.buffered) {
+        P.ov = ov;
+        P.ow = w;
+        P.oh = h;
+        return;
+    }
     rs_set_overlay(&P.sc, ov, w, h);
 }
 
@@ -207,4 +251,10 @@ void rv_get_timing(rv_timing *t)
     *t = PT;    /* (the fake panel doesn't time anything) */
     t->helper_cpu = rs_helper_cpu();
     t->bands = P.sc.bands;
+    if (P.buffered) {
+        t->wait_present = pq_wait_time();
+        t->helper_cpu += pq_presenter_cpu();
+        t->bands = P.sc.bands + 1;
+        t->buffered = 1;
+    }
 }

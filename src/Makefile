@@ -14,10 +14,10 @@ override CFLAGS += -std=gnu11 -Wall -Wextra
 DRM_CFLAGS := $(shell $(PKG_CONFIG) --cflags libdrm)
 DRM_LIBS   := $(shell $(PKG_CONFIG) --libs libdrm)
 
-PLATFORM_SRCS := platform/scale.c platform/video_drm.c platform/input_evdev.c
+PLATFORM_SRCS := platform/scale.c platform/video_drm.c platform/present_queue.c platform/input_evdev.c
 
 LOADER_SRCS := loader/loader.c loader/art.c loader/strip.c loader/wad.c loader/settings.c loader/addon.c loader/mods.c \
-               loader/bindings.c platform/scale.c platform/input_evdev.c platform/mixer.c platform/doomkeys.c
+               loader/bindings.c loader/tables.c platform/scale.c platform/present_queue.c platform/input_evdev.c platform/mixer.c platform/doomkeys.c
 ALSA_CFLAGS := $(shell $(PKG_CONFIG) --cflags alsa)
 ALSA_LIBS   := $(shell $(PKG_CONFIG) --libs alsa)
 
@@ -36,10 +36,13 @@ tests/loader-ppm: $(LOADER_SRCS) platform/video_ppm.c platform/audio_wav.c loade
 
 rdoom-display-test: display-test/main.c $(PLATFORM_SRCS) platform/*.h
 	$(CC) $(CFLAGS) $(DRM_CFLAGS) $(LDFLAGS) -o $@ display-test/main.c \
-		$(PLATFORM_SRCS) $(DRM_LIBS) -lm
+		$(PLATFORM_SRCS) $(DRM_LIBS) -lm -lpthread
 
 tests/test_scale: tests/test_scale.c platform/scale.c platform/scale.h
 	$(CC) $(CFLAGS) -o $@ tests/test_scale.c platform/scale.c -lm -lpthread
+
+tests/test_pq: tests/test_pq.c platform/present_queue.c platform/present_queue.h
+	$(CC) $(CFLAGS) -Iplatform -o $@ tests/test_pq.c platform/present_queue.c -lpthread
 
 tests/test_mixer: tests/test_mixer.c platform/mixer.c platform/audio.h
 	$(CC) $(CFLAGS) -o $@ tests/test_mixer.c platform/mixer.c -lpthread
@@ -76,13 +79,14 @@ musrender: tools/musrender.c platform/music.c platform/mus.c platform/mixer.c pl
 		platform/music.c platform/mus.c platform/mixer.c $(FLUID_LIBS) -lm -lpthread
 
 # display-test against the fake PPM "panel" instead of DRM
-tests/display-test-ppm: display-test/main.c platform/scale.c platform/video_ppm.c platform/input_evdev.c platform/*.h
+tests/display-test-ppm: display-test/main.c platform/scale.c platform/video_ppm.c platform/present_queue.c platform/input_evdev.c platform/*.h
 	$(CC) $(CFLAGS) -o $@ display-test/main.c platform/scale.c \
-		platform/video_ppm.c platform/input_evdev.c -lm
+		platform/video_ppm.c platform/present_queue.c platform/input_evdev.c -lm -lpthread
 
-test: tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/display-test-ppm
+test: tests/test_scale tests/test_pq tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/display-test-ppm
 	mkdir -p tests/out
 	./tests/test_scale
+	./tests/test_pq
 	./tests/test_mixer
 	./tests/test_mus ../WADs/doom1.wad
 	./tests/test_art ../WADs/doom1.wad

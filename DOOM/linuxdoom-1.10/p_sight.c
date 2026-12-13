@@ -317,12 +317,50 @@ P_CheckSight
     bitnum = 1 << (pnum&7);
 
     // Check in REJECT table.
-    if (rejectmatrix[bytenum]&bitnum)
+    // (RDOOM: not a table built here, for a looker DOOM's horizontal-line
+    // slip lets see past walls: P_RejectSkip)
+    if ((rejectmatrix[bytenum]&bitnum) && !P_RejectSkip (t1->x))
     {
 	sightcounts[0]++;
 
+	// RDOOM: tests: was the table right? (p_reject.c)
+	if (P_RejectChecking ())
+	{
+	    validcount++;
+	    sightzstart = t1->z + t1->height - (t1->height>>2);
+	    topslope = (t2->z+t2->height) - sightzstart;
+	    bottomslope = (t2->z) - sightzstart;
+	    strace.x = t1->x;
+	    strace.y = t1->y;
+	    t2x = t2->x;
+	    t2y = t2->y;
+	    strace.dx = t2->x - t1->x;
+	    strace.dy = t2->y - t1->y;
+	    P_RejectCheck (s1, s2, P_CrossBSPNode (numnodes-1));
+	}
+
 	// can't possibly be connected
 	return false;	
+    }
+
+    // RDOOM: Boom's rule (killough 4/19/98): fake floors and ceilings
+    // (type 242) block monster view, like the solid ones they stand for.
+    // (As Boom and PrBoom+ have it, t1's height in two places included.)
+    {
+	const sector_t*	sec1 = t1->subsector->sector;
+	const sector_t*	sec2 = t2->subsector->sector;
+
+	if ((sec1->heightsec != -1
+	     && ((t1->z + t1->height <= sectors[sec1->heightsec].floorheight
+		  && t2->z >= sectors[sec1->heightsec].floorheight)
+		 || (t1->z >= sectors[sec1->heightsec].ceilingheight
+		     && t2->z + t1->height <= sectors[sec1->heightsec].ceilingheight)))
+	    || (sec2->heightsec != -1
+		&& ((t2->z + t2->height <= sectors[sec2->heightsec].floorheight
+		     && t1->z >= sectors[sec2->heightsec].floorheight)
+		    || (t2->z >= sectors[sec2->heightsec].ceilingheight
+			&& t1->z + t2->height <= sectors[sec2->heightsec].ceilingheight))))
+	    return false;
     }
 
     // An unobstructed LOS is possible.
