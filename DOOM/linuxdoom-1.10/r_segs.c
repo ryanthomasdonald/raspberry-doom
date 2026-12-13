@@ -244,6 +244,17 @@ void R_RenderSegLoop (void)
 	// no space above wall?
 	if (yl < ceilingclip[rw_x]+1)
 	    yl = ceilingclip[rw_x]+1;
+	// RDOOM: nor below it. A wall top far below the view (the far side
+	// of a deep pit, close up: more so in high detail) gave rows past
+	// 32767, and ceilingclip, a short, wrapped to some row on screen:
+	// later walls and sprites in the column then drew past the screen
+	// ("R_DrawColumn: 31518 to 31553"). The column is closed either way.
+	if (yl > floorclip[rw_x])
+	{
+	    if (yl - 1 > 32767)
+		r_clipwraps++;		// (would have wrapped: the test counts)
+	    yl = floorclip[rw_x];
+	}
 	
 	if (markceiling)
 	{
@@ -264,6 +275,13 @@ void R_RenderSegLoop (void)
 
 	if (yh >= floorclip[rw_x])
 	    yh = floorclip[rw_x]-1;
+	// RDOOM: and a wall bottom far above it, for floorclip
+	if (yh < ceilingclip[rw_x])
+	{
+	    if (yh + 1 < -32768)
+		r_clipwraps++;
+	    yh = ceilingclip[rw_x];
+	}
 
 	if (markfloor)
 	{

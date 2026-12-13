@@ -322,6 +322,8 @@ void D_Display (void)
     I_UpdateNoBlit ();
     
     // draw the view directly
+    if (gamestate == GS_LEVEL && gametic && getenv ("RDOOM_VIEWSWEEP"))
+	R_ViewSweep (&players[displayplayer]);	// RDOOM: test
     if (gamestate == GS_LEVEL && !automapactive && gametic)
 	R_RenderPlayerView (&players[displayplayer]);
 
