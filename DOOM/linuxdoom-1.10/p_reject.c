@@ -77,6 +77,7 @@ typedef struct { pt_t a, b; } seg2_t;
 typedef struct
 {
     seg2_t	s;		// the stretch of edge, grown
+    double	len;		// its length
     int		to;		// the subsector beyond it
     double	beyond;		// +1: `to` is left of s.a->s.b, -1: right
 } lportal_t;
@@ -166,6 +167,13 @@ static pt_t Pt (vertex_t* v)
     return p;
 }
 
+static double SegLen (const seg2_t* s)
+{
+    double dx = s->b.x - s->a.x, dy = s->b.y - s->a.y;
+
+    return sqrt (dx*dx + dy*dy);
+}
+
 static seg2_t Grow (pt_t a, pt_t b)
 {
     seg2_t	s = { a, b };
@@ -187,27 +195,80 @@ static seg2_t Grow (pt_t a, pt_t b)
 // its `beyond` side: +1 left of pass's a->b, -1 right), and inside the
 // separating lines through one end of src and one end of pass (src on
 // one side, pass on the other; what's reachable lies on pass's side).
-// Returns 0 when nothing is left.
 //
-static int ClipThrough (seg2_t* q, const seg2_t* src, const seg2_t* pass,
-			double beyond)
+// The lines depend only on src and pass, so they're worked out once
+// (PrepClip) and applied to each q (ApplyClip): the same lines, in the
+// same order, with the same arithmetic as working them out per q.
+//
+typedef struct { pt_t o; double dx, dy, len; } cline_t;
+
+static void MkLine (cline_t* l, pt_t o, pt_t d)
+{
+    l->o = o;
+    l->dx = d.x - o.x;
+    l->dy = d.y - o.y;
+    l->len = sqrt (l->dx*l->dx + l->dy*l->dy);
+}
+
+static double SideL (const cline_t* l, pt_t p)	// = Side (o, d, p)
+{
+    if (l->len == 0)
+	return 0;
+    return (l->dx * (p.y - l->o.y) - l->dy * (p.x - l->o.x)) / l->len;
+}
+
+// = ClipHalf (s, o, d, sign)
+static int ClipHalfL (seg2_t* s, const cline_t* l, double sign)
+{
+    double	da = SideL (l, s->a) * sign;
+    double	db = SideL (l, s->b) * sign;
+    pt_t	m;
+    double	t;
+
+    if (da >= -REJ_EPS && db >= -REJ_EPS)
+	return 1;
+    if (da < -REJ_EPS && db < -REJ_EPS)
+	return 0;
+    t = (da + REJ_EPS) / (da - db);
+    m.x = s->a.x + (s->b.x - s->a.x) * t;
+    m.y = s->a.y + (s->b.y - s->a.y) * t;
+    if (da < -REJ_EPS)
+	s->a = m;
+    else
+	s->b = m;
+    return 1;
+}
+
+typedef struct
+{
+    cline_t	pass;
+    double	beyond;
+    int		n;		// separators
+    cline_t	sep[4];
+    double	sign[4];
+} clipper_t;
+
+static void PrepClip (clipper_t* c, const seg2_t* src, const seg2_t* pass,
+		      double beyond)
 {
     pt_t	s[2] = { src->a, src->b };
     pt_t	p[2] = { pass->a, pass->b };
     int		i, j;
 
-    if (!ClipHalf (q, p[0], p[1], beyond))
-	return 0;
-
+    MkLine (&c->pass, p[0], p[1]);
+    c->beyond = beyond;
+    c->n = 0;
     for (i = 0; i < 2; i++)
 	for (j = 0; j < 2; j++)
 	{
+	    cline_t	l;
 	    double	a, b, sign;
 
 	    if (Same (s[i], p[j]))
 		continue;
-	    a = Side (s[i], p[j], s[i^1]);	// src's other end
-	    b = Side (s[i], p[j], p[j^1]);	// pass's other end
+	    MkLine (&l, s[i], p[j]);
+	    a = SideL (&l, s[i^1]);		// src's other end
+	    b = SideL (&l, p[j^1]);		// pass's other end
 	    if (fabs (b) > REJ_EPS)
 		sign = b > 0 ? 1 : -1;		// keep pass's side
 	    else if (fabs (a) > REJ_EPS)
@@ -217,9 +278,21 @@ static int ClipThrough (seg2_t* q, const seg2_t* src, const seg2_t* pass,
 	    // a separator only if src doesn't reach into pass's side
 	    if (a * sign > REJ_EPS)
 		continue;
-	    if (!ClipHalf (q, s[i], p[j], sign))
-		return 0;
+	    c->sep[c->n] = l;
+	    c->sign[c->n++] = sign;
 	}
+}
+
+// Returns 0 when nothing of q is left.
+static int ApplyClip (seg2_t* q, const clipper_t* c)
+{
+    int		k;
+
+    if (!ClipHalfL (q, &c->pass, c->beyond))
+	return 0;
+    for (k = 0; k < c->n; k++)
+	if (!ClipHalfL (q, &c->sep[k], c->sign[k]))
+	    return 0;
     return 1;
 }
 
@@ -245,6 +318,7 @@ typedef struct
     memo_t*	memo;
     int		gen;
     seg2_t	first;		// the first portal (src lies on it)
+    double	firstlen;	// its length
     long long	steps;
     int		overflow;
 } flow_t;
@@ -298,10 +372,9 @@ static int Followed (flow_t* f, int k, const seg2_t* full, const seg2_t* q,
 //
 #define REJ_QUANT	4.0
 
-static void Snap (seg2_t* w, const seg2_t* on)
+static void Snap (seg2_t* w, const seg2_t* on, double len)	// len: on's
 {
     double	dx = on->b.x - on->a.x, dy = on->b.y - on->a.y;
-    double	len = sqrt (dx*dx + dy*dy);
     double	t0, t1, q;
 
     if (len < REJ_QUANT * 2)
@@ -340,6 +413,9 @@ static void Flow (flow_t* f, seg2_t src, seg2_t pass, double beyond,
 	f->overflow = 1;
 	return;
     }
+    clipper_t	clip;		// src through pass, for every q here
+
+    PrepClip (&clip, &src, &pass, beyond);
     f->onpath[leaf] = 1;
     for (k = b->first[leaf]; k < b->first[leaf] + b->count[leaf]; k++)
     {
@@ -354,15 +430,20 @@ static void Flow (flow_t* f, seg2_t src, seg2_t pass, double beyond,
 	    f->overflow = 1;
 	    break;
 	}
-	if (!ClipThrough (&qs, &src, &pass, beyond))
+	if (!ApplyClip (&qs, &clip))
 	    continue;
 	SETBIT (f->row, b->leafsector[q->to]);
-	Snap (&qs, &q->s);
+	Snap (&qs, &q->s, q->len);
 	// the part of src that can see the clipped q through pass
 	ns = src;
-	if (!ClipThrough (&ns, &qs, &pass, -beyond))
-	    ns = src;	// numerically lost: keep it all (conservative)
-	Snap (&ns, &f->first);
+	{
+	    clipper_t	back;
+
+	    PrepClip (&back, &qs, &pass, -beyond);
+	    if (!ApplyClip (&ns, &back))
+		ns = src;	// numerically lost: keep it all (conservative)
+	}
+	Snap (&ns, &f->first, f->firstlen);
 	if (Followed (f, k, &q->s, &qs, &ns))
 	    continue;
 	Flow (f, ns, qs, q->beyond, q->to, depth + 1);
@@ -465,6 +546,7 @@ static void* Worker (void* arg)
 		SETBIT (f.row, b->leafsector[s->to]);
 		f.gen++;
 		f.first = s->s;
+		f.firstlen = s->len;
 		f.onpath[l] = 1;
 		Flow (&f, s->s, s->s, s->beyond, s->to, 1);
 		f.onpath[l] = 0;
@@ -879,6 +961,7 @@ static void BuildPortals (rejbuild_t* b, const polys_t* P)
 			I_Error ("P_RejectLevel: out of memory");
 		}
 		b->portals[np].s = Grow (pa, pb);
+		b->portals[np].len = SegLen (&b->portals[np].s);
 		b->portals[np].to = to;
 		b->portals[np].beyond = beyond;
 		np++;
