@@ -364,6 +364,54 @@ static void fit_text(char *s, int max_w)
 
 #define LINE_OPT 12
 
+/* The selected option's explanation: a darkened box from y to just above
+ * the hint line, the text word-wrapped inside it. */
+static void draw_info(const char *text, int y)
+{
+    const int x0 = 20, x1 = ART_W - 20, y1 = 175, pad = 4;
+    for (int yy = y; yy < y1; yy++)
+        for (int x = x0; x < x1; x++) {
+            uint32_t c = L.fb[yy * ART_W + x];
+            L.fb[yy * ART_W + x] = 0xff000000u | ((c >> 2) & 0x3f3f3f);
+        }
+    const int maxw = x1 - x0 - 2 * pad;
+    int ty = y + pad + 1;
+    const char *p = text;
+    while (*p && ty + 8 <= y1) {
+        /* the longest run of whole words that fits */
+        char line[128];
+        int len = 0, fit = 0;
+        const char *q = p;
+        while (*q) {
+            const char *w = q;
+            while (*w && *w != ' ')
+                w++;
+            int n = (int)(w - p);
+            if (n >= (int)sizeof(line))
+                break;
+            memcpy(line, p, (size_t)n);
+            line[n] = 0;
+            if (art_small_width(&L.art, line) > maxw)
+                break;
+            fit = n;
+            q = *w ? w + 1 : w;
+        }
+        if (!fit) {                     /* one word wider than the box */
+            fit = (int)strcspn(p, " ");
+            if (fit >= (int)sizeof(line))
+                fit = (int)sizeof(line) - 1;
+        }
+        len = fit;
+        memcpy(line, p, (size_t)len);
+        line[len] = 0;
+        art_small_text(&L.art, L.fb, x0 + pad, ty, line, 0.8f);
+        p += len;
+        while (*p == ' ')
+            p++;
+        ty += 8;
+    }
+}
+
 static void draw_page(menu_id m, const char *title)
 {
     heading(title);
@@ -390,6 +438,9 @@ static void draw_page(menu_id m, const char *title)
         art_small_text(&L.art, L.fb, lx, y, s[i].label, b);
         art_small_text(&L.art, L.fb, vx, y, v, b);
     }
+    const char *info = settings_info(m - MENU_VIDEO, L.cur[m]);
+    if (info)
+        draw_info(info, y0 + n * LINE_OPT + 3);
     hint("LEFT/RIGHT: CHANGE   BACKSPACE: BACK");
 }
 

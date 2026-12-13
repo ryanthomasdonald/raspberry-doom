@@ -223,12 +223,13 @@ badge takes the place of id's logo; both are drawn by the menu itself:
 * **Options**: three pages of settings, changed with Left/Right (or Enter)
   and saved when you leave the page:
   * **Video**: frame rate (smooth 60 / classic 35) first, as it decides
-    what else applies; detail (classic / high, i.e. 640x400; greyed, marked
-    "SMOOTH ONLY", in Classic); buffered scaling (on / off, high detail
+    what else applies; detail (normal / high, i.e. 640x400; greyed, marked
+    "SMOOTH ONLY", in Classic: the word "classic" is kept for the 35 FPS
+    mode); buffered scaling (on / off, high detail
     only: each frame is scaled on the other cores while the next is drawn,
     so busy scenes hold 60 FPS more often, for one frame more latency);
     scaling (4:3 / square pixels); stats (off / simple / verbose, see
-    below)
+    below). Under the options, a box explains the one the cursor is on
   * **Audio**: music on/off, soundfont (Auto or any `.sf2` in
     `SoundFonts/`), music level (remembered for each soundfont, as they
     differ a lot in loudness: a new one starts at 0 dB), reverb on/off,
