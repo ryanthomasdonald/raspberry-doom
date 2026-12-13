@@ -649,11 +649,14 @@ frames bit-identical to the x86-64 build.
     in as folders (UMAPINFO, DEHACKED, limit-removing maps).
 13. **v1.7.0** (released; Pi 4 and Pi 5): Boom compatibility (most of
     today's community maps; experimental, as all community add-ons).
-14. **v1.8.0**: hardening: frame rate first (the goal: Deus Vult MAP05's
-    giant room at a steady 60 FPS in High detail on a Pi 4), and every
-    loose end tied up before LAN play.
-15. **v1.9.0**: MBF and MBF21 support; rdoom-sight for Windows; more
-    planned as v1.8.0 nears release.
+14. **v1.8.0** (released; Pi 4 and Pi 5): hardening: Deus Vult MAP05's
+    giant room at a steady 60 FPS in High detail on a Pi 4 (sight tables
+    for maps that ship without them, buffered scaling, faster sprites and
+    scaling), sight tables built from the menu or on a computer
+    (rdoom-sight), the video lines on the stats panel, and the deep-pit
+    crash fixed.
+15. **v1.9.0**: MBF and MBF21 support; rdoom-sight for Windows; more to
+    be planned.
 16. **v2.0.0**: LAN multiplayer between two Pis.
 
 Later: gamepad support; two keys per action; the Touch Display 2 on the

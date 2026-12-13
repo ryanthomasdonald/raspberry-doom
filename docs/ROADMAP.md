@@ -557,6 +557,41 @@ to the menu cleanly when one quits or the cable is pulled.
 
 ## v1.8.0: Hardening
 
+**Outcome** (released; Pi 4 and Pi 5). The benchmark is met: the user
+ran through Deus Vult MAP05's giant room in High detail with buffered
+scaling (god mode, Pi 4, 1920x1200) without a single dip below 60 FPS.
+What did it, measured on the Pi from verbose-panel photos:
+- **Sight tables** (1, below) for maps that ship without a REJECT: the
+  giant room from 30 to 60 FPS in Classic; built from the boot menu
+  ("build tables?", progress bars, resumable) or on a computer with
+  **rdoom-sight** (tools/rdoom-sight: macOS universal and Linux, built
+  and checked by CI; Ancient Aliens' 32 tables in 41:40 on a 2019
+  MacBook Pro against about 8 hours on a Pi 4). The tables are the same
+  bytes on every CPU (no fused multiply-adds in the builder), checked on
+  the Pi's ARM build, x86, both halves of the Mac program, and a user's
+  Intel Mac (93 tables, 8 games).
+- **Buffered scaling** (Video page, High only): each frame scaled on the
+  spare cores while the next is drawn. The heaviest spot measured (a
+  save stuck in DV MAP05's fights) from 30 FPS to 58 at 1920x1200;
+  what's left there is DOOM's own drawing (RENDER 14 ms, GAME 100%).
+- **The scaler** in one pass (24% faster), **sprites** clipped against
+  only the walls near them (stuck save RENDER 12.9 to 10.5 ms), and
+  precaching of everything a map can show.
+- **Found on the way**: P_DivlineSide's horizontal-partition slip (a
+  built table isn't trusted for such lookers); Boom's fake floors block
+  sight; and DOOM's tall-wall overflow (`R_DrawColumn: 31518 to 31553`,
+  jumping into DV MAP05's deep pit in High detail): clip rows past 16
+  bits wrapped; now capped, checked by RDOOM_VIEWSWEEP (444,936 views of
+  MAP05, both details).
+- **Also**: the Video page says NORMAL/HIGH and explains each option;
+  the stats panel's video lines (monitor from its EDID, mode, scale,
+  present); a new raspberry badge.
+
+Moved on: items 4 (the ThreadSanitizer report: not seen again), 5 (slime
+trails at shared points) and 6 (Boom demo insurance, Boom-format
+recording) go to v1.9.0 or a patch; the builder could still be faster
+for huge maps (see the 32-thread benchmark under v1.9.0).
+
 **Goal**: before LAN play (after Boom, so it covers that code too), every optimisation and loose end tied up, so
 both Pis have the best chance (the user's plan, during v1.4.0).
 
