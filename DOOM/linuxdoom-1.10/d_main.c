@@ -1056,6 +1056,36 @@ static boolean D_HasEpisode5 (void)
 
 
 //
+// RDOOM: -buildreject (see D_DoomMain)
+//
+static void D_BuildRejects (int p)
+{
+    int		i, n = 0;
+    char	threads[24];
+
+    setenv ("RDOOM_REJECT", "sync", 1);
+    setenv ("RDOOM_REJECTPROGRESS", "1", 1);
+    if (!getenv ("RDOOM_REJECTTHREADS"))
+    {
+	long	cores = sysconf (_SC_NPROCESSORS_ONLN);
+	snprintf (threads, sizeof(threads), "%ld", cores > 0 ? cores : 4);
+	setenv ("RDOOM_REJECTTHREADS", threads, 1);
+    }
+    while (p + 1 + n < myargc && myargv[p + 1 + n][0] != '-')
+	n++;
+    printf ("REJECT maps %d\n", n);
+    for (i = 0; i < n; i++)
+    {
+	printf ("REJECT map %d %d %s\n", i + 1, n, myargv[p + 1 + i]);
+	fflush (stdout);
+	P_BuildRejectFor (myargv[p + 1 + i]);
+    }
+    printf ("REJECT finished\n");
+    fflush (stdout);
+    exit (0);
+}
+
+//
 // D_DoomMain
 //
 void D_DoomMain (void)
@@ -1407,6 +1437,14 @@ void D_DoomMain (void)
 
     printf ("\nP_Init: Init Playloop state.\n");
     P_Init ();
+
+    // RDOOM: the boot menu's "build the sight tables" step (v1.8.0):
+    // rdoom <the game's WADs> -buildreject MAP01 MAP05 ... builds the
+    // REJECT table of each map that ships without one (p_reject.c) on all
+    // the cores and saves it on the card, then quits; nothing is shown or
+    // played. Progress for the menu on stdout ("REJECT ..." lines).
+    if ((p = M_CheckParm ("-buildreject")))
+	D_BuildRejects (p);
 
     printf ("I_Init: Setting up machine state.\n");
     I_Init ();

@@ -284,6 +284,37 @@ cmp -s "${WORK}/b45.ppm" "${WORK}/d45.ppm" \
 	&& ok "extended nodes: DeePBSP draws the same frame" \
 	|| bad "extended nodes: DeePBSP frame differs"
 
+echo ">>> Sight tables (v1.8.0): built from the boot menu, once per WAD"
+# DOOM's headless build (-buildreject): the Boom test map ships without a
+# table (built, then found on the card), E1M9 of the stand-in has its own
+st="${WORK}/st"; rm -rf "$st"; mkdir -p "$st/WADs" "$st/saves"
+br() { HOME="$st" RDOOM_REJECTCACHE="$st/cache" "${DOOM}" -iwad "${WORK}/ult.wad" \
+	-file "${WORK}/boomtest.wad" -buildreject E1M1 E1M9 2>/dev/null | grep -a "^REJECT done" | tr '\n' '|' || true; }
+b1=$(br); b2=$(br)
+[ "$b1" = "REJECT done E1M1: built|REJECT done E1M9: has its own|" ] \
+	&& [ "$b2" = "REJECT done E1M1: already built|REJECT done E1M9: has its own|" ] \
+	&& ok "build mode: E1M1 built, then found on the card; E1M9 keeps its own" \
+	|| bad "build mode: '$b1' then '$b2'"
+# the menu: Enter on the add-on asks; "not now" starts the game and is
+# remembered (no question the next time); "build now" builds, then starts it
+cp "${WORK}/ult.wad" "${WORK}/boomtest.wad" "$st/WADs/"
+st_menu() {	# st_menu <script>: prints "<exit>/<chosen WAD>/<asked>/<built>"
+	rm -f "$st/choice"
+	RDOOM_SAVEDIR="$st/saves" RDOOM_DOOM_BIN="${DOOM}" DOOMWADDIR="$st/WADs" \
+	RDOOM_LOADER_SETTINGS="$st/settings.env" RDOOM_LOADER_CHOICE="$st/choice" \
+	RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \
+	RDOOM_LOADER_SCRIPT="$1" timeout 120 "${ROOT}/src/tests/loader-ppm" > "$st/menu.txt" 2>&1 || true
+	echo "$?/$(head -1 "$st/choice" 2>/dev/null | xargs -r basename)/$(grep -c 'without a sight table' "$st/menu.txt" || true)/$(grep -c 'sight tables done' "$st/menu.txt" || true)"
+}
+m1=$(st_menu "wait,enter,enter,back"); m2=$(st_menu "wait,enter,enter")
+rm -rf "$st/cache"
+m3=$(st_menu "wait,enter,enter,enter")
+built=$(head -1 "$st/cache"/menu-*.txt 2>/dev/null || true)
+[ "$m1" = "0/boomtest.wad/1/0" ] && [ "$m2" = "0/boomtest.wad/0/0" ] \
+	&& [ "$m3" = "0/boomtest.wad/1/1" ] && [ "$built" = built ] \
+	&& ok "menu: asks once; not now starts the game; build now builds, then starts it" \
+	|| bad "menu: not now '$m1', next time '$m2', build '$m3' ($built)"
+
 echo ">>> Smooth framerate on a simulated 60 Hz panel"
 for mode in 1 0; do
 	RDOOM_UNCAPPED=$mode RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_STATS=1 \

@@ -94,6 +94,9 @@ typedef struct
     byte*	vis;		// numsectors x numsectors bits, 1 = may see
     volatile int cancel;
     volatile int done;
+    int		idle;		// a background build: its threads at idle priority
+    int		progress;	// print "REJECT progress <percent>" lines
+    int		sectorsdone;	// (atomic) for progress
     double	seconds;
     long long	clips;
     int		floods;		// source sectors that hit a limit
@@ -113,6 +116,7 @@ static int		wrongs;
 static fixed_t*		hys;
 static int		numhys;
 static int		ours;
+static int		status;		// P_RejectStatus
 
 #define BIT(row, n)	((row)[(n) >> 3] & (1 << ((n) & 7)))
 #define SETBIT(row, n)	((row)[(n) >> 3] |= (1 << ((n) & 7)))
@@ -427,7 +431,6 @@ static void IdlePriority (void)
 
 static void* Worker (void* arg)
 {
-    IdlePriority ();
     worker_t*	w = arg;
     rejbuild_t*	b = w->b;
     int		rowbytes = (b->numsectors + 7) / 8;
@@ -478,12 +481,29 @@ static void* Worker (void* arg)
 	    for (i = w->leaffirst[a]; i < w->leaffirst[a + 1]; i++)
 		FloodRow (b, f.row, w->leavesof[i]);
 	}
+	if (b->progress)
+	{
+	    // (the boot menu's build: a line each time the percentage moves)
+	    int n = __atomic_add_fetch (&b->sectorsdone, 1, __ATOMIC_RELAXED);
+	    if (n * 100 / b->numsectors != (n - 1) * 100 / b->numsectors)
+	    {
+		printf ("REJECT progress %d\n", n * 100 / b->numsectors);
+		fflush (stdout);
+	    }
+	}
     }
     free (f.onpath);
     free (f.memogen);
     free (f.memon);
     free (f.memo);
     return NULL;
+}
+
+// a worker of a background build: only the CPU time the game leaves
+static void* IdleWorker (void* arg)
+{
+    IdlePriority ();
+    return Worker (arg);
 }
 
 static void* BuildThread (void* arg)
@@ -533,7 +553,7 @@ static void* BuildThread (void* arg)
 	    pthread_attr_t attr;
 	    pthread_attr_init (&attr);
 	    pthread_attr_setstacksize (&attr, 64 << 20);
-	    if (pthread_create (&th[i], &attr, Worker, &w[i]) != 0)
+	    if (pthread_create (&th[i], &attr, b->idle ? IdleWorker : Worker, &w[i]) != 0)
 		w[i].step = 0;		// (not started)
 	    pthread_attr_destroy (&attr);
 	}
@@ -1056,6 +1076,11 @@ static void HorizontalNodes (void)
 // table counts on, so for it the table built here is not consulted (a
 // map's own table always is, as in DOOM).
 //
+int P_RejectStatus (void)
+{
+    return status;
+}
+
 boolean P_RejectSkip (fixed_t x)
 {
     int lo = 0, hi = numhys - 1;
@@ -1103,6 +1128,7 @@ void P_RejectLevel (void)
 
     P_RejectStop ();
     ours = 0;
+    status = REJ_NOTNEEDED;
     needsize = (numsectors * numsectors + 7) / 8;
     if (checkmode < 0)
 	checkmode = getenv ("RDOOM_REJECTCHECK") != NULL;
@@ -1121,6 +1147,7 @@ void P_RejectLevel (void)
     {
 	rejectmatrix = table;
 	ours = 1;
+	status = REJ_CACHED;
 	printf ("P_Reject: table from %s\n", cachepath);
 	return;
     }
@@ -1132,6 +1159,8 @@ void P_RejectLevel (void)
 	return;
     job->numsectors = numsectors;
     job->numleaves = numsubsectors;
+    job->progress = getenv ("RDOOM_REJECTPROGRESS") != NULL;
+    status = REJ_BUILDING;
     // workers: RDOOM_REJECTTHREADS, else 3: they run at idle priority,
     // so the game, the scaler's bands and the sound still come first
     {
@@ -1178,6 +1207,7 @@ void P_RejectLevel (void)
 	// deep chains recurse deeply: a big stack (touched only as used)
 	pthread_attr_init (&attr);
 	pthread_attr_setstacksize (&attr, 64 << 20);
+	job->idle = 1;
 	if (pthread_create (&jobthread, &attr, BuildEntry, job) == 0)
 	    jobrunning = 1;
 	else

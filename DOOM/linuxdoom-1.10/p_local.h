@@ -229,6 +229,10 @@ void	P_RejectStop (void);
 void	P_RejectCheck (int s1, int s2, boolean seen);
 boolean	P_RejectChecking (void);
 boolean	P_RejectSkip (fixed_t x);
+// what P_RejectLevel did for this level: nothing (the map has its own
+// table), loaded one from the card, or started a build
+enum { REJ_NOTNEEDED, REJ_CACHED, REJ_BUILDING };
+int	P_RejectStatus (void);
 
 // RDOOM: Boom's sector nodes (p_secnode.c)
 extern msecnode_t*	sector_list;

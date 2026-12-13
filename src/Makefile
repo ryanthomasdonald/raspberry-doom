@@ -17,7 +17,7 @@ DRM_LIBS   := $(shell $(PKG_CONFIG) --libs libdrm)
 PLATFORM_SRCS := platform/scale.c platform/video_drm.c platform/present_queue.c platform/input_evdev.c
 
 LOADER_SRCS := loader/loader.c loader/art.c loader/strip.c loader/wad.c loader/settings.c loader/addon.c loader/mods.c \
-               loader/bindings.c platform/scale.c platform/present_queue.c platform/input_evdev.c platform/mixer.c platform/doomkeys.c
+               loader/bindings.c loader/tables.c platform/scale.c platform/present_queue.c platform/input_evdev.c platform/mixer.c platform/doomkeys.c
 ALSA_CFLAGS := $(shell $(PKG_CONFIG) --cflags alsa)
 ALSA_LIBS   := $(shell $(PKG_CONFIG) --libs alsa)
 

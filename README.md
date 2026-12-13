@@ -220,6 +220,17 @@ badge takes the place of id's logo; both are drawn by the menu itself:
   add-on folder in it (see [Add-ons](#add-ons)); Enter starts DOOM with
   it and every current setting. Quitting DOOM returns to the menu, with
   the cursor on the last game played.
+  The first time you start a WAD whose maps ship without a sight table
+  (an empty REJECT lump, common in big community maps), the menu offers
+  to build the tables first. The table tells DOOM at once which monsters
+  can't possibly see you; without one, every monster's sight check traces
+  through the map, and huge maps slow down (Deus Vult's MAP05: 30 FPS
+  without, 60 with). The build uses all four cores, with a progress bar
+  per map and for the whole WAD, and can take minutes for a big map, but
+  only happens once: the tables are kept on the card
+  (`rdoom/cache/`). Backspace stops it (the tables built so far are
+  kept). "Not now" is remembered too, and each map then builds its own
+  table in the background the first time it's played.
 * **Options**: three pages of settings, changed with Left/Right (or Enter)
   and saved when you leave the page:
   * **Video**: frame rate (smooth 60 / classic 35) first, as it decides

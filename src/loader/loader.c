@@ -39,7 +39,9 @@
 #include "settings.h"
 #include "video.h"
 #include "wad.h"
+#include "tables.h"
 
+#include <ctype.h>
 #include <dirent.h>
 #include <linux/input-event-codes.h>
 #include <pthread.h>
@@ -88,6 +90,15 @@ static struct {
     double msg_until;           /* notice (msg) shown until then */
     char msg[3][64];            /* up to 3 lines, HUD font */
     struct { const uint8_t *data; uint32_t len; int rate; } snd[6];
+    /* v1.8.0: the sight tables step before an add-on's first game */
+    enum { TB_NONE, TB_ASK, TB_BUILD } tables;
+    int tmod;                   /* the WADs entry being started */
+    char tiwad[1024];           /* its IWAD */
+    char tnames[TABLES_MAXMAPS][9];   /* the maps to build... */
+    int tn, ttotal;             /* ...how many, of how many maps */
+    int tfrom;                  /* tnames[tfrom..] for this run of DOOM */
+    tables_job job;
+    int launch;                 /* the build is done: start the game */
 } L;
 
 enum { SND_MOVE, SND_SELECT, SND_BACK, SND_NOPE, SND_CHANGE, SND_COUNT };
@@ -366,9 +377,9 @@ static void fit_text(char *s, int max_w)
 
 /* The selected option's explanation: a darkened box from y to just above
  * the hint line, the text word-wrapped inside it. */
-static void draw_info(const char *text, int y)
+static void draw_box_text(const char *text, int y, int y1, float b)
 {
-    const int x0 = 20, x1 = ART_W - 20, y1 = 175, pad = 4;
+    const int x0 = 20, x1 = ART_W - 20, pad = 4;
     for (int yy = y; yy < y1; yy++)
         for (int x = x0; x < x1; x++) {
             uint32_t c = L.fb[yy * ART_W + x];
@@ -404,7 +415,7 @@ static void draw_info(const char *text, int y)
         len = fit;
         memcpy(line, p, (size_t)len);
         line[len] = 0;
-        art_small_text(&L.art, L.fb, x0 + pad, ty, line, 0.8f);
+        art_small_text(&L.art, L.fb, x0 + pad, ty, line, b);
         p += len;
         while (*p == ' ')
             p++;
@@ -440,7 +451,7 @@ static void draw_page(menu_id m, const char *title)
     }
     const char *info = settings_info(m - MENU_VIDEO, L.cur[m]);
     if (info)
-        draw_info(info, y0 + n * LINE_OPT + 3);
+        draw_box_text(info, y0 + n * LINE_OPT + 3, 175, 0.8f);
     hint("LEFT/RIGHT: CHANGE   BACKSPACE: BACK");
 }
 
@@ -634,9 +645,69 @@ static void capture_key(int code)
     }
 }
 
+static void bar(int y, int percent)
+{
+    const int x0 = 40, x1 = ART_W - 40, h = 6;
+    int xf = x0 + (x1 - x0) * (percent < 0 ? 0 : percent > 100 ? 100 : percent) / 100;
+    for (int yy = y; yy < y + h; yy++)
+        for (int x = x0; x < x1; x++)
+            L.fb[yy * ART_W + x] = x < xf ? 0xffb01010u :
+                0xff000000u | ((L.fb[yy * ART_W + x] >> 2) & 0x3f3f3f);
+}
+
+static void draw_tables(void)
+{
+    char s[128];
+    heading("Sight Tables");
+    if (L.tables == TB_ASK) {
+        snprintf(s, sizeof(s),
+                 "%d OF THE %d MAPS IN %.40s SHIP WITHOUT A SIGHT TABLE (REJECT). ",
+                 L.tn, L.ttotal, L.mods[L.tmod].label);
+        char body[900];
+        snprintf(body, sizeof(body), "%s"
+                 "DOOM USES IT TO KNOW AT ONCE WHICH MONSTERS CAN'T POSSIBLY SEE "
+                 "YOU; WITHOUT IT EVERY MONSTER'S SIGHT CHECK TRACES THROUGH THE "
+                 "MAP, AND BIG MAPS SLOW DOWN (A HUGE ONE CAN DROP FROM 60 TO 30 "
+                 "FPS). BUILDING THEM NOW USES ALL FOUR CPU CORES AND CAN TAKE A "
+                 "WHILE (MINUTES FOR A BIG MAP), BUT ONLY THIS FIRST TIME: THEY ARE "
+                 "SAVED ON THE SD CARD FOR GOOD. NOT NOW: EACH MAP BUILDS ITS OWN "
+                 "TABLE IN THE BACKGROUND WHILE YOU PLAY IT.", s);
+        for (char *p = body; *p; p++)
+            *p = (char)toupper((unsigned char)*p);
+        draw_box_text(body, 48, 172, 0.9f);
+        hint("ENTER: BUILD NOW   BACKSPACE: NOT NOW");
+        return;
+    }
+    const tables_job *j = &L.job;
+    int map = L.tfrom + (j->map > 0 ? j->map : 1);
+    snprintf(s, sizeof(s), "BUILDING FOR %.40s", L.mods[L.tmod].label);
+    for (char *p = s; *p; p++)
+        *p = (char)toupper((unsigned char)*p);
+    fit_text(s, ART_W - 30);
+    small_centred(s, 58, 1.0f);
+    snprintf(s, sizeof(s), "MAP %d OF %d: %s", map, L.tn,
+             j->name[0] ? j->name : L.tnames[map - 1]);
+    small_centred(s, 80, 0.9f);
+    bar(92, j->percent);
+    int all = ((map - 1) * 100 + j->percent) / (L.tn ? L.tn : 1);
+    snprintf(s, sizeof(s), "ALL MAPS: %d%%", all);
+    small_centred(s, 112, 0.9f);
+    bar(124, all);
+    int secs = (int)(now() - j->t0);
+    snprintf(s, sizeof(s), "ELAPSED %d:%02d", secs / 60, secs % 60);
+    small_centred(s, 144, 0.7f);
+    hint("BACKSPACE: STOP (BUILT TABLES ARE KEPT)");
+}
+
 static void draw(double t)
 {
     memcpy(L.fb, L.bg, sizeof(L.fb));
+    if (L.tables != TB_NONE) {
+        draw_tables();
+        if (now() < L.msg_until)
+            draw_notice();
+        return;
+    }
     switch (L.menu) {
     case MENU_MAIN:
         big_items(MAIN_ITEMS, 3, 92, L.cur[MENU_MAIN], t);
@@ -754,6 +825,7 @@ static int write_choice(int i)
         /* an add-on: on the IWAD it needs (addon.c), then its fix WADs
          * (or SIGIL II after SIGIL) and its DeHackEd patch */
         wad_path(bpath, sizeof(bpath), base);
+        snprintf(L.tiwad, sizeof(L.tiwad), "%s", bpath);
         fprintf(f, "%s\nPWAD\n%s\n", path, bpath);
         for (int k = 0; k < m->nextra; k++)
             fprintf(f, "file %s\n", m->extra[k]);
@@ -763,6 +835,7 @@ static int write_choice(int i)
         fprintf(stderr, "loader: chose %s on %s (+%d, %s)\n", path, bpath,
                 m->nextra, m->deh[0] ? m->deh : "no patch");
     } else {
+        snprintf(L.tiwad, sizeof(L.tiwad), "%s", path);
         fprintf(f, "%s\nIWAD\n", path);
         fprintf(stderr, "loader: chose %s\n", path);
     }
@@ -782,8 +855,107 @@ static void save_or_complain(void)
 }
 
 /* returns 1 when a game was chosen */
+/* ------------------------------------------------------------- sight tables */
+
+/* The entry's own WADs (not the IWAD under an add-on: IWADs ship their
+ * tables), in load order. */
+static int entry_wads(const mod_entry *m, const char **w)
+{
+    int n = 0;
+    w[n++] = m->path;
+    for (int k = 0; k < m->nextra && n < 1 + MOD_MAXEXTRA; k++)
+        w[n++] = m->extra[k];
+    return n;
+}
+
+/* Before entry i's first game: maps without a sight table? Then ask (and
+ * return 1); otherwise 0, start the game. Asked once per entry. */
+static int tables_offer(int i)
+{
+    const mod_entry *m = &L.mods[i];
+    const char *e = getenv("RDOOM_TABLES_OFFER");
+    if (e && *e == '0')
+        return 0;
+    if (!getenv("RDOOM_SAVEDIR") && !getenv("RDOOM_REJECTCACHE"))
+        return 0;                       /* nowhere to keep them */
+    if (tables_state(m->key))
+        return 0;                       /* built, or "not now", before */
+    const char *w[1 + MOD_MAXEXTRA];
+    int nw = entry_wads(m, w);
+    L.tn = tables_needed(w, nw, L.tnames, TABLES_MAXMAPS, &L.ttotal);
+    fprintf(stderr, "loader: %s: %d of %d maps without a sight table\n",
+            m->label, L.tn, L.ttotal);
+    if (!L.tn)
+        return 0;
+    L.tmod = i;
+    L.tables = TB_ASK;
+    return 1;
+}
+
+/* Run DOOM for tnames[tfrom..]. */
+static int tables_run(void)
+{
+    const mod_entry *m = &L.mods[L.tmod];
+    const char *files[1 + MOD_MAXEXTRA];
+    int nf = m->iwad ? 0 : entry_wads(m, files);
+    return tables_start(&L.job, L.tiwad, files, nf, m->deh, L.tnames + L.tfrom,
+                        L.tn - L.tfrom);
+}
+
+/* Each frame while building: follow DOOM; when it stops short of the
+ * end (a map it can't load), go on from the next map. */
+static void tables_follow(void)
+{
+    if (tables_poll(&L.job) != 0)
+        return;
+    int next = L.tfrom + (L.job.map > 0 ? L.job.map : 1);
+    if (!L.job.finished && next < L.tn && L.job.failed < 8) {
+        fprintf(stderr, "loader: DOOM stopped on %s; going on from %s\n",
+                L.job.name, L.tnames[next]);
+        L.tfrom = next;
+        L.job.map = 0;
+        if (tables_run() == 0)
+            return;
+    }
+    fprintf(stderr, "loader: sight tables done in %.0f s\n", now() - L.job.t0);
+    tables_mark(L.mods[L.tmod].key, 1);
+    L.tables = TB_NONE;
+    L.launch = 1;
+}
+
+/* Keys on the two screens. Returns 1: start the game. */
+static int tables_key(key k)
+{
+    if (L.tables == TB_ASK) {
+        if (k == K_ENTER) {
+            memset(&L.job, 0, sizeof(L.job));
+            L.tfrom = 0;
+            if (tables_run() != 0) {
+                fprintf(stderr, "loader: couldn't start DOOM for the tables\n");
+                L.tables = TB_NONE;
+                return 1;
+            }
+            L.tables = TB_BUILD;
+            play(SND_SELECT);
+        } else if (k == K_BACK) {
+            tables_mark(L.mods[L.tmod].key, 2);     /* not now: don't ask again */
+            L.tables = TB_NONE;
+            play(SND_SELECT);
+            return 1;
+        }
+    } else if (L.tables == TB_BUILD && k == K_BACK) {
+        tables_cancel(&L.job);
+        L.tables = TB_NONE;
+        play(SND_BACK);
+        notice("STOPPED", "THE TABLES BUILT SO FAR ARE KEPT", NULL);
+    }
+    return 0;
+}
+
 static int handle(key k)
 {
+    if (L.tables != TB_NONE)
+        return tables_key(k);
     /* a notice on screen: the next key only takes it away, so a message
      * (e.g. "... IS NOW UNBOUND") never makes the key do something else */
     if (now() < L.msg_until) {
@@ -838,7 +1010,7 @@ static int handle(key k)
             save_or_complain();
             if (write_choice(*c) == 0) {
                 play(SND_SELECT);
-                return 1;
+                return tables_offer(*c) ? 0 : 1;
             }
             play(SND_NOPE);         /* e.g. an add-on with no base game */
         } else if (L.menu == MENU_CONTROLS && ctrl_row(*c, &n) == ROW_ACTION) {
@@ -993,6 +1165,13 @@ int main(void)
                 }
             }
         }
+        if (L.tables == TB_BUILD)
+            tables_follow();
+        if (L.launch && !fade_out) {
+            L.launch = 0;
+            chosen = 1;
+            fade_out = t;
+        }
         draw(t);
         float b = t < FADE_S ? (float)(t / FADE_S) : 1.0f;
         if (fade_out) {
@@ -1004,9 +1183,11 @@ int main(void)
         frame++;
         if (fade_out && t - fade_out > FADE_S + 0.05)
             break;
-        if (script && !*script && !fade_out && frame > 2000)
+        if (script && !*script && !fade_out && frame > 2000 && L.tables != TB_BUILD)
             break;                  /* tests: script finished, no choice */
     }
+    if (L.tables == TB_BUILD)
+        tables_cancel(&L.job);          /* (quitting mid-build) */
     settings_save();                    /* (only if anything changed) */
     bindings_save();
     if (L.audio_started)
