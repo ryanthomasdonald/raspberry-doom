@@ -319,7 +319,8 @@ static int build(game *g, int tty)
             double t = now_s();
             if (tty)
                 printf("\r\033[K");
-            printf("  %-8s %-14s %8s\n", g->names[from + last - 1], job.status,
+            printf("  %-8s %-14s %8s\n", g->names[from + last - 1],
+                   last <= TABLES_MAXMAPS ? job.status[last - 1] : "",
                    hms(t - tmap, a, sizeof(a)));
             tmap = t;
         }

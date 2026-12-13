@@ -41,8 +41,8 @@ typedef struct {
     int map, maps;              /* map `map` of `maps` (1-based) */
     char name[9];
     int percent;                /* of this map */
-    int done;                   /* maps finished, and how the last one */
-    char status[16];            /* went: "built", "already built"... */
+    int done;                   /* maps finished, and how each went: */
+    char status[TABLES_MAXMAPS][16];    /* "built", "already built"... */
     int started;                /* maps started since the first try (for
                                  * resuming past a map DOOM can't load) */
     int failed;                 /* maps DOOM stopped on */

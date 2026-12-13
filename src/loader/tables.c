@@ -78,6 +78,14 @@ int tables_needed(const char *const *wads, int nwads,
             /* REJECT is the 10th lump after the marker (DOOM's ML_REJECT) */
             const wad_lump *rej = i + 9 < nl ? &lumps[i + 9] : NULL;
             int needs = rej ? reject_empty(f, rej) : 1;
+            /* (as DOOM: a map of one sector, or without BSP nodes, e.g.
+             * a one-room stub for a credits screen, has nothing to hide
+             * from anything and gets no table) */
+            const wad_lump *nodes = i + 7 < nl ? &lumps[i + 7] : NULL;
+            const wad_lump *sec = i + 8 < nl ? &lumps[i + 8] : NULL;
+            if (!nodes || strcmp(nodes->name, "NODES") != 0 || nodes->size == 0 ||
+                !sec || strcmp(sec->name, "SECTORS") != 0 || sec->size < 2 * 26)
+                needs = 0;
             int k = 0;
             while (k < nmaps && strcmp(maps[k].name, lumps[i].name) != 0)
                 k++;
@@ -280,8 +288,9 @@ static void parse(tables_job *j, const char *l)
         const char *c = strchr(l, ':');      /* "REJECT done MAP01: built" */
         j->percent = 100;
         j->done++;
-        snprintf(j->status, sizeof(j->status), "%s",
-                 l[7] == 's' ? "skipped" : c ? c + 2 : "");
+        if (j->done <= TABLES_MAXMAPS)
+            snprintf(j->status[j->done - 1], sizeof(j->status[0]), "%s",
+                     l[7] == 's' ? "skipped" : c ? c + 2 : "");
     }
     else if (strcmp(l, "REJECT finished") == 0)
         j->finished = 1;
