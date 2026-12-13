@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest   # (Apple Silicon; builds for macOS 12+)
     steps:
       - uses: actions/checkout@v4
         with:
