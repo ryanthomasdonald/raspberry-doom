@@ -326,8 +326,11 @@ static art_pic copy_pic(const art_pic *p)
 /* B = the top `cut` rows of P on the bottom of D (whose counter stays
  * open, as in DOOM's own D). Where D's bowl is
  * wider than P's, columns of D's counter (just right of the stem) are
- * dropped so the two bowls line up instead of the lower one jutting out. */
-static art_pic make_b(const art_pic *P, const art_pic *D, int cut)
+ * dropped so the two bowls line up instead of the lower one jutting out.
+ * With `mirror`, the lower bowl's right side is then P's upper bowl
+ * upside down, so its corner is as square as the one above it rather than
+ * D's long slant (the small letters, where the slant showed). */
+static art_pic make_b(const art_pic *P, const art_pic *D, int cut, int mirror)
 {
     int drop = D->w > P->w ? D->w - P->w : 0;
     int stem = 0;                           /* first column after P's stem */
@@ -351,6 +354,21 @@ static art_pic make_b(const art_pic *P, const art_pic *D, int cut)
                     continue;
                 b.px[y * b.w + bx++] = D->px[y * D->w + x];
             }
+        }
+    }
+    int top = b.h - 1 - cut;                /* P's row for the lower bowl's top */
+    if (mirror && P->h == b.h && top >= 0) {
+        /* the right stroke: from the first column after P's outline there */
+        int edge = P->px[0], xr = 1;
+        while (xr < P->w && P->px[top * P->w + xr] == edge)
+            xr++;
+        for (int y = cut; y < b.h; y++) {
+            int py = b.h - 1 - y;
+            for (int x = xr; x < b.w; x++)
+                b.px[y * b.w + x] = x < P->w ? P->px[py * P->w + x] : -1;
+            /* (the counter's inner corner square too, as above) */
+            if (P->px[py * P->w + xr - 1] == edge && b.px[y * b.w + xr - 1] >= 0)
+                b.px[y * b.w + xr - 1] = edge;
         }
     }
     return b;
@@ -415,9 +433,9 @@ int art_load(art_set *a, const wad_file *w)
             a->big[c] = copy_pic(s);
     }
     if (!a->big['B'].px && a->big['P'].px && a->big['D'].px)
-        a->big['B'] = make_b(&a->big['P'], &a->big['D'], a->big['D'].h * 8 / 15);
+        a->big['B'] = make_b(&a->big['P'], &a->big['D'], a->big['D'].h * 8 / 15, 0);
     if (!a->small['B'].px && a->small['P'].px && a->small['D'].px)
-        a->small['B'] = make_b(&a->small['P'], &a->small['D'], a->small['D'].h * 7 / 12);
+        a->small['B'] = make_b(&a->small['P'], &a->small['D'], a->small['D'].h * 7 / 12, 1);
     for (int c = 0; c < 128; c++)
         for (int i = 0; i < cands[c].n; i++)
             pic_free(&cands[c].g[i]);
