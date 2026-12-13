@@ -378,9 +378,9 @@ static void fit_text(char *s, int max_w)
 
 /* The selected option's explanation: a darkened box from y to just above
  * the hint line, the text word-wrapped inside it. */
-static void draw_box_text(const char *text, int y, int y1, float b)
+static void draw_box_text_m(const char *text, int y, int y1, float b, int margin)
 {
-    const int x0 = 20, x1 = ART_W - 20, pad = 4;
+    const int x0 = margin, x1 = ART_W - margin, pad = 4;
     for (int yy = y; yy < y1; yy++)
         for (int x = x0; x < x1; x++) {
             uint32_t c = L.fb[yy * ART_W + x];
@@ -422,6 +422,11 @@ static void draw_box_text(const char *text, int y, int y1, float b)
             p++;
         ty += 8;
     }
+}
+
+static void draw_box_text(const char *text, int y, int y1, float b)
+{
+    draw_box_text_m(text, y, y1, b, 20);
 }
 
 static void draw_page(menu_id m, const char *title)
@@ -667,15 +672,16 @@ static void draw_tables(void)
         char body[900];
         snprintf(body, sizeof(body), "%s"
                  "DOOM USES IT TO KNOW AT ONCE WHICH MONSTERS CAN'T POSSIBLY SEE "
-                 "YOU; WITHOUT IT EVERY MONSTER'S SIGHT CHECK TRACES THROUGH THE "
-                 "MAP, AND BIG MAPS SLOW DOWN (A HUGE ONE CAN DROP FROM 60 TO 30 "
-                 "FPS). BUILDING THEM NOW USES ALL FOUR CPU CORES AND CAN TAKE A "
-                 "WHILE (MINUTES FOR A BIG MAP), BUT ONLY THIS FIRST TIME: THEY ARE "
-                 "SAVED ON THE SD CARD FOR GOOD. NOT NOW: EACH MAP BUILDS ITS OWN "
-                 "TABLE IN THE BACKGROUND WHILE YOU PLAY IT.", s);
+                 "YOU; WITHOUT IT, EVERY MONSTER'S SIGHT CHECK TRACES THROUGH THE "
+                 "MAP AND BIG MAPS SLOW DOWN (A HUGE ONE CAN DROP EVEN HALF OF ITS "
+                 "FRAMES). BUILDING THEM NOW USES ALL FOUR CPU CORES AND COULD TAKE "
+                 "POSSIBLY OVER AN HOUR (FOR A LARGER WAD), BUT ONLY THIS FIRST "
+                 "TIME, AS THEY ARE SAVED ON THE SD CARD FOR GOOD. NOT NOW: EACH "
+                 "MAP BUILDS ITS OWN TABLE IN THE BACKGROUND WHILE YOU PLAY IT, BUT "
+                 "EXPECT SOME DIPS DUE TO PARALLEL PROCESSING.", s);
         for (char *p = body; *p; p++)
             *p = (char)toupper((unsigned char)*p);
-        draw_box_text(body, 48, 172, 0.9f);
+        draw_box_text_m(body, 44, 177, 0.9f, 10);    /* (a long page: wider) */
         hint("ENTER: BUILD NOW   BACKSPACE: NOT NOW");
         return;
     }
