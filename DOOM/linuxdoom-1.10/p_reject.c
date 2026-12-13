@@ -40,6 +40,17 @@
 
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE	// SCHED_IDLE
+
+// The same tables, to the bit, on every computer (the Pi's ARM, a PC's
+// x86, a Mac): no fused multiply-adds, which ARM compilers otherwise use
+// and which round differently (GCC reads the first pragma, clang the
+// second). With +-*/ and sqrt only, IEEE doubles then agree everywhere.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize ("fp-contract=off")
+#endif
+#ifdef __clang__
+#pragma STDC FP_CONTRACT OFF
+#endif
 #endif
 #include <math.h>
 #include <pthread.h>

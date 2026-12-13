@@ -18,7 +18,9 @@
 #define RDOOM_BOOTRW_H
 
 #include <stdlib.h>
+#ifdef __linux__
 #include <sys/mount.h>
+#endif
 
 /* the options of /etc/fstab's line, kept across remounts */
 #define RB_OPTIONS "flush,umask=022"
@@ -29,6 +31,7 @@ int rb_depth __attribute__((weak));
 
 static inline void rb_writable(int on)
 {
+#ifdef __linux__
     int depth;
     const char *m = getenv("RDOOM_BOOT_MOUNT");
     if (!m || !*m)
@@ -46,6 +49,9 @@ static inline void rb_writable(int on)
     /* (should a kernel refuse the options on a remount, without them) */
     if (mount(NULL, m, NULL, MS_REMOUNT | MS_NOATIME | ro, RB_OPTIONS) != 0)
         (void)mount(NULL, m, NULL, MS_REMOUNT | MS_NOATIME | ro, NULL);
+#else
+    (void)on;                   /* (only the Pi remounts: Linux) */
+#endif
 }
 
 #endif

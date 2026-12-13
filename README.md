@@ -127,6 +127,8 @@ buildroot/                Buildroot external tree (BR2_EXTERNAL)
 SoundFonts/                soundfonts for the music (bundled: TimGM6mb.sf2, GPL-2)
 scripts/build.sh          one-command image build
 scripts/host-regress.sh   regression checks without hardware (--full: ~3 min)
+scripts/sight-check.sh    rdoom-sight builds the Pi's tables, to the byte (CI)
+tools/rdoom-sight/        sight tables built on a Mac or PC, onto the card
 tools/gdb/                world-state fingerprint used by the checks
 docs/DEVELOPMENT.md       development notes
 ```
@@ -226,8 +228,11 @@ badge takes the place of id's logo; both are drawn by the menu itself:
   can't possibly see you; without one, every monster's sight check traces
   through the map, and huge maps slow down (Deus Vult's MAP05: 30 FPS
   without, 60 with). The build uses all four cores, with a progress bar
-  per map and for the whole WAD, and can take minutes for a big map, but
-  only happens once: the tables are kept on the card, a folder per game
+  per map and for the whole WAD. A big map can take many minutes and a
+  whole megawad hours (Ancient Aliens: well over an hour on a computer,
+  several times that on a Pi 4), which is why
+  [rdoom-sight](#sight-tables-on-a-computer-rdoom-sight) can build them
+  on a Mac or PC instead. Either way it only happens once: the tables are kept on the card, a folder per game
   named like its savegame folder (`rdoom/cache/sight/doom2 +
   aaliens_v1_2/`): copy those folders off before reflashing and back
   afterwards to keep them. Backspace stops it (the tables built so far
@@ -335,6 +340,30 @@ the boot menu, everything else plays as before. Each release is tried on
 a set of well-known add-ons (Ancient Aliens, Speed of Doom, Community
 Chest 2, Alien Vendetta, Eternal Doom, Deus Vult and others); if one
 misbehaves, an issue on GitHub naming it helps.
+
+### Sight tables on a computer: `rdoom-sight`
+
+Building a big add-on's sight tables (see **WADs** above) takes a Pi
+hours. `rdoom-sight` builds the very same tables on a Mac (macOS 12 or
+later, Apple Silicon or Intel) or a Linux PC, many times faster, straight
+onto the SD card. Download it from the release (`rdoom-sight-macos.zip`
+or `rdoom-sight-linux-x86_64.tar.gz`), then:
+
+1. Put the SD card in the computer.
+2. Run `rdoom-sight` (on a Mac, double-click it; the first time, macOS
+   can't check the developer: right-click it and choose Open, twice). It
+   finds the card, lists the games on it that need tables, and asks which
+   to build (`all` for every one). Ctrl-C stops; what's built is kept.
+3. Eject the card and put it back in the Pi: the boot menu sees the
+   tables and starts the game straight away.
+
+It needs nothing else: it reads the WADs (and IWADs) on the card, and is
+the Pi's own code (the boot menu's game list, and DOOM's map loading and
+table builder, built without display or sound), so the tables are the
+Pi's to the byte, wherever they're built (checked on every change, on
+Linux and on both kinds of Mac). From the source: `make -C
+tools/rdoom-sight` (`make universal` on a Mac; Apple's Command Line Tools,
+`xcode-select --install`, are all it needs).
 
 ### Controls
 

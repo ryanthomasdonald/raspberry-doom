@@ -10,6 +10,9 @@
 #                        alsa-lib and fluidsynth)
 #   make VIDEO=ppm       host build that renders to PPM files instead,
 #                        for testing on a PC without a display
+#   make VIDEO=none      no display, sound or music at all (no libraries
+#                        needed): only builds sight tables (-buildreject),
+#                        for rdoom-sight (tools/rdoom-sight; Linux, macOS)
 #
 # Cross-compiling (Buildroot) only needs CC, CFLAGS, PKG_CONFIG and
 # PLATFORM_DIR overridden.
@@ -23,6 +26,8 @@ VIDEO		?= drm
 # Sound output: alsa (device, alsa-lib) or wav (host: records to a file)
 ifeq ($(VIDEO),drm)
 AUDIO		?= alsa
+else ifeq ($(VIDEO),none)
+AUDIO		:= none
 else
 AUDIO		?= wav
 endif
@@ -54,8 +59,10 @@ LIBS		+= $(shell $(PKG_CONFIG) --libs alsa)
 endif
 
 # Music: FluidSynth renders the MUS scores with a General MIDI soundfont
+ifneq ($(VIDEO),none)
 override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags fluidsynth)
 LIBS		+= $(shell $(PKG_CONFIG) --libs fluidsynth)
+endif
 
 ifeq ($(VIDEO),drm)
 override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags libdrm)
@@ -73,8 +80,6 @@ OBJS =					\
 		$(O)/p_genlin.o		\
 		$(O)/dstrings.o		\
 		$(O)/i_system.o		\
-		$(O)/i_sound_rdoom.o	\
-		$(O)/i_video_rdoom.o	\
 		$(O)/i_net.o		\
 		$(O)/tables.o		\
 		$(O)/f_finale.o		\
@@ -133,7 +138,14 @@ OBJS =					\
 		$(O)/z_zone.o		\
 		$(O)/info.o		\
 		$(O)/sounds.o		\
-		$(O)/i_main.o		\
+		$(O)/i_main.o
+
+ifeq ($(VIDEO),none)
+OBJS +=		$(O)/i_null.o
+else
+OBJS +=					\
+		$(O)/i_sound_rdoom.o	\
+		$(O)/i_video_rdoom.o	\
 		$(O)/platform_scale.o	\
 		$(O)/platform_video.o	\
 		$(O)/platform_pq.o	\
@@ -144,6 +156,7 @@ OBJS =					\
 		$(O)/platform_music.o	\
 		$(O)/platform_stats.o	\
 		$(O)/platform_doomkeys.o
+endif
 
 all: $(O)/rdoom
 

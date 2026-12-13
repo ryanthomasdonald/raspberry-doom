@@ -276,8 +276,13 @@ static void parse(tables_job *j, const char *l)
         j->percent = 0;
     } else if (sscanf(l, "REJECT progress %d", &p) == 1)
         j->percent = p;
-    else if (strncmp(l, "REJECT done", 11) == 0 || strncmp(l, "REJECT skip", 11) == 0)
+    else if (strncmp(l, "REJECT done", 11) == 0 || strncmp(l, "REJECT skip", 11) == 0) {
+        const char *c = strchr(l, ':');      /* "REJECT done MAP01: built" */
         j->percent = 100;
+        j->done++;
+        snprintf(j->status, sizeof(j->status), "%s",
+                 l[7] == 's' ? "skipped" : c ? c + 2 : "");
+    }
     else if (strcmp(l, "REJECT finished") == 0)
         j->finished = 1;
 }

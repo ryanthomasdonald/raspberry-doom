@@ -327,6 +327,23 @@ ls "$gd"/reject-*.bin > /dev/null 2>&1 || built="no tables in '$gd'"
 	&& [ "$m3" = "0/boomtest.wad/1/1" ] && [ "$built" = built ] \
 	&& ok "menu: asks once; not now starts the game; build now builds, then starts it" \
 	|| bad "menu: not now '$m1', next time '$m2', build '$m3' ($built)"
+# rdoom-sight (tools/rdoom-sight): the same tables built on a computer,
+# straight onto a card: the same bytes, in the same folder, and the Pi's
+# DOOM and menu take them as built
+make -s -C "${ROOT}/tools/rdoom-sight" O="${WORK}/sight" >/dev/null 2>&1 || true
+cd_="${WORK}/card"; rm -rf "$cd_"; mkdir -p "$cd_/WADs"; touch "$cd_/rdoom.env"
+cp "${WORK}/ult.wad" "${WORK}/boomtest.wad" "$cd_/WADs/"
+so=$(env -u RDOOM_REJECTCACHE "${WORK}/sight/rdoom-sight" "$cd_" all 2>&1 || true)
+cg="$cd_/rdoom/cache/sight/ult + boomtest"
+sb=$(HOME="$cd_/rdoom" RDOOM_SAVEDIR="$cd_/rdoom/saves" "${DOOM}" -iwad "$cd_/WADs/ult.wad" \
+	-file "$cd_/WADs/boomtest.wad" -buildreject E1M1 2>/dev/null | grep -a "^REJECT done" || true)
+st="$cd_/rdoom"; cp -r "$cd_/WADs" "$st/"
+sm=$(st_menu "wait,enter,enter")
+echo "$so" | grep -q "E1M1 *built" && [ "$(head -1 "$cg/menu.txt" 2>/dev/null)" = built ] \
+	&& cmp -s "$cg"/reject-*.bin "$gd"/reject-*.bin \
+	&& [ "$sb" = "REJECT done E1M1: already built" ] && [ "$sm" = "0/boomtest.wad/0/0" ] \
+	&& ok "rdoom-sight: builds a card's tables; the Pi's DOOM and menu take them as built" \
+	|| bad "rdoom-sight: '$(echo "$so" | tail -3 | tr '\n' ' ')' DOOM '$sb' menu '$sm'"
 
 echo ">>> Smooth framerate on a simulated 60 Hz panel"
 for mode in 1 0; do

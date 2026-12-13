@@ -1073,7 +1073,9 @@ static void D_BuildRejects (int p)
     int		i, n = 0;
     char	threads[24];
 
-    setenv ("RDOOM_REJECT", "sync", 1);
+    // (force, the builder's test mode, stays: tables for every map)
+    if (!getenv ("RDOOM_REJECT") || strcmp (getenv ("RDOOM_REJECT"), "force"))
+	setenv ("RDOOM_REJECT", "sync", 1);
     setenv ("RDOOM_REJECTPROGRESS", "1", 1);
     if (!getenv ("RDOOM_REJECTTHREADS"))
     {
