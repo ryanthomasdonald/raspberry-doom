@@ -52,6 +52,7 @@
 
 #include "doomdef.h"
 #include "doomstat.h"
+#include "d_main.h"
 #include "i_system.h"
 #include "m_misc.h"
 #include "p_local.h"
@@ -107,7 +108,8 @@ typedef struct
 static rejbuild_t*	job;
 static pthread_t	jobthread;
 static int		jobrunning;
-static char		cachepath[1024];
+static char		cachepath[1100];
+static char		legacypath[1100];	// where v1.8 dev builds kept it
 static int		needsize;	// bytes of the table
 static int		checkmode = -1;
 static int		wrongs;
@@ -1011,27 +1013,64 @@ static unsigned long long GeometryHash (void)
     return h;
 }
 
+//
+// The tables are kept per game, in a folder named like its savegames':
+// RDOOM_SAVEDIR/../cache/sight/<game>/ (cache/sight/doom2 + aaliens_v1_2/
+// on the card), so a game's tables are easy to find and keep (before
+// reflashing, say). RDOOM_REJECTCACHE (tests) replaces cache/sight.
+//
 static void CachePath (unsigned long long hash)
 {
     const char*	base = getenv ("RDOOM_REJECTCACHE");
     const char*	saves = getenv ("RDOOM_SAVEDIR");
+    char	dir[768], game[256];
 
-    cachepath[0] = 0;
+    cachepath[0] = legacypath[0] = 0;
     if (base && *base)
-	snprintf (cachepath, sizeof(cachepath), "%s/reject-%016llx.bin", base, hash);
+	snprintf (dir, sizeof(dir), "%s", base);
     else if (saves && *saves)
-	snprintf (cachepath, sizeof(cachepath), "%s/../cache/reject-%016llx.bin",
+	snprintf (dir, sizeof(dir), "%s/../cache/sight", saves);
+    else
+	return;
+    D_GameName (game, sizeof(game));
+    snprintf (cachepath, sizeof(cachepath), "%s/%s/reject-%016llx.bin", dir, game, hash);
+    // (development builds of v1.8.0 kept them all in one folder)
+    if (base && *base)
+	snprintf (legacypath, sizeof(legacypath), "%s/reject-%016llx.bin", base, hash);
+    else
+	snprintf (legacypath, sizeof(legacypath), "%s/../cache/reject-%016llx.bin",
 		  saves, hash);
 }
 
+// mkdir -p for the folders of path (on the writable card)
+static void MakeDirs (const char* path)
+{
+    char	dir[1024];
+    char*	p;
+
+    snprintf (dir, sizeof(dir), "%s", path);
+    p = strrchr (dir, '/');
+    if (!p)
+	return;
+    *p = 0;
+    for (p = dir + 1; *p; p++)
+	if (*p == '/')
+	{
+	    *p = 0;
+	    mkdir (dir, 0777);
+	    *p = '/';
+	}
+    mkdir (dir, 0777);
+}
+
 // header: magic, numsectors, size; then the table as P_CheckSight reads it
-static int CacheLoad (byte* out)
+static int CacheRead (const char* path, byte* out)
 {
     FILE*	f;
     char	magic[8];
     int		ns, size, ok;
 
-    if (!cachepath[0] || !(f = fopen (cachepath, "rb")))
+    if (!path[0] || !(f = fopen (path, "rb")))
 	return 0;
     ok = fread (magic, 8, 1, f) == 1 && !memcmp (magic, REJ_MAGIC, 8)
 	&& fread (&ns, sizeof(ns), 1, f) == 1 && ns == numsectors
@@ -1041,24 +1080,31 @@ static int CacheLoad (byte* out)
     return ok;
 }
 
+static int CacheLoad (byte* out)
+{
+    if (CacheRead (cachepath, out))
+	return 1;
+    if (!CacheRead (legacypath, out))
+	return 0;
+    // one from a v1.8 development build: into its game's folder
+    rb_writable (1);
+    MakeDirs (cachepath);
+    if (rename (legacypath, cachepath) == 0)
+	printf ("P_Reject: moved %s to %s\n", legacypath, cachepath);
+    rb_writable (0);
+    return 1;
+}
+
 static void CacheSave (const byte* table)
 {
-    char	dir[1024];
-    char*	slash;
     byte*	buf;
     int		len = 8 + 2 * sizeof(int) + needsize;
 
     if (!cachepath[0])
 	return;
-    snprintf (dir, sizeof(dir), "%s", cachepath);
-    slash = strrchr (dir, '/');
-    if (slash)
-    {
-	*slash = 0;
-	rb_writable (1);
-	mkdir (dir, 0777);
-	rb_writable (0);
-    }
+    rb_writable (1);
+    MakeDirs (cachepath);
+    rb_writable (0);
     buf = malloc (len);
     if (!buf)
 	return;

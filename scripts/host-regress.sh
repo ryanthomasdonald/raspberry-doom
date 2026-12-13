@@ -295,6 +295,15 @@ b1=$(br); b2=$(br)
 	&& [ "$b2" = "REJECT done E1M1: already built|REJECT done E1M9: has its own|" ] \
 	&& ok "build mode: E1M1 built, then found on the card; E1M9 keeps its own" \
 	|| bad "build mode: '$b1' then '$b2'"
+# a table where v1.8 development builds kept them (all in one folder) is
+# found and moved into its game's folder
+mv "$st/cache/ult + boomtest"/reject-*.bin "$st/cache/"
+b3=$(br)
+[ "$b3" = "REJECT done E1M1: already built|REJECT done E1M9: has its own|" ] \
+	&& ls "$st/cache/ult + boomtest"/reject-*.bin > /dev/null 2>&1 \
+	&& ! ls "$st/cache"/reject-*.bin > /dev/null 2>&1 \
+	&& ok "build mode: a table from the old flat folder is moved into its game's folder" \
+	|| bad "build mode: old flat-folder table: '$b3'"
 # the menu: Enter on the add-on asks; "not now" starts the game and is
 # remembered (no question the next time); "build now" builds, then starts it
 cp "${WORK}/ult.wad" "${WORK}/boomtest.wad" "$st/WADs/"
@@ -309,7 +318,11 @@ st_menu() {	# st_menu <script>: prints "<exit>/<chosen WAD>/<asked>/<built>"
 m1=$(st_menu "wait,enter,enter,back"); m2=$(st_menu "wait,enter,enter")
 rm -rf "$st/cache"
 m3=$(st_menu "wait,enter,enter,enter")
-built=$(head -1 "$st/cache"/menu-*.txt 2>/dev/null || true)
+# the answer and the tables share the game's folder (as its savegames
+# are named): cache/sight/ult + boomtest/
+gd="$st/cache/sight/ult + boomtest"
+built=$(head -1 "$gd/menu.txt" 2>/dev/null || true)
+ls "$gd"/reject-*.bin > /dev/null 2>&1 || built="no tables in '$gd'"
 [ "$m1" = "0/boomtest.wad/1/0" ] && [ "$m2" = "0/boomtest.wad/0/0" ] \
 	&& [ "$m3" = "0/boomtest.wad/1/1" ] && [ "$built" = built ] \
 	&& ok "menu: asks once; not now starts the game; build now builds, then starts it" \

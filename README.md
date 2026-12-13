@@ -227,9 +227,11 @@ badge takes the place of id's logo; both are drawn by the menu itself:
   through the map, and huge maps slow down (Deus Vult's MAP05: 30 FPS
   without, 60 with). The build uses all four cores, with a progress bar
   per map and for the whole WAD, and can take minutes for a big map, but
-  only happens once: the tables are kept on the card
-  (`rdoom/cache/`). Backspace stops it (the tables built so far are
-  kept). "Not now" is remembered too, and each map then builds its own
+  only happens once: the tables are kept on the card, a folder per game
+  named like its savegame folder (`rdoom/cache/sight/doom2 +
+  aaliens_v1_2/`): copy those folders off before reflashing and back
+  afterwards to keep them. Backspace stops it (the tables built so far
+  are kept). "Not now" is remembered too, and each map then builds its own
   table in the background the first time it's played.
 * **Options**: three pages of settings, changed with Left/Right (or Enter)
   and saved when you leave the page:

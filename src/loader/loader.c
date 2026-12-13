@@ -99,6 +99,7 @@ static struct {
     int tfrom;                  /* tnames[tfrom..] for this run of DOOM */
     tables_job job;
     int launch;                 /* the build is done: start the game */
+    char tgame[256];            /* its name (the tables' folder) */
 } L;
 
 enum { SND_MOVE, SND_SELECT, SND_BACK, SND_NOPE, SND_CHANGE, SND_COUNT };
@@ -694,7 +695,10 @@ static void draw_tables(void)
     small_centred(s, 112, 0.9f);
     bar(124, all);
     int secs = (int)(now() - j->t0);
-    snprintf(s, sizeof(s), "ELAPSED %d:%02d", secs / 60, secs % 60);
+    if (secs >= 3600)                   /* 1:05:09 from an hour on */
+        snprintf(s, sizeof(s), "ELAPSED %d:%02d:%02d", secs / 3600, secs / 60 % 60, secs % 60);
+    else                                /* 4:07 */
+        snprintf(s, sizeof(s), "ELAPSED %d:%02d", secs / 60, secs % 60);
     small_centred(s, 144, 0.7f);
     hint("BACKSPACE: STOP (BUILT TABLES ARE KEPT)");
 }
@@ -878,10 +882,12 @@ static int tables_offer(int i)
         return 0;
     if (!getenv("RDOOM_SAVEDIR") && !getenv("RDOOM_REJECTCACHE"))
         return 0;                       /* nowhere to keep them */
-    if (tables_state(m->key))
-        return 0;                       /* built, or "not now", before */
     const char *w[1 + MOD_MAXEXTRA];
     int nw = entry_wads(m, w);
+    tables_game_name(L.tiwad, m->iwad ? NULL : w, m->iwad ? 0 : nw,
+                     L.tgame, sizeof(L.tgame));
+    if (tables_state(L.tgame))
+        return 0;                       /* built, or "not now", before */
     L.tn = tables_needed(w, nw, L.tnames, TABLES_MAXMAPS, &L.ttotal);
     fprintf(stderr, "loader: %s: %d of %d maps without a sight table\n",
             m->label, L.tn, L.ttotal);
@@ -918,7 +924,7 @@ static void tables_follow(void)
             return;
     }
     fprintf(stderr, "loader: sight tables done in %.0f s\n", now() - L.job.t0);
-    tables_mark(L.mods[L.tmod].key, 1);
+    tables_mark(L.tgame, 1);
     L.tables = TB_NONE;
     L.launch = 1;
 }
@@ -938,7 +944,7 @@ static int tables_key(key k)
             L.tables = TB_BUILD;
             play(SND_SELECT);
         } else if (k == K_BACK) {
-            tables_mark(L.mods[L.tmod].key, 2);     /* not now: don't ask again */
+            tables_mark(L.tgame, 2);     /* not now: don't ask again */
             L.tables = TB_NONE;
             play(SND_SELECT);
             return 1;

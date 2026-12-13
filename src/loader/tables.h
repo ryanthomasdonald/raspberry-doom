@@ -22,9 +22,15 @@
 int tables_needed(const char *const *wads, int nwads,
                   char out[][9], int max, int *total);
 
-/* Asked already for this menu entry? 0 not yet, 1 built, 2 declined. */
-int  tables_state(const char *key);
-void tables_mark(const char *key, int state);
+/* The game's name, as DOOM names its savegame and sight-table folders:
+ * the WADs' file names (lower case, no .wad) joined with " + ", e.g.
+ * "doom2 + aaliens_v1_2". */
+void tables_game_name(const char *iwad, const char *const *files, int nfiles,
+                      char *out, size_t size);
+/* Asked already for this game? 0 not yet, 1 built, 2 declined (kept in
+ * its tables' folder, cache/sight/<game>/menu.txt). */
+int  tables_state(const char *game);
+void tables_mark(const char *game, int state);
 
 /* A headless DOOM building the tables. */
 typedef struct {

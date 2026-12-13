@@ -958,25 +958,14 @@ void FindResponseFile (void)
 //
 extern char*	defaultfile;	// m_misc.c
 
-static void D_SetSaveDir (void)
+//
+// RDOOM: the game's name, after its WADs ("doom2", "doom2 + aaliens_v1_2"):
+// its savegame folder (D_SetSaveDir) and its sight tables' (p_reject.c).
+//
+void D_GameName (char* name, size_t size)
 {
-    char*	base = getenv ("RDOOM_SAVEDIR");
-    char	name[256];
-    char	dir[1024];
     int		i;
     size_t	n = 0;
-
-    if (!base || !*base)
-	return;
-
-    // a relative -config file was read from the current folder: keep
-    // writing it there, not into the save folder
-    if (defaultfile && defaultfile[0] != '/' && getcwd (dir, sizeof(dir)))
-    {
-	static char	absdefault[1024];
-	snprintf (absdefault, sizeof(absdefault), "%s/%s", dir, defaultfile);
-	defaultfile = absdefault;
-    }
 
     name[0] = 0;
     for (i = 0; wadfiles[i]; i++)
@@ -992,7 +981,7 @@ static void D_SetSaveDir (void)
 	if (!dot || strcasecmp (dot, ".wad") != 0)
 	    continue;		// demo lumps (-playdemo) and the like
 	len = dot - f;
-	if (n + len + 4 >= sizeof(name))
+	if (n + len + 4 >= size)
 	    break;
 	if (n)
 	{
@@ -1007,7 +996,28 @@ static void D_SetSaveDir (void)
 	name[n] = 0;
     }
     if (!n)
-	strcpy (name, "other");
+	snprintf (name, size, "other");
+}
+
+static void D_SetSaveDir (void)
+{
+    char*	base = getenv ("RDOOM_SAVEDIR");
+    char	name[256];
+    char	dir[1024];
+
+    if (!base || !*base)
+	return;
+
+    // a relative -config file was read from the current folder: keep
+    // writing it there, not into the save folder
+    if (defaultfile && defaultfile[0] != '/' && getcwd (dir, sizeof(dir)))
+    {
+	static char	absdefault[1024];
+	snprintf (absdefault, sizeof(absdefault), "%s/%s", dir, defaultfile);
+	defaultfile = absdefault;
+    }
+
+    D_GameName (name, sizeof(name));
 
     snprintf (dir, sizeof(dir), "%s/%s", base, name);
     if (access (dir, F_OK) != 0)	// RDOOM: the card is read-only otherwise

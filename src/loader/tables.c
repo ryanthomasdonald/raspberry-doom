@@ -108,37 +108,61 @@ int tables_needed(const char *const *wads, int nwads,
 
 /* ---------------------------------------------------- asked already? */
 
-/* Where DOOM keeps the tables (p_reject.c): RDOOM_REJECTCACHE, else
- * RDOOM_SAVEDIR/../cache. The menu's notes go there too. */
-static int cache_dir(char *out, size_t n)
+/* Where DOOM keeps a game's tables (p_reject.c): RDOOM_REJECTCACHE, else
+ * RDOOM_SAVEDIR/../cache/sight, then /<game>. The menu's note goes there
+ * too, so the folder holds everything about that game's tables. */
+static int game_dir(const char *game, char *out, size_t n)
 {
     const char *c = getenv("RDOOM_REJECTCACHE"), *s = getenv("RDOOM_SAVEDIR");
     if (c && *c)
-        snprintf(out, n, "%s", c);
+        snprintf(out, n, "%s/%s", c, game);
     else if (s && *s)
-        snprintf(out, n, "%s/../cache", s);
+        snprintf(out, n, "%s/../cache/sight/%s", s, game);
     else
         return -1;
     return 0;
 }
 
-static int state_path(const char *key, char *out, size_t n)
+static void add_name(const char *path, char *out, size_t size, size_t *n)
 {
-    char dir[900];
-    if (cache_dir(dir, sizeof(dir)) != 0)
-        return -1;
-    uint64_t h = 1469598103934665603ULL;        /* FNV-1a of the entry's key */
-    for (const char *p = key; *p; p++)
-        h = (h ^ (uint8_t)*p) * 1099511628211ULL;
-    snprintf(out, n, "%s/menu-%016llx.txt", dir, (unsigned long long)h);
-    return 0;
+    const char *f = strrchr(path, '/');
+    f = f ? f + 1 : path;
+    const char *dot = strrchr(f, '.');
+    if (!dot || strcasecmp(dot, ".wad") != 0)
+        return;                         /* (as DOOM: WADs only) */
+    size_t len = (size_t)(dot - f);
+    if (*n + len + 4 >= size)
+        return;
+    if (*n) {
+        memcpy(out + *n, " + ", 3);
+        *n += 3;
+    }
+    while (len--) {
+        char c = (char)tolower((unsigned char)*f++);
+        out[(*n)++] = (c == '/' || c == '\\' || (unsigned char)c < ' ') ? '_' : c;
+    }
+    out[*n] = 0;
 }
 
-int tables_state(const char *key)
+void tables_game_name(const char *iwad, const char *const *files, int nfiles,
+                      char *out, size_t size)
 {
-    char path[1024], word[16] = "";
-    if (state_path(key, path, sizeof(path)) != 0)
+    size_t n = 0;
+    out[0] = 0;
+    if (iwad)
+        add_name(iwad, out, size, &n);
+    for (int i = 0; i < nfiles; i++)
+        add_name(files[i], out, size, &n);
+    if (!n)
+        snprintf(out, size, "other");
+}
+
+int tables_state(const char *game)
+{
+    char dir[1024], path[1100], word[16] = "";
+    if (game_dir(game, dir, sizeof(dir)) != 0)
         return 0;
+    snprintf(path, sizeof(path), "%s/menu.txt", dir);
     FILE *f = fopen(path, "r");
     if (!f)
         return 0;
@@ -149,18 +173,28 @@ int tables_state(const char *key)
     return strcmp(word, "built") == 0 ? 1 : strcmp(word, "declined") == 0 ? 2 : 0;
 }
 
-void tables_mark(const char *key, int state)
+void tables_mark(const char *game, int state)
 {
-    char path[1024], tmp[1100], dir[900];
-    if (state_path(key, path, sizeof(path)) != 0 || cache_dir(dir, sizeof(dir)) != 0)
+    char dir[1024], path[1100], tmp[1200];
+    if (game_dir(game, dir, sizeof(dir)) != 0)
         return;
+    snprintf(path, sizeof(path), "%s/menu.txt", dir);
     snprintf(tmp, sizeof(tmp), "%s.new", path);
     rb_writable(1);
+    for (char *p = dir + 1; *p; p++)    /* mkdir -p */
+        if (*p == '/') {
+            *p = 0;
+            mkdir(dir, 0755);
+            *p = '/';
+        }
     mkdir(dir, 0755);
     FILE *f = fopen(tmp, "w");
     if (f) {
         /* (written whole, then renamed over: the power can go any time) */
-        fprintf(f, "%s\n%s\n", state == 1 ? "built" : "declined", key);
+        fprintf(f, "%s\n", state == 1 ? "built" : "declined");
+        fprintf(f, "# The boot menu's answer for this game's sight tables:\n"
+                   "# built, or declined (\"not now\"). Delete this file to be\n"
+                   "# asked again.\n");
         fflush(f);
         fsync(fileno(f));
         fclose(f);
