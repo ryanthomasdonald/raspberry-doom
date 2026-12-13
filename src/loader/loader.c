@@ -376,23 +376,18 @@ static void fit_text(char *s, int max_w)
 
 #define LINE_OPT 12
 
-/* The selected option's explanation: a darkened box from y to just above
- * the hint line, the text word-wrapped inside it. */
-static void draw_box_text_m(const char *text, int y, int y1, float b, int margin)
+/* Word-wrap text into lines maxw wide (a word wider than that is cut where
+ * it fits), from y down `pitch` apart while there's room above y1; drawn
+ * only when draw. Returns the lines it takes (all of them, room or not). */
+static int box_layout(const char *text, int x, int y, int y1, int maxw, int pitch,
+                      float b, int draw)
 {
-    const int x0 = margin, x1 = ART_W - margin, pad = 4;
-    for (int yy = y; yy < y1; yy++)
-        for (int x = x0; x < x1; x++) {
-            uint32_t c = L.fb[yy * ART_W + x];
-            L.fb[yy * ART_W + x] = 0xff000000u | ((c >> 2) & 0x3f3f3f);
-        }
-    const int maxw = x1 - x0 - 2 * pad;
-    int ty = y + pad + 1;
     const char *p = text;
-    while (*p && ty + 8 <= y1) {
+    int lines = 0;
+    while (*p) {
         /* the longest run of whole words that fits */
         char line[128];
-        int len = 0, fit = 0;
+        int fit = 0;
         const char *q = p;
         while (*q) {
             const char *w = q;
@@ -408,20 +403,52 @@ static void draw_box_text_m(const char *text, int y, int y1, float b, int margin
             fit = n;
             q = *w ? w + 1 : w;
         }
-        if (!fit) {                     /* one word wider than the box */
-            fit = (int)strcspn(p, " ");
+        if (!fit) {                     /* one word wider than the box: */
+            fit = (int)strcspn(p, " "); /* as much of it as fits */
             if (fit >= (int)sizeof(line))
                 fit = (int)sizeof(line) - 1;
+            for (; fit > 1; fit--) {
+                memcpy(line, p, (size_t)fit);
+                line[fit] = 0;
+                if (art_small_width(&L.art, line) <= maxw)
+                    break;
+            }
         }
-        len = fit;
-        memcpy(line, p, (size_t)len);
-        line[len] = 0;
-        art_small_text(&L.art, L.fb, x0 + pad, ty, line, b);
-        p += len;
+        memcpy(line, p, (size_t)fit);
+        line[fit] = 0;
+        if (draw && y + 8 <= y1)
+            art_small_text(&L.art, L.fb, x, y, line, b);
+        p += fit;
         while (*p == ' ')
             p++;
-        ty += 8;
+        y += pitch;
+        lines++;
     }
+    return lines;
+}
+
+/* The selected option's explanation: a darkened box from y to just above
+ * y1, the text word-wrapped inside it. Text too long for it (a long add-on
+ * name on the sight tables page, say) gets narrower margins, then lines a
+ * pixel closer, rather than losing its end. */
+static void draw_box_text_m(const char *text, int y, int y1, float b, int margin)
+{
+    const int pad = 4;
+    int pitch = 8;
+    if (box_layout(text, 0, 0, 0, ART_W - 2 * margin - 2 * pad, 8, b, 0) * 8
+        > y1 - y - pad - 1 && margin > 4) {
+        margin = 4;
+        if (box_layout(text, 0, 0, 0, ART_W - 2 * margin - 2 * pad, 8, b, 0) * 8
+            > y1 - y - pad - 1)
+            pitch = 7;
+    }
+    const int x0 = margin, x1 = ART_W - margin;
+    for (int yy = y; yy < y1; yy++)
+        for (int x = x0; x < x1; x++) {
+            uint32_t c = L.fb[yy * ART_W + x];
+            L.fb[yy * ART_W + x] = 0xff000000u | ((c >> 2) & 0x3f3f3f);
+        }
+    box_layout(text, x0 + pad, y + pad + 1, y1, x1 - x0 - 2 * pad, pitch, b, 1);
 }
 
 static void draw_box_text(const char *text, int y, int y1, float b)
@@ -663,12 +690,18 @@ static void bar(int y, int percent)
 
 static void draw_tables(void)
 {
-    char s[128];
+    char s[256];
     heading("Sight Tables");
     if (L.tables == TB_ASK) {
+        /* (the name: on one line at most, cut with "..." if need be) */
+        char name[sizeof(L.mods[0].label)];
+        snprintf(name, sizeof(name), "%s", L.mods[L.tmod].label);
+        for (char *p = name; *p; p++)
+            *p = (char)toupper((unsigned char)*p);
+        fit_text(name, ART_W - 2 * 4 - 2 * 4);
         snprintf(s, sizeof(s),
-                 "%d OF THE %d MAPS IN %.40s SHIP WITHOUT A SIGHT TABLE (REJECT). ",
-                 L.tn, L.ttotal, L.mods[L.tmod].label);
+                 "%d OF THE %d MAPS IN %s SHIP WITHOUT A SIGHT TABLE (REJECT). ",
+                 L.tn, L.ttotal, name);
         char body[900];
         snprintf(body, sizeof(body), "%s"
                  "DOOM USES IT TO KNOW AT ONCE WHICH MONSTERS CAN'T POSSIBLY SEE "
