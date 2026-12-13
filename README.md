@@ -451,9 +451,24 @@ turning yellow or red when something needs attention:
 | AUDIO | `OK`, or underruns (red: in the last second; yellow: earlier) |
 | THROTTLE | the Pi firmware's flags: under-voltage, throttled, capped (now: red; earlier: yellow) |
 
+Below those, in a smaller font (2x2 screen pixels per font pixel), the
+video lines: everything about the display and how the game is put on it,
+so a photo of the panel says what a screen is doing:
+
+| Line | Meaning |
+|---|---|
+| MONITOR | the display's own name, from its EDID (`UNKNOWN` if it gives none) |
+| OUTPUT | the connector (`HDMI-A-1`, `DSI-1`...) |
+| MODE / NATIVE | the video mode and its exact refresh rate; whether it is the display's preferred mode, and how many it offers (yellow when not: a 4K screen driven at 1080p, or `RDOOM_MODE`) |
+| CLOCK | the mode's pixel clock |
+| ROTATE | the rotation, when not 0 |
+| GAME / RATE | the game's resolution and detail; smooth or classic, and the frame rate aimed for |
+| FIT / SCALE / IMAGE | 4:3 or square pixels; the scale across x down (`INTEGER`, or `BLENDED` for a fractional one); the image's size and position on the screen |
+| PRESENT | buffered or direct scaling, vsync on or off |
+
 The frame that carries a level start (or the intermission's start) is left
 out of FPS and WORST: it does about 10 ms of one-off loading on a Pi 4 while
-the picture stands still, so it isn't stutter you can see. Every 10 seconds the same numbers go to `/tmp/rdoom.log` as one line. The
+the picture stands still, so it isn't stutter you can see. Every 10 seconds the same numbers go to `/tmp/rdoom.log` as one line (the video lines once, at the start, as a `video:` line). The
 panel's font is the project author's own 5x5 design.
 
 ### The display test (`RDOOM_APP=test`)

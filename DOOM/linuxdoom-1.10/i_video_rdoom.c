@@ -45,6 +45,79 @@ static void on_signal (int sig)
 int RDOOM_TranslateKey (int code);
 int RDOOM_MouseButtonBit (int code);
 
+// RDOOM: a scale factor as it reads best: "5", "2.5", "1.33"
+static void ScaleText (char* out, size_t n, int img, int src)
+{
+    if (img % src == 0)
+	snprintf (out, n, "%d", img / src);
+    else
+    {
+	int h = (int)((img * 100LL + src / 2) / src);	// hundredths
+	if (h % 10 == 0)
+	    snprintf (out, n, "%d.%d", h / 100, h / 10 % 10);
+	else
+	    snprintf (out, n, "%d.%02d", h / 100, h % 100);
+    }
+}
+
+// RDOOM: the stats panel's video lines (and the log's): the display, its
+// mode, and how the game is put on it, for telling what a screen does
+// from a photo of the verbose panel
+static void I_VideoLines (const rv_info* info)
+{
+    rst_line	l[RST_MAX_VIDEO];
+    rv_timing	t;
+    char	sx[16], sy[16];
+    int		n = 0, i;
+    const unsigned	white = 0xffffff, grey = 0xaaaaaa, yellow = 0xffd23c;
+
+#define LINE(lab, col, ...) \
+    (l[n].label = lab, l[n].colour = col, \
+     snprintf (l[n].value, sizeof(l[n].value), __VA_ARGS__), n++)
+    rv_get_timing (&t);
+    LINE ("MONITOR", info->monitor[0] ? white : grey, "%s",
+	  info->monitor[0] ? info->monitor : "UNKNOWN");
+    LINE ("OUTPUT", white, "%s", info->connector);
+    // (yellow: not the display's own preferred mode, e.g. a 4K screen
+    // driven at 1080p, or RDOOM_MODE)
+    LINE ("MODE", info->preferred ? white : yellow, "%dX%d %d.%02dHZ",
+	  info->phys_w, info->phys_h, info->refresh_mhz / 1000,
+	  info->refresh_mhz % 1000 / 10);
+    LINE ("NATIVE", info->preferred ? white : yellow, "%s, %d MODE%s",
+	  info->preferred ? "YES" : "NO", info->modes, info->modes == 1 ? "" : "S");
+    if (info->clock_khz)
+	LINE ("CLOCK", white, "%d.%02d MHZ", info->clock_khz / 1000,
+	      info->clock_khz % 1000 / 10);
+    if (info->rotation)
+	LINE ("ROTATE", white, "%d", info->rotation);
+    LINE ("GAME", white, "%dX%d %s", SCREENWIDTH, SCREENHEIGHT,
+	  hires ? "HIGH" : "NORMAL");
+    LINE ("RATE", white, "%s %d", uncapped ? "SMOOTH" : "CLASSIC",
+	  uncapped ? info->refresh_hz : TICRATE);
+    // 4:3 when the image has DOOM's 4:3 shape (tall pixels), else square
+    LINE ("FIT", white, "%s",
+	  info->img_w * 3 == info->img_h * 4 ? "4:3" : "SQUARE PIXELS");
+    ScaleText (sx, sizeof(sx), info->img_w, SCREENWIDTH);
+    ScaleText (sy, sizeof(sy), info->img_h, SCREENHEIGHT);
+    LINE ("SCALE", white, "%.7sX%.7s %s", sx, sy,
+	  info->filtered ? "BLENDED" : "INTEGER");
+    LINE ("IMAGE", white, "%dX%d AT %d,%d", info->img_w, info->img_h,
+	  info->off_x, info->off_y);
+    LINE ("PRESENT", white, "%s, %s", t.buffered ? "BUFFERED" : "DIRECT",
+	  info->vsync ? "VSYNC" : "NO VSYNC");
+#undef LINE
+    rst_set_video (l, n);
+    printf ("video:");
+    for (i = 0; i < n; i++)
+    {
+	const char* c;
+	printf (" %s=", l[i].label);
+	for (c = l[i].value; *c; c++)
+	    putchar (*c == ' ' ? '_' : *c);
+    }
+    printf ("\n");
+}
+
 void I_InitGraphics (void)
 {
     rv_config	cfg;
@@ -82,6 +155,7 @@ void I_InitGraphics (void)
     // RDOOM: stats, judged against the frame rate aimed for (classic
     // mode draws at DOOM's 35 Hz whatever the display's refresh)
     rst_start (rst_level_from_env (), uncapped ? info.refresh_hz : TICRATE);
+    I_VideoLines (&info);
 
     // Mouse only turns, never walks forward/back ("novert"). On by default;
     // RDOOM_NOVERT=0 restores the original behaviour.

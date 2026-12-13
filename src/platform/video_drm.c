@@ -43,6 +43,8 @@ static struct {
     rs_scaler sc;
     uint32_t pal[256];
     char conn_name[32];
+    char monitor[16];           /* from the display's EDID */
+    int modes;
     int buffered;               /* frames go through present_queue */
     const uint32_t *ov;         /* buffered: the overlay, for pq_submit */
     int ow, oh;
@@ -81,6 +83,42 @@ void rv_default_config(rv_config *cfg, int src_w, int src_h)
         cfg->vsync = atoi(e) != 0;
     if ((e = getenv("RDOOM_DRM_DEVICE")) && *e)
         cfg->device = e;
+}
+
+/* The display's name from its EDID (the "monitor name" descriptor), for
+ * the stats panel; "" when it has none. */
+static void read_monitor_name(int fd, drmModeConnector *c, char *out, size_t n)
+{
+    out[0] = 0;
+    drmModeObjectProperties *props =
+        drmModeObjectGetProperties(fd, c->connector_id, DRM_MODE_OBJECT_CONNECTOR);
+    if (!props)
+        return;
+    for (uint32_t i = 0; i < props->count_props && !out[0]; i++) {
+        drmModePropertyRes *p = drmModeGetProperty(fd, props->props[i]);
+        if (!p)
+            continue;
+        if (strcmp(p->name, "EDID") == 0 && (p->flags & DRM_MODE_PROP_BLOB)) {
+            drmModePropertyBlobRes *b = drmModeGetPropertyBlob(fd, (uint32_t)props->prop_values[i]);
+            if (b && b->length >= 128) {
+                const uint8_t *e = b->data;
+                /* four 18-byte descriptors from byte 54; 0xFC: the name */
+                for (int d = 54; d <= 108 && !out[0]; d += 18)
+                    if (!e[d] && !e[d + 1] && e[d + 3] == 0xFC) {
+                        size_t k = 0;
+                        for (int j = d + 5; j < d + 18 && e[j] != 0x0A && k + 1 < n; j++)
+                            out[k++] = (char)(e[j] >= 32 && e[j] < 127 ? e[j] : ' ');
+                        while (k && out[k - 1] == ' ')
+                            k--;
+                        out[k] = 0;
+                    }
+            }
+            if (b)
+                drmModeFreePropertyBlob(b);
+        }
+        drmModeFreeProperty(p);
+    }
+    drmModeFreeObjectProperties(props);
 }
 
 /* Pick a connected connector, preferring DSI (the built-in panel) over
@@ -129,6 +167,8 @@ static int find_output(int fd, drmModeRes *res)
     }
     V.mode = best->modes[m];
     V.conn_id = best->connector_id;
+    V.modes = best->count_modes;
+    read_monitor_name(fd, best, V.monitor, sizeof(V.monitor));
     snprintf(V.conn_name, sizeof(V.conn_name), "%s-%u",
              conn_type_name(best->connector_type), best->connector_type_id);
 
@@ -336,6 +376,14 @@ void rv_get_info(rv_info *info)
     info->off_y = V.sc.off_y;
     info->rotation = V.sc.rotation;
     snprintf(info->connector, sizeof(info->connector), "%s", V.conn_name);
+    long long t = (long long)V.mode.htotal * V.mode.vtotal;
+    info->refresh_mhz = t ? (int)((long long)V.mode.clock * 1000000LL / t)
+                          : (int)V.mode.vrefresh * 1000;
+    info->clock_khz = (int)V.mode.clock;
+    info->preferred = (V.mode.type & DRM_MODE_TYPE_PREFERRED) != 0;
+    info->modes = V.modes;
+    info->vsync = V.vsync;
+    snprintf(info->monitor, sizeof(info->monitor), "%s", V.monitor);
 }
 
 void rv_set_palette(const uint8_t rgb[768])

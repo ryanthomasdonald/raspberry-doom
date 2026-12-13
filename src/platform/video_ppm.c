@@ -101,6 +101,11 @@ void rv_get_info(rv_info *i)
     i->img_w = P.sc.img_w; i->img_h = P.sc.img_h; i->filtered = P.sc.filtered;
     i->rotation = P.sc.rotation;
     snprintf(i->connector, sizeof(i->connector), "FAKE-1");
+    i->refresh_mhz = (P.vsync_hz > 0 ? P.vsync_hz : 60) * 1000;
+    i->preferred = 1;
+    i->modes = 1;
+    i->vsync = P.vsync_hz > 0;
+    snprintf(i->monitor, sizeof(i->monitor), "PPM FILES");
 }
 
 void rv_set_palette(const uint8_t rgb[768])

@@ -29,6 +29,13 @@ typedef struct {
     int img_w, img_h;          /* the image on screen (the player's frame) */
     int filtered;              /* non-integer 4:3, area-filtered */
     char connector[32];
+    /* the mode in detail (the stats panel's video lines) */
+    int refresh_mhz;           /* exactly: 59950 = 59.950 Hz */
+    int clock_khz;             /* pixel clock (0: unknown) */
+    int preferred;             /* the display's preferred (native) mode */
+    int modes;                 /* modes the display offers */
+    int vsync;
+    char monitor[16];          /* its name, from its EDID ("" unknown) */
 } rv_info;
 
 /* Fills in defaults, then applies the environment overrides
