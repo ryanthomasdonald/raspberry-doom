@@ -717,6 +717,13 @@ Experience as a native add-on; and polish.
    benchmark on the user's desktop (i9-14900K, 32 threads): Ancient
    Aliens' 32 tables against the 2019 MacBook Pro's 41:40 and the Pi
    4's ~8 hours.
+   - **Done**: `make windows` (mingw-w64, static, posix threads); a
+     small compatibility layer (src/platform/w32compat) for the engine's
+     few POSIX calls; the child DOOM through CreateProcess and a pipe;
+     cards found by drive letter; the PC kept awake while building. CI
+     builds it on Linux and runs sight-check.sh on windows-latest (the
+     same bytes as the Pi's); releases attach rdoom-sight-windows.zip.
+     The benchmark waits for the user.
 3. **Strafe turning** (the user, on a Pi 4, both details): moving and
    strafing while turning with the mouse shows small hiccups that
    keyboard-only movement doesn't.
@@ -740,6 +747,9 @@ Experience as a native add-on; and polish.
      times on the device (the flip's timestamps, per frame).
 4. **MP3 and OGG music** (minimp3, stb_vorbis: public domain), through
    the same mixer as MUS. SIGIL II's MP3 edition (Buckethead) then plays.
+   - **Done** (the user: SIGIL II's MP3s play and sound right), at -7 dB
+     by default (the user's call: 1 dB of headroom more than first
+     tried). Ogg Opus too (libopusfile), for TGE's music.
 5. **DOOM: The Gallery Experience** (SCUM DOG, GPL-3, a Construct 3
    game set in a remodelled E1M1), as a native add-on in the WADs list
    (not hidden: a fun thing on the side). Nothing of it is in this
@@ -757,6 +767,15 @@ Experience as a native add-on; and polish.
    In stages, each tested before the next: geometry and music first;
    then the art (paintings, pickups, sprites at the right aspect); then
    the gallery mode. All of it in v1.9.0.
+   - **Stage 1 done** (tools/tge, rdoom-tge in C): fetches TGE at a
+     pinned commit with curl and checks each file it reads (SHA-256);
+     the level (Construct 3 boxes) rasterized and traced into a DOOM map
+     (343 sectors, 1940 lines, doors); its music re-wrapped from WebM to
+     Ogg Opus (not re-encoded) with its header gain raised (TGE mixes
+     quietly); `--iwad doom1.wad` makes a standalone IWAD with the
+     shareware's basics. DOOM builds the nodes when a map has none
+     (NanoBSP, MIT, since v1.9.0). CI fetches and builds it, and keeps
+     nothing. Waiting on the user's first look on the Pi.
 6. Boom loose ends: demo insurance, recording Boom-format demos.
 7. Slime trails at linedef-shared points (PrBoom+'s rule, demos exact).
 8. The ThreadSanitizer report (v1.4.0), if seen again.
@@ -764,6 +783,9 @@ Experience as a native add-on; and polish.
    `-Wformat-truncation` warnings; the README restructure (practical and
    fun first, the v1.8.0 screenshots); the "build tables?" page's hint
    over the dimmed badge.
+   - **Done**: the `-Wformat-truncation` warnings (five with today's
+     GCC): paths that don't fit are skipped rather than cut short, and
+     text cut on purpose says so.
 
 **Moved to v2.x.x**: a faster REJECT builder for huge maps (finer work
 per map for many threads). Building the tables on a computer already
@@ -776,7 +798,6 @@ made it fast enough (the user's call, after v1.8.0).
 - The menu's credit band covers 9 rows of another IWAD's title art when
   `doom1.wad` has been deleted: draw the band only on titles that have
   one, or shift it.
-- The two `-Wformat-truncation` warnings (`d_main.c`, `art.c`).
 - Restructure the repo README: practical and fun first (what it is,
   screenshots, quick start, features), technical later.
 

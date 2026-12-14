@@ -1971,7 +1971,8 @@ void M_Drawer (void)
 				
 	    if (i == strlen(messageString+start))
 	    {
-		snprintf(string, sizeof(string), "%s", messageString+start);
+		snprintf(string, sizeof(string), "%.*s", (int)sizeof(string) - 1,
+			 messageString+start);
 		start += i;
 	    }
 				

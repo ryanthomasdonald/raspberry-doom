@@ -1015,8 +1015,9 @@ static void D_SetSaveDir (void)
     if (defaultfile && defaultfile[0] != '/' && getcwd (dir, sizeof(dir)))
     {
 	static char	absdefault[1024];
-	snprintf (absdefault, sizeof(absdefault), "%s/%s", dir, defaultfile);
-	defaultfile = absdefault;
+	if (snprintf (absdefault, sizeof(absdefault), "%s/%s", dir, defaultfile)
+	    < (int)sizeof(absdefault))
+	    defaultfile = absdefault;
     }
 
     D_GameName (name, sizeof(name));

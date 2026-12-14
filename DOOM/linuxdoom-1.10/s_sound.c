@@ -272,8 +272,8 @@ void S_LevelMusic (void)
     if (gameepisode > 5)
     {
 	char name[9];
-	snprintf (name, sizeof(name), "D_E%dM%d", gameepisode, gamemap);
-	if (W_CheckNumForName (name) >= 0)
+	if (snprintf (name, sizeof(name), "D_E%dM%d", gameepisode, gamemap)
+	    < (int)sizeof(name) && W_CheckNumForName (name) >= 0)
 	{
 	    S_ChangeMusicLump (name, true);
 	    nextcleanup = 15;
