@@ -15,6 +15,25 @@ Stages (docs/ROADMAP.md, v1.9.0 item 5):
 3. Gallery mode: artwork cards, pickups and messages, drinks, the gift
    shop, secrets, medals, the results screen, hand skins.
 
+## rdoom-tge: the builder (C)
+
+Needs a C compiler, zlib and curl:
+
+    make -C tools/tge
+    tools/tge/build/rdoom-tge tge.wad
+    rdoom -iwad <an IWAD> -file tge.wad -warp 1 1
+
+It fetches TGE's source zip at the commit it knows (it's kept beside the
+WAD as `doom_tge-31ff8c0.zip`, for the next run; `--zip FILE` uses a copy
+you have), checks each file it reads against the version it knows, and
+writes stage 1 as a PWAD: the level as E1M1 (`tge_map.c`, the same method
+as the prototype below) and its music as D_E1M1. The music is TGE's Opus
+packets re-wrapped from WebM into Ogg (`webm2ogg.c`), not re-encoded; its
+header's output gain is raised so each track peaks near full scale, as
+TGE's are mixed quietly. The rest is a zip reader (zlib), JSON and
+SHA-256. CI (`.github/workflows/rdoom-tge.yml`) fetches TGE and builds
+from it on each change, and keeps nothing.
+
 ## proto/: the geometry, prototyped in Python
 
 `proto/mkmap.py` reads TGE's `layouts/level.json` and writes a PWAD with
@@ -31,5 +50,5 @@ boundaries between regions form one shared graph, whose chains between
 junctions are straightened (Douglas-Peucker) once, so neighbouring
 sectors share the same lines and rotated walls come out straight. TGE
 units are scaled by 2 (its eye height of 22 becomes 44, near DOOM's 41).
-Needs numpy, scipy and Pillow. The builder proper will be C, like
+Needs numpy, scipy and Pillow. The builder proper is C (above), like
 rdoom-sight, so it runs on any computer without Python.

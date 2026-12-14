@@ -182,6 +182,7 @@ typedef struct {
     ogg o;
     uint64_t samples;
     uint64_t discard;           /* samples trimmed off the end */
+    int gain_q8;                /* added to the OpusHead's output gain */
     int started;
     int bad;
 } conv;
@@ -265,8 +266,18 @@ static void walk(conv *c, const uint8_t *p, const uint8_t *end, int depth)
         c->head = priv;
         c->headlen = privlen;
         c->track = curtrack;
-        /* the two header pages */
-        if (put_packet(&c->o, priv, privlen, 0) || flush_page(&c->o, 0x02)) {
+        /* the two header pages; the OpusHead's output gain (Q7.8 dB,
+         * which decoders apply) raised by the caller's */
+        uint8_t head[512];
+        if (privlen > sizeof(head)) {
+            c->bad = 1;
+            return;
+        }
+        memcpy(head, priv, privlen);
+        int g = (int16_t)(head[16] | head[17] << 8) + c->gain_q8;
+        g = g < -32768 ? -32768 : g > 32767 ? 32767 : g;
+        head[16] = (uint8_t)g, head[17] = (uint8_t)((unsigned)g >> 8);
+        if (put_packet(&c->o, head, privlen, 0) || flush_page(&c->o, 0x02)) {
             c->bad = 1;
             return;
         }
@@ -279,7 +290,7 @@ static void walk(conv *c, const uint8_t *p, const uint8_t *end, int depth)
     }
 }
 
-uint8_t *webm_to_ogg_opus(const uint8_t *data, size_t len, size_t *out_len)
+uint8_t *webm_to_ogg_opus(const uint8_t *data, size_t len, int gain_q8, size_t *out_len)
 {
     static int crc_ready;
     if (!crc_ready) {
@@ -289,6 +300,7 @@ uint8_t *webm_to_ogg_opus(const uint8_t *data, size_t len, size_t *out_len)
     conv c;
     memset(&c, 0, sizeof(c));
     c.o.serial = 0x52444f4d;    /* "RDOM" */
+    c.gain_q8 = gain_q8;
     if (len < 4 || uint_be(data, 4) != ID_EBML)
         return NULL;
     walk(&c, data, data + len, 0);

@@ -49,3 +49,4 @@ __pycache__/
 
 # rdoom-sight builds
 /tools/rdoom-sight/build/
+/tools/tge/build/
