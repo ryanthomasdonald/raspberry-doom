@@ -11,7 +11,10 @@ BIN="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 W="$(mktemp -d)"
 trap 'rm -rf "$W"' EXIT
-sum() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+# (the same lines everywhere: Git Bash's sha256sum marks files binary,
+# "hash *name", where others write "hash  name")
+sum() { { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; } \
+	| sed 's/ [*]/  /'; }
 fail=0
 PY=$(command -v python3 || command -v python)
 
