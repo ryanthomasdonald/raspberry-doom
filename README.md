@@ -415,6 +415,7 @@ partition, which the menu edits and DOOM rewrites when you quit.
 | `RDOOM_MUSIC` | `1` (default) = music on; `0` = off (effects stay on) |
 | `RDOOM_SOUNDFONT` | empty (default) = the first `.sf2` in `SoundFonts/` other than the bundled `TimGM6mb.sf2`, else `TimGM6mb.sf2`; or a file name such as `SC-55.sf2` |
 | `RDOOM_MUSIC_GAIN` | music level in dB relative to normal (default `0`), for louder or quieter soundfonts (the menu's Audio page keeps one per soundfont, in `rdoom/soundfont-levels.txt`) |
+| `RDOOM_STREAM_GAIN` | the level of recorded music (MP3/OGG song lumps, such as SIGIL II's MP3 edition) in dB relative to normal, -12 to 6 (default `0`; the Audio page's MP3/OGG LEVEL) |
 | `RDOOM_MUSIC_REVERB` | `1` (default) = synthesiser reverb and chorus; `0` = dry |
 | `RDOOM_MUSIC_REVERB_LEVEL` | reverb amount in percent, `0`-`100` (default `50`) |
 | `RDOOM_DISPLAY_WAIT` | seconds to wait for the display driver at startup (default 10) |

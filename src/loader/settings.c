@@ -70,6 +70,10 @@ static setting AUDIO[] = {
     { "MUSIC LEVEL", "RDOOM_MUSIC_GAIN", OPT_RANGE, 0, NULL, NULL, -12, 12, 1, 1, " DB", 0, 0, 0, 0, NULL },
     { "REVERB", "RDOOM_MUSIC_REVERB", OPT_CHOICE, 2, ON_OFF_V, ON_OFF_N, 0, 0, 0, 0, NULL, 0, 0, 0, 0, NULL },
     { "REVERB AMOUNT", "RDOOM_MUSIC_REVERB_LEVEL", OPT_RANGE, 0, NULL, NULL, 0, 100, 10, 0, "%", 50, 3, 0, 0, NULL },
+    /* recorded music (MP3/OGG lumps, e.g. SIGIL II's MP3 edition): its own
+     * level, as no soundfont is involved; up to +6 dB, where SIGIL II's
+     * loudest moment reaches full scale at the top of the music slider */
+    { "MP3/OGG LEVEL", "RDOOM_STREAM_GAIN", OPT_RANGE, 0, NULL, NULL, -12, 6, 1, 1, " DB", 0, 0, 0, 0, NULL },
 };
 
 /* (followed on the page by the keys and mouse buttons: bindings.c) */

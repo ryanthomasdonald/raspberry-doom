@@ -74,9 +74,9 @@ tests/test_mus: tests/test_mus.c platform/mus.c platform/mus.h
 # Render a music lump to WAV with the game's music code (host tool)
 FLUID_CFLAGS = $(shell $(PKG_CONFIG) --cflags fluidsynth)
 FLUID_LIBS   = $(shell $(PKG_CONFIG) --libs fluidsynth)
-musrender: tools/musrender.c platform/music.c platform/mus.c platform/mixer.c platform/*.h
+musrender: tools/musrender.c platform/music.c platform/stream.c platform/mus.c platform/mixer.c platform/*.h
 	$(CC) $(CFLAGS) -Iplatform $(FLUID_CFLAGS) -o $@ tools/musrender.c \
-		platform/music.c platform/mus.c platform/mixer.c $(FLUID_LIBS) -lm -lpthread
+		platform/music.c platform/stream.c platform/mus.c platform/mixer.c $(FLUID_LIBS) -lm -lpthread
 
 # display-test against the fake PPM "panel" instead of DRM
 tests/display-test-ppm: display-test/main.c platform/scale.c platform/video_ppm.c platform/present_queue.c platform/input_evdev.c platform/*.h
