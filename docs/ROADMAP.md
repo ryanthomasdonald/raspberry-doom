@@ -785,7 +785,12 @@ Experience as a native add-on; and polish.
    over the dimmed badge.
    - **Done**: the `-Wformat-truncation` warnings (five with today's
      GCC): paths that don't fit are skipped rather than cut short, and
-     text cut on purpose says so.
+     text cut on purpose says so. The credit band: cleared only on a
+     title that has one (the shareware's: its first and last rows dark);
+     on others the line goes over the art with a shadow. The "build
+     tables?" hint: a long hint moves left, clear of the badge.
+   - Also: maps without BSP nodes count as needing a sight table in the
+     menu (DOOM builds their nodes, then their table, since v1.9.0).
 
 **Moved to v2.x.x**: a faster REJECT builder for huge maps (finer work
 per map for many threads). Building the tables on a computer already
@@ -795,9 +800,6 @@ made it fast enough (the user's call, after v1.8.0).
 
 ## v1.x.y patches (whenever convenient)
 
-- The menu's credit band covers 9 rows of another IWAD's title art when
-  `doom1.wad` has been deleted: draw the band only on titles that have
-  one, or shift it.
 - Restructure the repo README: practical and fun first (what it is,
   screenshots, quick start, features), technical later.
 

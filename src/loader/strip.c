@@ -136,13 +136,39 @@ static void draw_text(uint32_t *pic, int x, int y, const char *s, const uint32_t
     }
 }
 
+/* Has the picture a dark band at the bottom (the shareware title's, with
+ * id's credit line in it)? Its first and last rows are dark through (the
+ * letters are between them); art there wouldn't be. */
+static int dark_row(const uint32_t *pic, int y)
+{
+    int light = 0;
+    for (int x = 0; x < ART_W; x++) {
+        uint32_t c = pic[y * ART_W + x];
+        light += (((c >> 16) & 255) * 3 + ((c >> 8) & 255) * 6 + (c & 255)) / 10 > 48;
+    }
+    return light <= ART_W / 32;
+}
+
+static int has_band(const uint32_t *pic)
+{
+    return dark_row(pic, STRIP_Y0) && dark_row(pic, ART_H - 1);
+}
+
 void strip_draw(uint32_t *pic, const char *s)
 {
     static const uint32_t gold[4] = { GOLD, GOLD_O, GOLD_D, GOLD_DD };
-    for (int y = STRIP_Y0; y < ART_H; y++)
-        for (int x = 0; x < ART_W; x++)
-            pic[y * ART_W + x] = 0;
-    draw_text(pic, (ART_W - strip_width(s)) / 2, LETTER_Y, s, gold, 0);
+    static const uint32_t black[4] = { 0, 0, 0, 0 };
+    int x = (ART_W - strip_width(s)) / 2;
+    if (has_band(pic))
+        for (int y = STRIP_Y0; y < ART_H; y++)
+            for (int i = 0; i < ART_W; i++)
+                pic[y * ART_W + i] = 0;
+    else
+        /* another IWAD's title (Ultimate DOOM's, DOOM II's) has art
+         * there: the line goes over it with a shadow, the art kept */
+        for (int d = 0; d < 3; d++)
+            draw_text(pic, x + (d != 1), LETTER_Y + (d != 0), s, black, 0);
+    draw_text(pic, x, LETTER_Y, s, gold, 0);
 }
 
 /* ------------------------------------------------------------- the badge */

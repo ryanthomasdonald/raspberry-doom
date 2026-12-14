@@ -25,7 +25,9 @@
 int strip_width(const char *s);
 
 /* Clear the band of the 320x200 0xRRGGBB picture and draw s centred in
- * it. "\x01" in s is a bullet, "\x02" the copyright sign. */
+ * it. "\x01" in s is a bullet, "\x02" the copyright sign. A picture
+ * without a dark band there (other IWADs' titles) keeps its art: s goes
+ * over it, with a shadow. */
 void strip_draw(uint32_t *pic, const char *s);
 
 /* The badge in the bottom-right corner, where the title has id's logo:

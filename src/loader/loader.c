@@ -351,7 +351,10 @@ static void heading(const char *s)
 static void hint(const char *s)
 {
     int w = art_small_width(&L.art, s);
-    art_small_text(&L.art, L.fb, (ART_W - w) / 2, 180, s, 0.85f);
+    int x = (ART_W - w) / 2;
+    if (x + w > BADGE_X0 - 4)           /* (a long one: clear of the badge) */
+        x = BADGE_X0 - 4 - w > 4 ? BADGE_X0 - 4 - w : 4;
+    art_small_text(&L.art, L.fb, x, 180, s, 0.85f);
 }
 
 static void small_centred(const char *s, int y, float b)
