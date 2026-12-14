@@ -707,12 +707,25 @@ Experience as a native add-on; and polish.
    4's ~8 hours.
 3. **Strafe turning** (the user, on a Pi 4, both details): moving and
    strafing while turning with the mouse shows small hiccups that
-   keyboard-only movement doesn't. Likely: the view turns every frame
-   (60 Hz) while the position moves per tic (35 Hz) along the angle of
-   that tic and is interpolated in straight lines, so a curving path
-   kinks at tic boundaries (1 or 2 frames per tic). Reproduce on the
-   host with scripted input, log the camera per frame, fix (display
-   only: demos stay exact), and show the jumps gone in the same log.
+   keyboard-only movement doesn't.
+   - **Done** (measured on the host with RDOOM_FAKEINPUT/RDOOM_VIEWLOG):
+     the tic fraction is measured from the tic on screen (a frame could
+     go back almost a tic); a height jump no longer stops a thing's
+     movement across from being smoothed; the mouse is shared out between
+     tics by time (a steady turn came as -472, -472, -232... per tic, now
+     -400 +-8); the console player's path is drawn as a curve through the
+     tics' positions. The path's bend from frame to frame: 1.11 -> 0.07
+     degrees at ~100 deg/s of turning, 2.83 -> 0.15 at ~250.
+   - **Still seen on the Pi** (the user, v1.8.0-3 test image: E1M3's toxic
+     horseshoe, strafe-turning around the brown corner by the blue door):
+     the whole frame jumps, only while the mouse turns, more with faster
+     turns. On hold (not game-breaking). Most likely frame timing on the
+     device (a frame shown a refresh late, or two in quick succession,
+     which only turning makes visible): the host's simulated display is
+     perfectly regular. To check when next playing: WORST in the verbose
+     panel at the moment of a hiccup (about 33 ms = a missed refresh), and
+     the same spot with buffered scaling off. Then measure presentation
+     times on the device (the flip's timestamps, per frame).
 4. **MP3 and OGG music** (minimp3, stb_vorbis: public domain), through
    the same mixer as MUS. SIGIL II's MP3 edition (Buckethead) then plays.
 5. **DOOM: The Gallery Experience** (SCUM DOG, GPL-3, a Construct 3
