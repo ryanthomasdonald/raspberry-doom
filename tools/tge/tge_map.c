@@ -43,7 +43,7 @@ static const jnode *find_layer(const jnode *l, const char *name)
     return NULL;
 }
 
-static int load_boxes(const jnode *level, box_t **out, double *px, double *py)
+static int load_boxes(const jnode *level, const char *want, box_t **out, double *px, double *py)
 {
     const jnode *top = json_at(json_get(level, "layers"), 0);
     int n = 0, cap = 0;
@@ -64,7 +64,7 @@ static int load_boxes(const jnode *level, box_t **out, double *px, double *py)
                 *px = json_getnum(w, "x", 0);
                 *py = json_getnum(w, "y", 0);
             }
-            if (strcmp(type, "Ground"))
+            if (strcmp(type, want))
                 continue;
             if (n == cap) {
                 cap = cap ? cap * 2 : 256;
@@ -220,9 +220,25 @@ static const char *box_flat(const tge_textures *tx, const box_t *b, int top)
 
 typedef struct {
     int floor, ceil;            /* DOOM units */
-    int ftex, ctex;             /* the boxes giving them (-1 none; -2 sky) */
+    int ftex, ctex;             /* their flats (with textures: which; else the
+                                 * boxes giving them) (-1 none; -2 sky) */
     int door;                   /* 0, or which door */
+    int fbox, cbox;             /* the boxes giving them (not in the key) */
 } cellkey_t;
+
+/* a flat's name as a number (the same name, the same number) */
+static int flat_id(const char *name)
+{
+    static const char *seen[1024];
+    static int n;
+    for (int i = 0; i < n; i++)
+        if (!strcmp(seen[i], name))
+            return i;
+    if (n == 1024)
+        return 1023;
+    seen[n] = name;
+    return n++;
+}
 
 typedef struct {
     cellkey_t k;
@@ -471,7 +487,7 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
 {
     box_t *boxes = NULL;
     double px, py;
-    int nb = load_boxes(level, &boxes, &px, &py);
+    int nb = load_boxes(level, "Ground", &boxes, &px, &py);
     memset(out, 0, sizeof(*out));
     if (nb <= 0 || isnan(px)) {
         fprintf(stderr, "tge: the level has no boxes or no player start\n");
@@ -568,8 +584,14 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
             memset(k, 0, sizeof(*k));
             continue;                   /* solid */
         }
-        k->ftex = g.floorbox[i];
-        k->ctex = sky ? -2 : g.ceilbox[i];
+        k->fbox = g.floorbox[i];
+        k->cbox = sky ? -2 : g.ceilbox[i];
+        k->ftex = k->fbox;
+        k->ctex = k->cbox;
+        if (tx) {                       /* (one sector per look, not per box) */
+            k->ftex = k->fbox >= 0 ? flat_id(box_flat(tx, &boxes[k->fbox], 1)) : -1;
+            k->ctex = k->cbox >= 0 ? flat_id(box_flat(tx, &boxes[k->cbox], 0)) : k->cbox;
+        }
         k->door = g.door[i];
     }
     /* sectors: the connected cells of one key (flood fill) */
@@ -765,14 +787,121 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
                 }
             }
 
+    /* the art on the walls (the "Overlay" boxes: a picture on one side
+     * face): each a line of its own, just in front of its face, in the
+     * room's sector on both sides, the picture its see-through middle
+     * texture at the face's size */
+    int ndecals = 0, nskipped = 0;
+    if (tx && tx->decal) {
+        box_t *ov = NULL;
+        double qx, qy;
+        int no = load_boxes(level, "Overlay", &ov, &qx, &qy);
+        for (int i = 0; i < no; i++) {
+            const box_t *b = &ov[i];
+            static const int sides[4] = { F_LEFT, F_RIGHT, F_TOP, F_BOTTOM };
+            for (int f = 0; f < 4; f++) {
+                double sid = b->face[sides[f]];
+                if (sid < 0)
+                    continue;
+                /* the face: an edge of the box's rectangle, its normal */
+                double u0 = -b->ox * b->w, u1 = (1 - b->ox) * b->w;
+                double w0 = -b->oy * b->h, w1 = (1 - b->oy) * b->h;
+                double a[2], e[2], ln[2];
+                switch (sides[f]) {
+                  case F_LEFT:  a[0] = u0, a[1] = w0, e[0] = u0, e[1] = w1, ln[0] = -1, ln[1] = 0; break;
+                  case F_RIGHT: a[0] = u1, a[1] = w0, e[0] = u1, e[1] = w1, ln[0] = 1, ln[1] = 0; break;
+                  case F_TOP:   a[0] = u0, a[1] = w0, e[0] = u1, e[1] = w0, ln[0] = 0, ln[1] = -1; break;
+                  default:      a[0] = u0, a[1] = w1, e[0] = u1, e[1] = w1, ln[0] = 0, ln[1] = 1; break;
+                }
+                double co = cos(b->a), si = sin(b->a);
+                double A[2] = { b->x + a[0] * co - a[1] * si, b->y + a[0] * si + a[1] * co };
+                double E[2] = { b->x + e[0] * co - e[1] * si, b->y + e[0] * si + e[1] * co };
+                double n[2] = { ln[0] * co - ln[1] * si, ln[0] * si + ln[1] * co };
+                double len = hypot(E[0] - A[0], E[1] - A[1]), zh = b->z1 - b->z0;
+                if (len < 1 || zh < 1)
+                    continue;
+                /* just in front of the face, all of it in one sector */
+                int s = 0;
+                double off = 0;
+                for (int t = 0; t < 8 && !s; t++) {
+                    off = 1.0 + t;
+                    int got[3];
+                    for (int k = 0; k < 3; k++) {
+                        double f2 = k == 0 ? 0.02 : k == 1 ? 0.5 : 0.98;
+                        double x = A[0] + (E[0] - A[0]) * f2 + n[0] * off;
+                        double y = A[1] + (E[1] - A[1]) * f2 + n[1] * off;
+                        int cx = (int)floor(x) - g.x0, cy = (int)floor(y) - g.y0;
+                        got[k] = cx < 0 || cy < 0 || cx >= g.W || cy >= g.H ? 0 : lab[cy * g.W + cx];
+                    }
+                    if (got[0] && got[0] == got[1] && got[1] == got[2])
+                        s = got[0];
+                    /* (or across sectors of the same heights: drawn the same) */
+                    else if (got[0] && got[1] && got[2]) {
+                        const cellkey_t *k0 = &sec[got[0] - 1].k, *k1 = &sec[got[1] - 1].k,
+                                        *k2 = &sec[got[2] - 1].k;
+                        if (k0->floor == k1->floor && k1->floor == k2->floor && k0->ceil == k1->ceil
+                            && k1->ceil == k2->ceil && !k0->door && !k1->door && !k2->door)
+                            s = got[1];
+                    }
+                }
+                const char *tex = s ? tx->decal(sid, (int)lrint(len * SCALE),
+                                               (int)lrint(zh * SCALE), tx->ctx) : NULL;
+                if (!tex) {
+                    nskipped++;
+                    continue;
+                }
+                /* DOOM's coordinates (y up); the line's right side (its
+                 * front) toward the room */
+                int x1 = (int)lrint((A[0] + n[0] * off) * SCALE), y1 = (int)lrint(-(A[1] + n[1] * off) * SCALE);
+                int x2 = (int)lrint((E[0] + n[0] * off) * SCALE), y2 = (int)lrint(-(E[1] + n[1] * off) * SCALE);
+                if ((double)(x2 - x1) * n[1] + (double)(y2 - y1) * n[0] < 0) {
+                    int t = x1; x1 = x2; x2 = t;
+                    t = y1; y1 = y2; y2 = t;
+                }
+                put16(&V, x1);
+                put16(&V, y1);
+                put16(&V, x2);
+                put16(&V, y2);
+                put16(&LD, nverts);
+                put16(&LD, nverts + 1);
+                nverts += 2;
+                put16(&LD, 4 | 128);            /* two-sided, not on the automap */
+                put16(&LD, 0);
+                put16(&LD, 0);
+                put16(&LD, nsides);
+                put16(&LD, nsides + 1);
+                /* its top at the face's: the middle texture hangs from
+                 * the ceiling, moved by the row offset */
+                put16(&SD, 0);
+                put16(&SD, (int)lrint(b->z1 * SCALE) - sec[s - 1].k.ceil);
+                put8s(&SD, "-");
+                put8s(&SD, "-");
+                put8s(&SD, tex);
+                put16(&SD, s - 1);
+                put16(&SD, 0);
+                put16(&SD, 0);
+                put8s(&SD, "-");
+                put8s(&SD, "-");
+                put8s(&SD, "-");
+                put16(&SD, s - 1);
+                nsides += 2;
+                nlines++;
+                ndecals++;
+            }
+        }
+        free(ov);
+    }
+    out->decals = ndecals;
+    out->decals_skipped = nskipped;
+
     /* the sectors */
     for (int s = 0; s < nsec; s++) {
         const cellkey_t *k = &sec[s].k;
         const char *ff = "FLOOR4_8", *cf = "CEIL3_5";
         if (tx) {
-            ff = k->ftex >= 0 ? box_flat(tx, &boxes[k->ftex], 1) : tx->flat_default;
+            ff = k->fbox >= 0 ? box_flat(tx, &boxes[k->fbox], 1) : tx->flat_default;
             cf = k->door ? box_flat(tx, &boxes[door_box[k->door]], 0)
-               : k->ctex >= 0 ? box_flat(tx, &boxes[k->ctex], 0) : tx->flat_default;
+               : k->cbox >= 0 ? box_flat(tx, &boxes[k->cbox], 0) : tx->flat_default;
         }
         if (k->ctex == -2 && !k->door)
             cf = "F_SKY1";

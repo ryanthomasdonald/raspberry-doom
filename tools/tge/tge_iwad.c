@@ -90,13 +90,10 @@ static void make_name(char out[9], char prefix, const char *name)
     n[k] = 0;
     for (int i = 1; is_taken(n) && i < 1000; i++) {
         char t[32];
-        snprintf(t, sizeof(t), "%c%.4s%03d", prefix, name, i);
+        snprintf(t, sizeof(t), "%.4s%03d", n, i);     /* (n: upper case already) */
         memcpy(n, t, 8);
         n[8] = 0;
     }
-    for (char *c = n; *c; c++)
-        if (*c >= 'a' && *c <= 'z')
-            *c -= 32;
     take(n);
     memcpy(out, n, 9);
 }
@@ -201,6 +198,60 @@ static void ob8s(obuf *b, const char *s)
     char n[8] = { 0 };
     memcpy(n, s, strlen(s) < 8 ? strlen(s) : 8);
     ob_put(b, n, 8);
+}
+
+/* ---- what's made: patches, and TEXTURE1 entries of one patch each ---- */
+
+static obuf mine;               /* the entries */
+static lump *patches;
+static int npatches, ntexout, npat_base;     /* (npat_base: DOOM's PNAMES) */
+
+static int pow2_at_least(int v);
+
+/* a texture of one patch, w x h (the texture as wide as the patch, or
+ * wider: tw) */
+static void add_texture(const char *name, const char *pname, uint8_t *pd, size_t plen,
+                        int w, int h, int tw)
+{
+    (void)w;
+    patches[npatches++] = L(pname, pd, plen);
+    ob8s(&mine, name);
+    ob32(&mine, 0);
+    ob16(&mine, tw);
+    ob16(&mine, h);
+    ob32(&mine, 0);
+    ob16(&mine, 1);
+    ob16(&mine, 0);
+    ob16(&mine, 0);
+    ob16(&mine, npat_base + npatches - 1);
+    ob16(&mine, 1);
+    ob16(&mine, 0);
+    ntexout++;
+}
+
+/* the art on a wall: its picture at w x h, see-through where it is */
+static const char *decal_name(double sid, int w, int h, void *ctx)
+{
+    (void)ctx;
+    int i = type_of(sid);
+    if (i < 0 || !pics[i].img.rgba || w < 1 || h < 1 || w > 2048 || h > 382)
+        return NULL;
+    static char names[512][9];
+    static int n;
+    if (n == 512)
+        return NULL;
+    char *tn = names[n++], pn[9];
+    make_name(tn, 'A', tge_types[i].name);
+    make_name(pn, 'Q', tge_types[i].name);
+    uint8_t *mask, *ix = art_index_to(pics[i].img.rgba, pics[i].img.w, pics[i].img.h, w, h, &mask);
+    size_t plen;
+    uint8_t *pd = art_patch(ix, mask, w, h, 0, 0, &plen);
+    free(ix);
+    free(mask);
+    /* (DOOM wraps a texture's columns at a power of two: the texture is
+     * one, its picture as wide as the line, so the rest never shows) */
+    add_texture(tn, pn, pd, plen, w, h, pow2_at_least(w));
+    return tn;
 }
 
 /* ---- the IWAD ---- */
@@ -327,7 +378,9 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
     }
 
     /* 5. the level, its textures named by the faces */
-    tge_textures tx = { wall_name, flat_name, NULL, NULL, NULL };
+    npat_base = (int)le32(pnames->data);
+    patches = malloc(sizeof(lump) * (TGE_NTYPES + 1 + 512));
+    tge_textures tx = { wall_name, flat_name, decal_name, NULL, NULL, NULL };
     int iwall = -1;
     for (int i = 0; i < TGE_NTYPES; i++)
         if (!strcmp(tge_types[i].name, "Wallpaper") && pics[i].img.rgba)
@@ -339,11 +392,9 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
 
     /* 6. the textures and flats it uses, and the sky */
     obuf T = { 0 }, P = { 0 };
-    int ntexout = 0, npat = (int)le32(pnames->data);
-    lump *patches = malloc(sizeof(lump) * (TGE_NTYPES + 1)), *flats = malloc(sizeof(lump) * TGE_NTYPES);
-    int npatches = 0, nflats = 0;
-    /* (TEXTURE1's entries are written after DOOM's, below: gather ours) */
-    obuf mine = { 0 };
+    int npat = npat_base;
+    lump *flats = malloc(sizeof(lump) * TGE_NTYPES);
+    int nflats = 0;
     int sky = -1;
     for (int i = 0; i < TGE_NTYPES; i++)
         if (!strcmp(tge_types[i].name, "Sky") && pics[i].img.rgba)
@@ -374,21 +425,8 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
             size_t plen;
             uint8_t *pd = art_patch(ix, NULL, W, H, 0, 0, &plen);
             free(ix);
-            const char *pname = is_sky ? "PTGESKY" : pics[i].patch;
-            patches[npatches++] = L(pname, pd, plen);
-            /* its texture: that one patch */
-            ob8s(&mine, is_sky ? "SKY1" : pics[i].wall);
-            ob32(&mine, 0);
-            ob16(&mine, W);
-            ob16(&mine, H);
-            ob32(&mine, 0);
-            ob16(&mine, 1);
-            ob16(&mine, 0);
-            ob16(&mine, 0);
-            ob16(&mine, npat + npatches - 1);
-            ob16(&mine, 1);
-            ob16(&mine, 0);
-            ntexout++;
+            add_texture(is_sky ? "SKY1" : pics[i].wall, is_sky ? "PTGESKY" : pics[i].patch,
+                        pd, plen, W, H, W);
         }
         if (pics[i].used_flat && !is_sky) {
             /* a flat: square, a power of two (64 to 1024), at 2x */
@@ -465,7 +503,8 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
     w[nw++] = L("BLOCKMAP", NULL, 0);
     w[nw++] = L("D_E1M1", ogg, olen);
     int rc = write_wad(out, "IWAD", w, nw);
-    printf("rdoom-tge: %d textures, %d flats, %d patches of TGE's\n", ntexout, nflats, npatches);
+    printf("rdoom-tge: %d textures (%d pictures on walls; %d not placed), %d flats\n",
+           ntexout, m->decals, m->decals_skipped, nflats);
     free(w);
     free(l);
     return rc;

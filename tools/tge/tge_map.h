@@ -26,6 +26,7 @@ typedef struct {
     uint8_t *things, *linedefs, *sidedefs, *vertexes, *sectors;
     size_t nthings, nlinedefs, nsidedefs, nvertexes, nsectors;  /* bytes */
     int lines, sectors_n, vertices, doors;                      /* counts */
+    int decals, decals_skipped;     /* the art on the walls: placed, not */
 } tge_map;
 
 /* Textures: the names for a face's Construct 3 object type (its sid), or
@@ -33,6 +34,9 @@ typedef struct {
 typedef struct {
     const char *(*wall)(double sid, void *ctx);
     const char *(*flat)(double sid, void *ctx);
+    /* the art on a wall: a texture of the face's picture at w x h (DOOM
+     * units), or NULL; NULL: no art */
+    const char *(*decal)(double sid, int w, int h, void *ctx);
     void *ctx;
     const char *wall_default, *flat_default;
 } tge_textures;
