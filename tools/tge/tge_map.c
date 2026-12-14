@@ -24,6 +24,7 @@ enum { F_BACK, F_FRONT, F_LEFT, F_RIGHT, F_TOP, F_BOTTOM };
 typedef struct {
     int layer;
     const char *tags;
+    const char *what;           /* its instance variable "type" ("cheese"...) */
     double x, y, w, h, a, ox, oy, z0, z1;
     double face[6];             /* the faces' object types (sid; -1: not drawn) */
 } box_t;
@@ -75,6 +76,7 @@ static int load_boxes(const jnode *level, const char *want, box_t **out, double 
             box_t *x = &b[n++];
             x->layer = L;
             x->tags = json_getstr(in, "tags", "");
+            x->what = json_getstr(json_get(in, "instanceVariables"), "type", "");
             x->x = json_getnum(w, "x", 0);
             x->y = json_getnum(w, "y", 0);
             x->w = json_getnum(w, "width", 0);
@@ -145,7 +147,9 @@ static void put_floor(grid_t *g, int i, const box_t *b, void *idx)
 
 static void put_wall(grid_t *g, int i, const box_t *b, void *idx)
 {
-    if (b->z0 <= g->floor[i] + 4) {     /* on the ground: raises the floor */
+    /* on the ground, or with no floor under it (TGE's pedestals and
+     * shelves stand on nothing): raises the floor */
+    if (g->floor[i] <= NEG || b->z0 <= g->floor[i] + 4) {
         if (b->z1 > g->floor[i]) {
             g->floor[i] = b->z1;
             g->floorbox[i] = *(int *)idx;
@@ -893,6 +897,41 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
     }
     out->decals = ndecals;
     out->decals_skipped = nskipped;
+
+    /* the objects (the "Billboard" boxes: a picture always turned to the
+     * viewer, as DOOM's sprites are): things, on the floor of the sector
+     * they're in, their picture as high above it as TGE's */
+    if (tx && tx->thing) {
+        box_t *bb = NULL;
+        double qx, qy;
+        int no = load_boxes(level, "Billboard", &bb, &qx, &qy);
+        for (int i = 0; i < no; i++) {
+            const box_t *b = &bb[i];
+            double sid = -1;
+            for (int f = 0; f < 6 && sid < 0; f++)
+                sid = b->face[f];
+            /* (its middle) */
+            double cx = b->x + (0.5 - b->ox) * b->w * cos(b->a) - (0.5 - b->oy) * b->h * sin(b->a);
+            double cy = b->y + (0.5 - b->ox) * b->w * sin(b->a) + (0.5 - b->oy) * b->h * cos(b->a);
+            int gx = (int)floor(cx) - g.x0, gy = (int)floor(cy) - g.y0;
+            int s = gx < 0 || gy < 0 || gx >= g.W || gy >= g.H ? 0 : lab[gy * g.W + gx];
+            int type = sid >= 0 && s ? tx->thing(sid, (int)lrint(fmax(b->w, b->h) * SCALE),
+                                                 (int)lrint((b->z1 - b->z0) * SCALE),
+                                                 (int)lrint(b->z0 * SCALE) - sec[s - 1].k.floor,
+                                                 b->what, tx->ctx) : -1;
+            if (type < 0) {
+                out->things_skipped++;
+                continue;
+            }
+            put16(&TH, (int)lrint(cx * SCALE));
+            put16(&TH, (int)lrint(-cy * SCALE));
+            put16(&TH, 0);
+            put16(&TH, type);
+            put16(&TH, 7);
+            out->objects++;
+        }
+        free(bb);
+    }
 
     /* the sectors */
     for (int s = 0; s < nsec; s++) {

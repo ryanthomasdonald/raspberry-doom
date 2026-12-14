@@ -254,6 +254,66 @@ static const char *decal_name(double sid, int w, int h, void *ctx)
     return tn;
 }
 
+/* ---- the objects: things of DEHEXTRA's spare numbers, a sprite frame
+ * each (SP00A0, SP00B0...: DEHEXTRA's spare sprites) ---- */
+
+#define MAXOBJ 100              /* (DEHEXTRA's spare things: 151 to 250) */
+#define OBJ_ID 15000            /* their map numbers: 15000... */
+
+typedef struct {
+    double sid;
+    int w, h, dz, pickup;
+} objkind;
+
+static objkind objs[MAXOBJ];
+static int nobjs;
+static lump sprites[MAXOBJ];
+static obuf deh;                /* the DEHACKED lump */
+
+static int thing_type(double sid, int w, int h, int dz, const char *what, void *ctx)
+{
+    (void)ctx;
+    int pickup = what && *what;
+    for (int k = 0; k < nobjs; k++)
+        if (objs[k].sid == sid && objs[k].w == w && objs[k].h == h && objs[k].dz == dz
+            && objs[k].pickup == pickup)
+            return OBJ_ID + k;
+    int i = type_of(sid);
+    if (i < 0 || !pics[i].img.rgba || nobjs == MAXOBJ || w < 1 || h < 1 || h > 382)
+        return -1;
+    int k = nobjs++;
+    objs[k] = (objkind){ sid, w, h, dz, pickup };
+    /* its sprite: the picture at w x h, standing dz above the floor */
+    uint8_t *mask, *ix = art_index_to(pics[i].img.rgba, pics[i].img.w, pics[i].img.h, w, h, &mask);
+    size_t plen;
+    uint8_t *pd = art_patch(ix, mask, w, h, w / 2, h + dz, &plen);
+    free(ix);
+    free(mask);
+    char name[9] = { 'S', 'P', (char)('0' + k / 26 / 10), (char)('0' + k / 26 % 10),
+                     (char)('A' + k % 26), '0', 0 };
+    sprites[k] = L(name, pd, plen);
+    /* its thing and frame */
+    char t[512];
+    snprintf(t, sizeof(t),
+             "Thing %d (%s)\n"
+             "ID # = %d\n"
+             "Initial frame = %d\n"
+             "Width = %d\n"
+             "Height = %d\n"
+             "Hit points = 1000\n"
+             "Mass = 100\n"
+             "Bits = 0\n\n"
+             "Frame %d\n"
+             "Sprite number = %d\n"
+             "Sprite subnumber = %d\n"
+             "Duration = -1\n"
+             "Next frame = 0\n\n",
+             151 + k, tge_types[i].name, OBJ_ID + k, 1089 + k, (w / 2) << 16, h << 16,
+             1089 + k, 145 + k / 26, k % 26);
+    ob_put(&deh, t, strlen(t));
+    return OBJ_ID + k;
+}
+
 /* ---- the IWAD ---- */
 
 int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen,
@@ -380,7 +440,12 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
     /* 5. the level, its textures named by the faces */
     npat_base = (int)le32(pnames->data);
     patches = malloc(sizeof(lump) * (TGE_NTYPES + 1 + 512));
-    tge_textures tx = { wall_name, flat_name, decal_name, NULL, NULL, NULL };
+    static const char head[] = "Patch File for DeHackEd v3.0\n"
+        "# DOOM: The Gallery Experience's objects (rdoom-tge)\n"
+        "Doom version = 19\nPatch format = 6\n\n";
+    ob_put(&deh, head, sizeof(head) - 1);
+    tge_textures tx = { .wall = wall_name, .flat = flat_name, .decal = decal_name,
+                        .thing = thing_type };
     int iwall = -1;
     for (int i = 0; i < TGE_NTYPES; i++)
         if (!strcmp(tge_types[i].name, "Wallpaper") && pics[i].img.rgba)
@@ -480,14 +545,18 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
 
     /* 7. the WAD: DOOM's lumps with our flats before F_END, our patches,
      * the level and its music */
-    lump *w = malloc(sizeof(lump) * ((size_t)nl + nflats + npatches + 16));
+    lump *w = malloc(sizeof(lump) * ((size_t)nl + nflats + npatches + nobjs + 16));
     int nw = 0;
     for (int i = 0; i < nl; i++) {
         if (lump_is(&l[i], "F_END"))
             for (int k = 0; k < nflats; k++)
                 w[nw++] = flats[k];
+        if (lump_is(&l[i], "S_END"))
+            for (int k = 0; k < nobjs; k++)
+                w[nw++] = sprites[k];
         w[nw++] = l[i];
     }
+    w[nw++] = L("DEHACKED", deh.d, deh.n);
     for (int k = 0; k < npatches; k++)
         w[nw++] = patches[k];
     w[nw++] = L("E1M1", NULL, 0);
@@ -503,8 +572,9 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
     w[nw++] = L("BLOCKMAP", NULL, 0);
     w[nw++] = L("D_E1M1", ogg, olen);
     int rc = write_wad(out, "IWAD", w, nw);
-    printf("rdoom-tge: %d textures (%d pictures on walls; %d not placed), %d flats\n",
-           ntexout, m->decals, m->decals_skipped, nflats);
+    printf("rdoom-tge: %d textures (%d pictures on walls; %d not placed), %d flats, "
+           "%d objects (%d kinds; %d not placed)\n",
+           ntexout, m->decals, m->decals_skipped, nflats, m->objects, nobjs, m->things_skipped);
     free(w);
     free(l);
     return rc;
