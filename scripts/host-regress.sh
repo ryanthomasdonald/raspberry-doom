@@ -262,6 +262,35 @@ for d in demo1 demo2 demo3; do
 		|| bad "$d: got '${got}', expected ${expect[$d]}"
 done
 
+echo ">>> Maps without nodes (v1.9.0): built at load, the demos still in sync"
+# the shareware IWAD with every map's NODES, SSECTORS and SEGS emptied:
+# DOOM builds them (p_nanobsp.c); the game only asks the BSP which sector
+# a point is in, so the demos must play exactly as before
+mkdir -p "${WORK}/nonodes"
+python3 -I - "${ROOT}/WADs/doom1.wad" "${WORK}/nonodes/doom1.wad" <<'PY'
+import struct, sys
+d = open(sys.argv[1], 'rb').read()
+ident, n, off = struct.unpack('<4sii', d[:12])
+body, dirs, pos = b'', b'', 12
+for i in range(n):
+    p, sz, name = struct.unpack('<ii8s', d[off + 16 * i: off + 16 * i + 16])
+    data = b'' if name.rstrip(b'\0') in (b'NODES', b'SSECTORS', b'SEGS') else d[p:p + sz]
+    dirs += struct.pack('<ii8s', pos, len(data), name)
+    body += data
+    pos += len(data)
+open(sys.argv[2], 'wb').write(struct.pack('<4sii', ident, n, pos) + body + dirs)
+PY
+nn_ok=1; nn_got=""
+for d in demo1 demo2 demo3; do
+	out=$( { HOME="${WORK}" DOOMWADDIR="${WORK}/nonodes" RDOOM_FAKE_FRAME=999999 \
+		"${DOOM}" -timedemo "$d" 2>&1 || true; } )
+	got=$(echo "$out" | sed -n 's/.*timed \([0-9]*\) gametics.*/\1/p')
+	nn_got="$nn_got $got"
+	{ [ "$got" = "${expect[$d]}" ] && echo "$out" | grep -q "had no nodes: built"; } || nn_ok=0
+done
+[ $nn_ok = 1 ] && ok "no nodes: built at load; demos in sync (${nn_got# })" \
+	|| bad "no nodes: tics${nn_got} (want 5026 3836 2134)"
+
 echo ">>> Hi-res (Smooth only): demos in sync at 640x400; Classic ignores it"
 hr_ok=1; hr_got=""
 for d in demo1 demo2 demo3; do

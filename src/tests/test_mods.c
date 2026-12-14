@@ -193,7 +193,7 @@ int main(void)
     expect(m, k, "mbf21.wad", "", 0, NULL);          /* v1.9.0: plays */
     expect(m, k, "void", "ZDOOM ONLY", 0, NULL);
     expect(m, k, "udmf.wad", "ZDOOM ONLY", 0, NULL);
-    expect(m, k, "nonodes.wad", "ZDOOM ONLY", 0, NULL);
+    expect(m, k, "nonodes.wad", "", 0, NULL);       /* v1.9.0: DOOM builds them */
     expect(m, k, "smb/", "UNPACK FIRST", 0, NULL);
     expect(m, k, "zipped/", "UNZIP FIRST", 0, NULL);
     expect(m, k, "loose.zip", "UNZIP FIRST", 0, NULL);

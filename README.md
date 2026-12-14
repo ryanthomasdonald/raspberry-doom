@@ -330,7 +330,7 @@ reason after the name:
 
 | Tag | Meaning |
 |---|---|
-| `ZDOOM ONLY` | made for ZDoom/GZDoom (or has only GL nodes): not supported |
+| `ZDOOM ONLY` | made for ZDoom/GZDoom (or has only GL nodes): not supported. (Maps that come without nodes, for the port to build, play: DOOM builds them since v1.9.0) |
 | `UNZIP FIRST` | still a `.zip`: unzip it on a computer |
 | `UNPACK FIRST` | packed in a program (`.exe`) or `.rar`: unpack it on a computer (7-Zip opens both) |
 

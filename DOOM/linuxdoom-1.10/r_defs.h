@@ -292,7 +292,7 @@ typedef struct subsector_s
 //
 // The LineSeg.
 //
-typedef struct
+typedef struct seg_s
 {
     vertex_t*	v1;
     vertex_t*	v2;
@@ -309,6 +309,9 @@ typedef struct
     // backsector is NULL for one sided lines
     sector_t*	frontsector;
     sector_t*	backsector;
+
+    // RDOOM: the next in a list while nodes are built (p_nanobsp.c)
+    struct seg_s*	next;
     
 } seg_t;
 

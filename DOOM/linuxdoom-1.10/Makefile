@@ -89,6 +89,7 @@ OBJS =					\
 		$(O)/p_secnode.o	\
 		$(O)/p_musinfo.o	\
 		$(O)/p_mbf.o	\
+		$(O)/p_nanobsp.o	\
 		$(O)/p_reject.o	\
 		$(O)/p_genlin.o		\
 		$(O)/dstrings.o		\

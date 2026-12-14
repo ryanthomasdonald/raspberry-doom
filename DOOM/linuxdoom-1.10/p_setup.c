@@ -638,8 +638,15 @@ static void P_LoadBSP (int lumpnum)
 		 P_MapName ());
     else if (len < (int)sizeof(mapnode_t)
 	     && W_LumpLength (lumpnum + ML_SSECTORS) < (int)sizeof(mapsubsector_t))
-	I_Error ("Map %s has no nodes: build them in a map editor first.",
-		 P_MapName ());
+    {
+	// RDOOM: no nodes at all (v1.9.0): built here, as ZDoom and Woof!
+	// do (p_nanobsp.c)
+	void BSP_BuildNodes (void);
+
+	BSP_BuildNodes ();
+	printf ("P_LoadBSP: %s had no nodes: built %d nodes, %d subsectors\n",
+		P_MapName (), numnodes, numsubsectors);
+    }
     else
     {
 	P_LoadSubsectors (lumpnum+ML_SSECTORS);
@@ -1181,7 +1188,10 @@ static void P_RemoveSlimeTrails (void)
 	    __int128	dx2 = dx * dx, dy2 = dy * dy, dxy = dx * dy, s = dx2 + dy2;
 	    __int128	x0 = v->x, y0 = v->y, x1 = l->v1->x, y1 = l->v1->y;
 
-	    if (fixed[v - vertexes] || !s)
+	    // (a point the node builder made isn't in vertexes[]: exact
+	    // already, p_nanobsp.c)
+	    if (v < vertexes || v >= vertexes + numvertexes
+		|| fixed[v - vertexes] || !s)
 		continue;
 	    fixed[v - vertexes] = 2;
 	    v->x = (fixed_t)((dx2 * x0 + dy2 * x1 + dxy * (y0 - y1)) / s);
@@ -1322,12 +1332,7 @@ void P_BuildRejectFor (const char* name)
     P_InitSecnodes ();
     snprintf (p_mapname, sizeof(p_mapname), "%s", name);
     leveltime = 0;
-    if (W_LumpLength (lumpnum+ML_NODES) == 0
-	&& W_LumpLength (lumpnum+ML_SSECTORS) == 0)
-    {
-	printf ("REJECT skip %s: no nodes (made for ZDoom)\n", name);
-	return;
-    }
+    // (v1.9.0: a map with no nodes gets them built, then its table)
     P_LoadGeometry (lumpnum);
     printf ("REJECT done %s: %s\n", name, what[P_RejectStatus ()]);
     fflush (stdout);
@@ -1405,13 +1410,7 @@ P_SetupLevel
 	
     leveltime = 0;
 	
-    // RDOOM: a map with no nodes at all (extended nodes live in NODES)
-    // was left for ZDoom to build at load (Void); say so before anything
-    // else in it trips
-    if (W_LumpLength (lumpnum+ML_NODES) == 0
-	&& W_LumpLength (lumpnum+ML_SSECTORS) == 0)
-	I_Error ("Map %s has no nodes: it was made for ZDoom, which builds\n"
-		 "them itself. This DOOM can't play it.", P_MapName ());
+
 
     // note: most of this ordering is important	
     P_LoadGeometry (lumpnum);

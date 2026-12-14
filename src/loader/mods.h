@@ -14,7 +14,7 @@
  *
  * Entries that can't run say why (greyed, with a short tag):
  *   ZDOOM ONLY     Hexen-format or UDMF maps, or GL nodes only
- *                  (ZDoom/GZDoom)
+ *                  (ZDoom/GZDoom; maps without nodes play since v1.9.0)
   * (Boom maps and extended nodes play since v1.7.0, MBF and MBF21 add-ons
  * since v1.9.0: no tag.)
  *   UNZIP FIRST    a .zip (unzip it on a computer)
