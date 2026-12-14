@@ -776,6 +776,15 @@ Experience as a native add-on; and polish.
      shareware's basics. DOOM builds the nodes when a map has none
      (NanoBSP, MIT, since v1.9.0). CI fetches and builds it, and keeps
      nothing. Waiting on the user's first look on the Pi.
+   - **Stage 2 mostly done**: a palette made for TGE's art (DOOM's
+     graphics moved onto it); walls, floors, ceilings and sky from the
+     faces TGE's level names; flats up to 1024x1024 (an engine change);
+     the paintings, prints, maps and signs as see-through lines on the
+     walls at their faces' sizes (35 of 36); the statues, merch and
+     pickups as things with sprites (DEHEXTRA, a DEHACKED lump in the
+     IWAD); the switch out as an exit; UMAPINFO names the level. Left:
+     the one painting not placed, texture alignment on walls, objects'
+     solidity, TGE's title and menu art.
 6. Boom loose ends: demo insurance, recording Boom-format demos.
 7. Slime trails at linedef-shared points (PrBoom+'s rule, demos exact).
 8. The ThreadSanitizer report (v1.4.0), if seen again.
