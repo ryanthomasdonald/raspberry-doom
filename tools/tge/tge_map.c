@@ -1,0 +1,705 @@
+/*
+ * tge_map.c - see tge_map.h. (tools/tge/proto/ holds the same steps in
+ * Python, where they were worked out.)
+ */
+#include "tge_map.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define SCALE       2           /* DOOM units per TGE unit */
+#define SKY_H       128         /* TGE height of an open sky */
+#define SIMPLIFY    1.0         /* straightening tolerance, cells */
+#define NEG         (-1e9)
+#define POS         (1e9)
+
+enum { L_FLOOR, L_WALLS, L_CEILING, L_DOORS, L_SECRET, L_OBJECTS, L_COUNT };
+static const char *layer_names[L_COUNT] = {
+    "Floor", "Walls", "Ceiling", "Doors", "Secret", "Objects" };
+
+enum { F_BACK, F_FRONT, F_LEFT, F_RIGHT, F_TOP, F_BOTTOM };
+
+typedef struct {
+    int layer;
+    const char *tags;
+    double x, y, w, h, a, ox, oy, z0, z1;
+    double face[6];             /* the texture objects' ids (-1 none) */
+} box_t;
+
+/* ------------------------------------------------------------ the boxes */
+
+static const jnode *find_layer(const jnode *l, const char *name)
+{
+    if (!strcmp(json_getstr(l, "name", ""), name))
+        return l;
+    const jnode *subs = json_get(l, "subLayers");
+    for (int i = 0; subs && i < subs->count; i++) {
+        const jnode *r = find_layer(json_at(subs, i), name);
+        if (r)
+            return r;
+    }
+    return NULL;
+}
+
+static int load_boxes(const jnode *level, box_t **out, double *px, double *py)
+{
+    const jnode *top = json_at(json_get(level, "layers"), 0);
+    int n = 0, cap = 0;
+    box_t *b = NULL;
+    static const char *fk[6] = { "object-back", "object-front", "object-left",
+                                 "object-right", "object-top", "object-bottom" };
+    *px = *py = NAN;
+    for (int L = 0; L < L_COUNT; L++) {
+        const jnode *layer = find_layer(top, layer_names[L]);
+        const jnode *inst = json_get(layer, "instances");
+        for (int i = 0; inst && i < inst->count; i++) {
+            const jnode *in = json_at(inst, i), *w = json_get(in, "world"),
+                        *p = json_get(in, "properties");
+            const char *type = json_getstr(in, "type", "");
+            if (L == L_OBJECTS && !strcmp(type, "Player")) {
+                *px = json_getnum(w, "x", 0);
+                *py = json_getnum(w, "y", 0);
+            }
+            if (strcmp(type, "Ground"))
+                continue;
+            if (n == cap) {
+                cap = cap ? cap * 2 : 256;
+                b = realloc(b, sizeof(*b) * (size_t)cap);
+                if (!b)
+                    return -1;
+            }
+            box_t *x = &b[n++];
+            x->layer = L;
+            x->tags = json_getstr(in, "tags", "");
+            x->x = json_getnum(w, "x", 0);
+            x->y = json_getnum(w, "y", 0);
+            x->w = json_getnum(w, "width", 0);
+            x->h = json_getnum(w, "height", 0);
+            x->a = json_getnum(w, "angle", 0);
+            x->ox = json_getnum(w, "originX", 0);
+            x->oy = json_getnum(w, "originY", 0);
+            x->z0 = json_getnum(w, "zElevation", 0);
+            x->z1 = x->z0 + json_getnum(p, "z-height", 0);
+            for (int k = 0; k < 6; k++)
+                x->face[k] = json_getnum(p, fk[k], -1);
+        }
+    }
+    *out = b;
+    return n;
+}
+
+static void corners(const box_t *b, double c[4][2])
+{
+    double pts[4][2] = { { -b->ox * b->w, -b->oy * b->h }, { (1 - b->ox) * b->w, -b->oy * b->h },
+                         { (1 - b->ox) * b->w, (1 - b->oy) * b->h },
+                         { -b->ox * b->w, (1 - b->oy) * b->h } };
+    double co = cos(b->a), si = sin(b->a);
+    for (int i = 0; i < 4; i++) {
+        c[i][0] = b->x + pts[i][0] * co - pts[i][1] * si;
+        c[i][1] = b->y + pts[i][0] * si + pts[i][1] * co;
+    }
+}
+
+/* ------------------------------------------------------------- the grid */
+
+typedef struct {
+    int W, H, x0, y0;
+    double *floor, *ceil;
+    int *floorbox, *ceilbox, *door;
+} grid_t;
+
+/* call fn(g, cell index, arg) for every cell whose centre is in box b */
+static void cover(const grid_t *g, const box_t *b,
+                  void (*fn)(grid_t *, int, const box_t *, void *), void *arg)
+{
+    double c[4][2], minx = POS, miny = POS, maxx = NEG, maxy = NEG;
+    corners(b, c);
+    for (int i = 0; i < 4; i++) {
+        minx = fmin(minx, c[i][0]), maxx = fmax(maxx, c[i][0]);
+        miny = fmin(miny, c[i][1]), maxy = fmax(maxy, c[i][1]);
+    }
+    int ix0 = (int)floor(minx) - g->x0 - 1, ix1 = (int)ceil(maxx) - g->x0 + 1;
+    int iy0 = (int)floor(miny) - g->y0 - 1, iy1 = (int)ceil(maxy) - g->y0 + 1;
+    double co = cos(b->a), si = sin(b->a);
+    for (int iy = iy0 < 0 ? 0 : iy0; iy <= iy1 && iy < g->H; iy++)
+        for (int ix = ix0 < 0 ? 0 : ix0; ix <= ix1 && ix < g->W; ix++) {
+            double dx = g->x0 + ix + 0.5 - b->x, dy = g->y0 + iy + 0.5 - b->y;
+            double u = dx * co + dy * si, v = -dx * si + dy * co;
+            if (u >= -b->ox * b->w && u < (1 - b->ox) * b->w
+                && v >= -b->oy * b->h && v < (1 - b->oy) * b->h)
+                fn((grid_t *)g, iy * g->W + ix, b, arg);
+        }
+}
+
+static void put_floor(grid_t *g, int i, const box_t *b, void *idx)
+{
+    if (b->z1 > g->floor[i]) {
+        g->floor[i] = b->z1;
+        g->floorbox[i] = *(int *)idx;
+    }
+}
+
+static void put_wall(grid_t *g, int i, const box_t *b, void *idx)
+{
+    if (b->z0 <= g->floor[i] + 4) {     /* on the ground: raises the floor */
+        if (b->z1 > g->floor[i]) {
+            g->floor[i] = b->z1;
+            g->floorbox[i] = *(int *)idx;
+        }
+    } else if (b->z0 < g->ceil[i]) {    /* hanging: a ceiling */
+        g->ceil[i] = b->z0;
+        g->ceilbox[i] = *(int *)idx;
+    }
+}
+
+static void put_ceiling(grid_t *g, int i, const box_t *b, void *idx)
+{
+    if (b->z0 > g->floor[i] + 1 && b->z0 < g->ceil[i]) {
+        g->ceil[i] = b->z0;
+        g->ceilbox[i] = *(int *)idx;
+    }
+}
+
+static void put_door(grid_t *g, int i, const box_t *b, void *id)
+{
+    if (g->floor[i] > NEG)
+        g->door[i] = *(int *)id;
+}
+
+static int cmp_z0(const void *a, const void *b)
+{
+    const box_t *x = *(box_t *const *)a, *y = *(box_t *const *)b;
+    return x->z0 < y->z0 ? -1 : x->z0 > y->z0;
+}
+
+/* ---------------------------------------------------------- the sectors */
+
+typedef struct {
+    int floor, ceil;            /* DOOM units */
+    int ftex, ctex;             /* the boxes giving them (-1 none; -2 sky) */
+    int door;                   /* 0, or which door */
+} cellkey_t;
+
+typedef struct {
+    cellkey_t k;
+    int secret;
+} sector_info;
+
+static int key_eq(const cellkey_t *a, const cellkey_t *b)
+{
+    return a->floor == b->floor && a->ceil == b->ceil && a->ftex == b->ftex
+        && a->ctex == b->ctex && a->door == b->door;
+}
+
+/* ------------------------------------------------- the boundary graph */
+
+typedef struct {
+    int W, H;
+    const int *lab;             /* W*H cell labels (0 solid) */
+    uint8_t *vseen, *hseen;     /* edges walked */
+} bgraph;
+
+static int L(const bgraph *g, int x, int y)
+{
+    return x < 0 || y < 0 || x >= g->W || y >= g->H ? 0 : g->lab[y * g->W + x];
+}
+
+/* the four unit edges at grid point (x, y): 0 up, 1 right, 2 down, 3 left;
+ * an edge exists where the cells on its two sides differ. *a, *b: those
+ * cells' labels (sorted), the pair the edge separates. */
+static int edge_at(const bgraph *g, int x, int y, int dir, int *a, int *b)
+{
+    int p, q;
+    switch (dir) {
+      case 0: p = L(g, x - 1, y - 1), q = L(g, x, y - 1); break;   /* vertical, above */
+      case 2: p = L(g, x - 1, y), q = L(g, x, y); break;           /* vertical, below */
+      case 1: p = L(g, x, y - 1), q = L(g, x, y); break;           /* horizontal, right */
+      default: p = L(g, x - 1, y - 1), q = L(g, x - 1, y); break;  /* horizontal, left */
+    }
+    if (p == q)
+        return 0;
+    *a = p < q ? p : q;
+    *b = p < q ? q : p;
+    return 1;
+}
+
+static const int DX[4] = { 0, 1, 0, -1 }, DY[4] = { -1, 0, 1, 0 };
+
+static uint8_t *seen_of(bgraph *g, int x, int y, int dir, size_t *bit)
+{
+    /* vertical edges: grid x 0..W, rows y 0..H-1; horizontal: x 0..W-1,
+     * rows 0..H */
+    switch (dir) {
+      case 0: *bit = (size_t)(y - 1) * (g->W + 1) + x; return g->vseen;
+      case 2: *bit = (size_t)y * (g->W + 1) + x; return g->vseen;
+      case 1: *bit = (size_t)y * g->W + x; return g->hseen;
+      default: *bit = (size_t)y * g->W + x - 1; return g->hseen;
+    }
+}
+
+static int seen(bgraph *g, int x, int y, int dir, int mark)
+{
+    size_t bit;
+    uint8_t *s = seen_of(g, x, y, dir, &bit);
+    int was = s[bit >> 3] >> (bit & 7) & 1;
+    if (mark)
+        s[bit >> 3] |= (uint8_t)(1 << (bit & 7));
+    return was;
+}
+
+static int is_junction(const bgraph *g, int x, int y)
+{
+    int n = 0, pa = -1, pb = -1, a, b, same = 1;
+    for (int d = 0; d < 4; d++)
+        if (edge_at(g, x, y, d, &a, &b)) {
+            if (n && (a != pa || b != pb))
+                same = 0;
+            pa = a, pb = b;
+            n++;
+        }
+    return n != 2 || !same;
+}
+
+/* ---------------------------------------------------------- the output */
+
+typedef struct {
+    int *x, *y;                 /* polyline points, grid coordinates */
+    int n, cap;
+} poly;
+
+static void poly_add(poly *p, int x, int y)
+{
+    if (p->n == p->cap) {
+        p->cap = p->cap ? p->cap * 2 : 64;
+        p->x = realloc(p->x, sizeof(int) * (size_t)p->cap);
+        p->y = realloc(p->y, sizeof(int) * (size_t)p->cap);
+    }
+    p->x[p->n] = x;
+    p->y[p->n] = y;
+    p->n++;
+}
+
+/* Douglas-Peucker over points [i, j]: marks the ones kept */
+static void dp(const poly *p, int i, int j, uint8_t *keep)
+{
+    if (j <= i + 1)
+        return;
+    double ax = p->x[i], ay = p->y[i], dx = p->x[j] - ax, dy = p->y[j] - ay;
+    double len = hypot(dx, dy), best = -1;
+    int bi = -1;
+    for (int k = i + 1; k < j; k++) {
+        double ex = p->x[k] - ax, ey = p->y[k] - ay;
+        double d = len > 0 ? fabs(dx * ey - dy * ex) / len : hypot(ex, ey);
+        if (d > best)
+            best = d, bi = k;
+    }
+    if (best > SIMPLIFY) {
+        keep[bi] = 1;
+        dp(p, i, bi, keep);
+        dp(p, bi, j, keep);
+    }
+}
+
+typedef struct {
+    uint8_t *d;
+    size_t n, cap;
+} buf;
+
+static void put(buf *b, const void *p, size_t n)
+{
+    if (b->n + n > b->cap) {
+        b->cap = b->cap ? b->cap * 2 : 4096;
+        while (b->cap < b->n + n)
+            b->cap *= 2;
+        b->d = realloc(b->d, b->cap);
+    }
+    memcpy(b->d + b->n, p, n);
+    b->n += n;
+}
+
+static void put16(buf *b, int v)
+{
+    uint8_t x[2] = { (uint8_t)v, (uint8_t)(v >> 8) };
+    put(b, x, 2);
+}
+
+static void put8s(buf *b, const char *s)
+{
+    char n[8] = { 0 };
+    size_t l = strlen(s);
+    memcpy(n, s, l < 8 ? l : 8);
+    put(b, n, 8);
+}
+
+/* vertices: grid point -> index (open addressing on the point id) */
+typedef struct {
+    int64_t *key;
+    int *val;
+    size_t cap;
+} vmap;
+
+static int vmap_get(vmap *m, int64_t k, int make, int *count, buf *out, int wx, int wy)
+{
+    size_t h = (size_t)(k * 0x9e3779b97f4a7c15ull) & (m->cap - 1);
+    while (m->key[h] != -1 && m->key[h] != k)
+        h = (h + 1) & (m->cap - 1);
+    if (m->key[h] == k)
+        return m->val[h];
+    if (!make)
+        return -1;
+    m->key[h] = k;
+    m->val[h] = (*count)++;
+    put16(out, wx);
+    put16(out, wy);
+    return m->val[h];
+}
+
+int tge_build_map(const jnode *level, tge_map *out)
+{
+    box_t *boxes = NULL;
+    double px, py;
+    int nb = load_boxes(level, &boxes, &px, &py);
+    memset(out, 0, sizeof(*out));
+    if (nb <= 0 || isnan(px)) {
+        fprintf(stderr, "tge: the level has no boxes or no player start\n");
+        free(boxes);
+        return -1;
+    }
+
+    /* the grid around every box */
+    double minx = POS, miny = POS, maxx = NEG, maxy = NEG;
+    for (int i = 0; i < nb; i++) {
+        double c[4][2];
+        corners(&boxes[i], c);
+        for (int k = 0; k < 4; k++) {
+            minx = fmin(minx, c[k][0]), maxx = fmax(maxx, c[k][0]);
+            miny = fmin(miny, c[k][1]), maxy = fmax(maxy, c[k][1]);
+        }
+    }
+    grid_t g;
+    g.x0 = (int)floor(minx) - 8;
+    g.y0 = (int)floor(miny) - 8;
+    g.W = (int)ceil(maxx) + 8 - g.x0;
+    g.H = (int)ceil(maxy) + 8 - g.y0;
+    size_t N = (size_t)g.W * g.H;
+    g.floor = malloc(N * sizeof(double));
+    g.ceil = malloc(N * sizeof(double));
+    g.floorbox = malloc(N * sizeof(int));
+    g.ceilbox = malloc(N * sizeof(int));
+    g.door = calloc(N, sizeof(int));
+    if (!g.floor || !g.ceil || !g.floorbox || !g.ceilbox || !g.door)
+        return -1;
+    for (size_t i = 0; i < N; i++) {
+        g.floor[i] = NEG;
+        g.ceil[i] = POS;
+        g.floorbox[i] = g.ceilbox[i] = -1;
+    }
+
+    /* 1. floors (and ground objects) */
+    for (int i = 0; i < nb; i++)
+        if (boxes[i].layer == L_FLOOR || boxes[i].layer == L_OBJECTS)
+            cover(&g, &boxes[i], put_floor, &i);
+    /* 2. walls, lowest first: on the ground they raise the floor; hanging
+     *    ones are ceilings */
+    box_t **walls = malloc(sizeof(box_t *) * (size_t)nb);
+    int nw = 0;
+    for (int i = 0; i < nb; i++)
+        if (boxes[i].layer == L_WALLS)
+            walls[nw++] = &boxes[i];
+    qsort(walls, (size_t)nw, sizeof(*walls), cmp_z0);
+    for (int k = 0; k < nw; k++) {
+        int i = (int)(walls[k] - boxes);
+        cover(&g, walls[k], put_wall, &i);
+    }
+    free(walls);
+    /* 3. ceilings */
+    for (int i = 0; i < nb; i++)
+        if (boxes[i].layer == L_CEILING)
+            cover(&g, &boxes[i], put_ceiling, &i);
+    /* 4. doors: one per tag (doorFirst, doorGift...), each untagged
+     *    secret wall its own */
+    int ndoors = 0;
+    const char *door_tag[64];
+    int door_secret[65] = { 0 };
+    for (int i = 0; i < nb; i++) {
+        if (boxes[i].layer != L_DOORS && boxes[i].layer != L_SECRET)
+            continue;
+        int id = 0;
+        if (boxes[i].tags[0])
+            for (int k = 0; k < ndoors; k++)
+                if (door_tag[k] && !strcmp(door_tag[k], boxes[i].tags))
+                    id = k + 1;
+        if (!id) {
+            if (ndoors == 64)
+                continue;
+            door_tag[ndoors] = boxes[i].tags[0] ? boxes[i].tags : NULL;
+            id = ++ndoors;
+            door_secret[id] = boxes[i].layer == L_SECRET
+                || strstr(boxes[i].tags, "Secret") != NULL;
+        }
+        cover(&g, &boxes[i], put_door, &id);
+    }
+
+    /* the cells' keys */
+    cellkey_t *keys = malloc(N * sizeof(cellkey_t));
+    for (size_t i = 0; i < N; i++) {
+        cellkey_t *k = &keys[i];
+        memset(k, 0, sizeof(*k));
+        if (g.floor[i] <= NEG)
+            continue;
+        int sky = g.ceil[i] >= POS;
+        k->floor = (int)lrint(g.floor[i] * SCALE);
+        k->ceil = sky ? SKY_H * SCALE : (int)lrint(g.ceil[i] * SCALE);
+        if (k->ceil - k->floor < 1) {
+            memset(k, 0, sizeof(*k));
+            continue;                   /* solid */
+        }
+        k->ftex = g.floorbox[i];
+        k->ctex = sky ? -2 : g.ceilbox[i];
+        k->door = g.door[i];
+    }
+    /* sectors: the connected cells of one key (flood fill) */
+    int *lab = calloc(N, sizeof(int)), *stack = malloc(N * sizeof(int));
+    sector_info *sec = NULL;
+    int nsec = 0, seccap = 0;
+    for (size_t i = 0; i < N; i++) {
+        if (lab[i] || (keys[i].floor == 0 && keys[i].ceil == 0 && keys[i].ftex == 0
+                       && keys[i].ctex == 0 && keys[i].door == 0))
+            continue;
+        if (nsec == seccap) {
+            seccap = seccap ? seccap * 2 : 256;
+            sec = realloc(sec, sizeof(*sec) * (size_t)seccap);
+        }
+        sec[nsec].k = keys[i];
+        sec[nsec].secret = keys[i].door ? door_secret[keys[i].door] : 0;
+        int id = ++nsec, sp = 0;
+        lab[i] = id;
+        stack[sp++] = (int)i;
+        while (sp) {
+            int c = stack[--sp], cx = c % g.W, cy = c / g.W;
+            int nbr[4] = { cx > 0 ? c - 1 : -1, cx < g.W - 1 ? c + 1 : -1,
+                           cy > 0 ? c - g.W : -1, cy < g.H - 1 ? c + g.W : -1 };
+            for (int d = 0; d < 4; d++) {
+                int q = nbr[d];
+                if (q >= 0 && !lab[q] && key_eq(&keys[q], &keys[i])) {
+                    lab[q] = id;
+                    stack[sp++] = q;
+                }
+            }
+        }
+    }
+    free(stack);
+    free(keys);
+
+    /* the boundary graph's chains, straightened, as linedefs */
+    bgraph bg = { g.W, g.H, lab, calloc(((size_t)(g.W + 1) * g.H) / 8 + 1, 1),
+                  calloc(((size_t)g.W * (g.H + 1)) / 8 + 1, 1) };
+    vmap vm;
+    vm.cap = 1;
+    while (vm.cap < 65536)
+        vm.cap <<= 1;
+    vm.key = malloc(sizeof(int64_t) * vm.cap);
+    vm.val = malloc(sizeof(int) * vm.cap);
+    memset(vm.key, 0xff, sizeof(int64_t) * vm.cap);     /* -1: empty */
+    buf V = { 0 }, LD = { 0 }, SD = { 0 }, SE = { 0 }, TH = { 0 };
+    int nverts = 0, nlines = 0, nsides = 0, ndoorlines = 0;
+    poly p = { 0 };
+
+    for (int pass = 0; pass < 2; pass++)       /* from junctions, then loops */
+        for (int y = 0; y <= g.H; y++)
+            for (int x = 0; x <= g.W; x++) {
+                if (pass == 0 && !is_junction(&bg, x, y))
+                    continue;
+                for (int d0 = 0; d0 < 4; d0++) {
+                    int a, b;
+                    if (!edge_at(&bg, x, y, d0, &a, &b) || seen(&bg, x, y, d0, 0))
+                        continue;
+                    /* walk the chain */
+                    p.n = 0;
+                    poly_add(&p, x, y);
+                    int cx = x, cy = y, d = d0;
+                    for (;;) {
+                        seen(&bg, cx, cy, d, 1);
+                        int nx = cx + DX[d], ny = cy + DY[d];
+                        poly_add(&p, nx, ny);
+                        seen(&bg, nx, ny, (d + 2) & 3, 1);
+                        if ((nx == x && ny == y) || is_junction(&bg, nx, ny))
+                            break;
+                        int nd = -1, a2, b2;
+                        for (int e = 0; e < 4; e++)
+                            if (e != ((d + 2) & 3) && edge_at(&bg, nx, ny, e, &a2, &b2)
+                                && !seen(&bg, nx, ny, e, 0)) {
+                                nd = e;
+                                break;
+                            }
+                        if (nd < 0)
+                            break;
+                        cx = nx, cy = ny, d = nd;
+                    }
+                    /* which region is on its right (DOOM's front side)? In
+                     * grid coordinates (y down) that's the left of the
+                     * direction: for the first step (dx, dy), the cell at
+                     * its middle + 0.5 * (-dy... see the prototype */
+                    int sx = p.x[1] - p.x[0], sy = p.y[1] - p.y[0];
+                    double mx = p.x[0] + sx * 0.5 - sy * 0.5, my = p.y[0] + sy * 0.5 + sx * 0.5;
+                    int right = L(&bg, (int)floor(mx), (int)floor(my));
+                    int left = right == a ? b : a;
+                    /* straighten (a loop: at its farthest point too) */
+                    uint8_t *keep = calloc((size_t)p.n, 1);
+                    keep[0] = keep[p.n - 1] = 1;
+                    if (p.x[0] == p.x[p.n - 1] && p.y[0] == p.y[p.n - 1] && p.n > 3) {
+                        int far = 0;
+                        double fd = -1;
+                        for (int k = 1; k < p.n - 1; k++) {
+                            double dd = hypot(p.x[k] - p.x[0], p.y[k] - p.y[0]);
+                            if (dd > fd)
+                                fd = dd, far = k;
+                        }
+                        keep[far] = 1;
+                        dp(&p, 0, far, keep);
+                        dp(&p, far, p.n - 1, keep);
+                    } else
+                        dp(&p, 0, p.n - 1, keep);
+                    int prev = -1;
+                    for (int k = 0; k < p.n; k++) {
+                        if (!keep[k])
+                            continue;
+                        int64_t id = (int64_t)p.y[k] * (g.W + 1) + p.x[k];
+                        int vx = (g.x0 + p.x[k]) * SCALE, vy = -(g.y0 + p.y[k]) * SCALE;
+                        int v = vmap_get(&vm, id, 1, &nverts, &V, vx, vy);
+                        if (prev >= 0 && prev != v) {
+                            int v1 = prev, v2 = v, front = right, back = left;
+                            int flags, special = 0;
+                            if (front == 0) {               /* the open side in front */
+                                v1 = v, v2 = prev, front = left, back = 0;
+                            }
+                            if (back) {
+                                /* a door's sides: the door behind, opened
+                                 * by use (31: open, stay open) */
+                                int fd2 = sec[front - 1].k.door, bd = sec[back - 1].k.door;
+                                if (fd2 && !bd) {
+                                    int t = v1; v1 = v2; v2 = t;
+                                    t = front; front = back; back = t;
+                                }
+                                flags = 4;                  /* two-sided */
+                                if (sec[back - 1].k.door && !sec[front - 1].k.door) {
+                                    special = 31;
+                                    ndoorlines++;
+                                    if (sec[back - 1].secret)
+                                        flags |= 32;        /* secret: off the automap */
+                                }
+                            } else
+                                flags = 1;                  /* blocking */
+                            put16(&LD, v1);
+                            put16(&LD, v2);
+                            put16(&LD, flags);
+                            put16(&LD, special);
+                            put16(&LD, 0);
+                            put16(&LD, nsides);
+                            /* stage 1: the shareware's textures */
+                            put16(&SD, 0);
+                            put16(&SD, 0);
+                            if (back) {
+                                put16(&LD, nsides + 1);
+                                put8s(&SD, special ? "BIGDOOR2" : "STARTAN3");  /* (the door's face) */
+                                put8s(&SD, "STARTAN3");
+                                put8s(&SD, "-");
+                                put16(&SD, front - 1);
+                                put16(&SD, 0);
+                                put16(&SD, 0);
+                                put8s(&SD, "STARTAN3");
+                                put8s(&SD, "STARTAN3");
+                                put8s(&SD, "-");
+                                put16(&SD, back - 1);
+                                nsides += 2;
+                            } else {
+                                put16(&LD, 0xffff);
+                                put8s(&SD, "-");
+                                put8s(&SD, "-");
+                                put8s(&SD, "STARTAN3");
+                                put16(&SD, front - 1);
+                                nsides++;
+                            }
+                            nlines++;
+                        }
+                        prev = v;
+                    }
+                    free(keep);
+                    if (vm.cap < (size_t)nverts * 2) {
+                        /* (grow the vertex map: rehash) */
+                        vmap n2;
+                        n2.cap = vm.cap * 4;
+                        n2.key = malloc(sizeof(int64_t) * n2.cap);
+                        n2.val = malloc(sizeof(int) * n2.cap);
+                        memset(n2.key, 0xff, sizeof(int64_t) * n2.cap);
+                        for (size_t h = 0; h < vm.cap; h++)
+                            if (vm.key[h] != -1) {
+                                size_t q = (size_t)(vm.key[h] * 0x9e3779b97f4a7c15ull) & (n2.cap - 1);
+                                while (n2.key[q] != -1)
+                                    q = (q + 1) & (n2.cap - 1);
+                                n2.key[q] = vm.key[h];
+                                n2.val[q] = vm.val[h];
+                            }
+                        free(vm.key);
+                        free(vm.val);
+                        vm = n2;
+                    }
+                }
+            }
+
+    /* the sectors (stage 1: the shareware's flats) */
+    for (int s = 0; s < nsec; s++) {
+        const cellkey_t *k = &sec[s].k;
+        put16(&SE, k->floor);
+        put16(&SE, k->door ? k->floor : k->ceil);   /* a door starts shut */
+        put8s(&SE, "FLOOR4_8");
+        put8s(&SE, k->ctex == -2 && !k->door ? "F_SKY1" : "CEIL3_5");
+        put16(&SE, 176);
+        put16(&SE, 0);
+        put16(&SE, 0);
+    }
+    /* the player's start */
+    put16(&TH, (int)lrint(px * SCALE));
+    put16(&TH, (int)lrint(-py * SCALE));
+    put16(&TH, 0);
+    put16(&TH, 1);
+    put16(&TH, 7);
+
+    out->things = TH.d, out->nthings = TH.n;
+    out->linedefs = LD.d, out->nlinedefs = LD.n;
+    out->sidedefs = SD.d, out->nsidedefs = SD.n;
+    out->vertexes = V.d, out->nvertexes = V.n;
+    out->sectors = SE.d, out->nsectors = SE.n;
+    out->lines = nlines;
+    out->sectors_n = nsec;
+    out->vertices = nverts;
+    out->doors = ndoorlines;
+
+    free(p.x);
+    free(p.y);
+    free(vm.key);
+    free(vm.val);
+    free(bg.vseen);
+    free(bg.hseen);
+    free(lab);
+    free(sec);
+    free(g.floor);
+    free(g.ceil);
+    free(g.floorbox);
+    free(g.ceilbox);
+    free(g.door);
+    free(boxes);
+    return 0;
+}
+
+void tge_free_map(tge_map *m)
+{
+    free(m->things);
+    free(m->linedefs);
+    free(m->sidedefs);
+    free(m->vertexes);
+    free(m->sectors);
+    memset(m, 0, sizeof(*m));
+}
