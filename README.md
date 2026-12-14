@@ -313,16 +313,22 @@ sprites, colormaps, translucency tables, music and sounds; Boom's
 generalized doors, lifts, floors, ceilings, stairs and crushers, conveyors,
 ice and mud, wind and currents, deep water and fake ceilings, translucent
 walls, skies from walls, silent teleporters; ZDoom's and DeePBSP's
-extended nodes. A game whose add-ons hold Boom maps is played by Boom
-2.02's rules; any other game by the original rules, exactly as before.
-**Not yet**: MBF and MBF21 features (MBF's code pointers and helper dogs,
-MBF21's new monster and weapon abilities). Never: add-ons made for ZDoom
-or GZDoom (Hexen-format or UDMF maps, DECORATE/ZScript monsters). Entries
-that can't run are dimmed, with the reason after the name:
+extended nodes. Since v1.9.0, **MBF** and **MBF21** too ("complevel 11"
+and "21", what many of today's community megawads are made for): MBF's
+friendly monsters and helper dog, its new code pointers, bouncing and
+touchy things, and its game options (an `OPTIONS` lump); MBF21's new
+monster and weapon abilities (parameterized attacks, spawns, jumps and
+flags), its thing, frame and weapon fields, line flags and death sectors;
+and DEHACKED patches past DOOM's tables (DEHEXTRA, DSDHacked). Each game
+is played by the rules its add-ons need: the ones their `COMPLVL` lump
+names, else the most they use (MBF21's or MBF's patch features, Boom's
+map features); any other game by the original rules, exactly as before.
+Never: add-ons made for ZDoom or GZDoom (Hexen-format or UDMF maps,
+DECORATE/ZScript monsters). Entries that can't run are dimmed, with the
+reason after the name:
 
 | Tag | Meaning |
 |---|---|
-| `NEEDS MBF21` | asks for MBF21 (its `COMPLVL` lump): not supported yet |
 | `ZDOOM ONLY` | made for ZDoom/GZDoom (or has only GL nodes): not supported |
 | `UNZIP FIRST` | still a `.zip`: unzip it on a computer |
 | `UNPACK FIRST` | packed in a program (`.exe`) or `.rar`: unpack it on a computer (7-Zip opens both) |
@@ -561,12 +567,17 @@ frames bit-identical to the x86-64 build.
   level-name pictures and `M_EPI5` (SIGIL's data is built in for it).
   SIGIL's tall skies use the add-on's 128-pixel `_ZD` versions; since
   v1.7.0 other tall skies and textures are drawn at their full height.
-* **DeHackEd**: DOOM's own code pointers only (not MBF's yet);
-  `Sound`, `Sprite` and `Cheat` blocks are skipped. A patch inside an
-  add-on that only adds episodes (SIGIL II) changes only those episodes.
+* **DeHackEd**: DOOM's, MBF's and MBF21's code pointers, DEHEXTRA and
+  DSDHacked tables; `Sound`, `Sprite` and `Cheat` blocks are skipped. A
+  patch inside an add-on that only adds episodes (SIGIL II) changes only
+  those episodes.
 * **Boom**: Boom 2.02's map features and rules are in, and Boom-format
-  demos (versions 2.00-2.02) play in sync, on the title screen too. Not
-  in yet: MBF's and MBF21's additions.
+  demos (versions 2.00-2.02) play in sync, on the title screen too.
+* **MBF and MBF21** (v1.9.0): what their add-ons use is in. Not in:
+  their demos (MBF and MBF21 games aren't recorded, and their demos
+  don't play in sync), MBF's corpses sliding off ledges, the `-dogs`
+  helpers and the beta emulation, MBF21's finer compatibility switches
+  (ledges blocking pushed monsters, voodoo dolls on scrollers).
 * **UMAPINFO**: per the spec, minus what needs engine features DOOM lacks
   (a `bossaction` runs DOOM's own line types).
 * **Savegames are not compatible with DOS DOOM.** Like linuxdoom, saves are

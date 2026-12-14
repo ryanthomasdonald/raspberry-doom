@@ -124,7 +124,7 @@ int mods_check(const char *path, char *tag, size_t tag_n, char *why1,
                char *why2, size_t why_n)
 {
     wad_lump *l;
-    int n, glnodes = 0, zdoom = 0, mbf21 = 0;
+        int n, glnodes = 0, zdoom = 0;
     if (wad_read_dir(path, &l, &n) == 0) {
         free(l);
         snprintf(tag, tag_n, "%s", "");
@@ -132,22 +132,9 @@ int mods_check(const char *path, char *tag, size_t tag_n, char *why1,
         return -1;
     }
     for (int i = 0; i < n && !zdoom; i++) {
-        /* COMPLVL: the port features the WAD asks for (v1.7.0: Boom's are
-         * here, MBF21's not yet) */
-        if (strcasecmp(l[i].name, "COMPLVL") == 0 && l[i].size > 0) {
-            wad_lump h = l[i];
-            if (h.size > 32)
-                h.size = 32;
-            uint8_t *b = read_lump(path, &h);
-            if (b) {
-                char s[33] = "";
-                memcpy(s, b, h.size);
-                s[h.size] = 0;
-                if (strstr(s, "mbf21") || strstr(s, "MBF21"))
-                    mbf21 = 1;
-            }
-            free(b);
-        }
+                /* (COMPLVL, the rules a WAD asks for: all of them play since
+         * v1.9.0, MBF21 the last; DOOM reads it) */
+
         if (!is_marker(l, i, n))
             continue;
         if (strcasecmp(l[i + 1].name, "TEXTMAP") == 0) {
@@ -187,12 +174,7 @@ int mods_check(const char *path, char *tag, size_t tag_n, char *why1,
             "WHICH THIS DOOM CAN'T PLAY");
         return -1;
     }
-    if (mbf21) {
-        snprintf(tag, tag_n, "NEEDS MBF21");
-        say(why1, why2, why_n, "ITS MAPS NEED MBF21 FEATURES,",
-            "WHICH THIS DOOM DOESN'T HAVE YET");
-        return -1;
-    }
+    
     tag[0] = 0;
     why1[0] = why2[0] = 0;
     return 0;

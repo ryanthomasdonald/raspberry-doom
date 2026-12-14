@@ -697,6 +697,18 @@ Experience as a native add-on; and polish.
    community WAD that uses them, to play-test (candidates: Eviternity
    and Valiant for MBF, Eviternity II for MBF21: confirmed by their
    `COMPLVL` lumps once the user has them).
+
+   **Done** (engine, untested on the Pi): the tables grow (DEHEXTRA,
+   DSDHacked); MBF's flags, code pointers, friends and helper dog (MBF's
+   own AI, played under MBF's rules only), bouncers, touchy things,
+   OPTIONS; MBF21's fields, arguments, 28 code pointers, flags as DOOM's
+   per-type ways, groups, rippers, line flags, death sectors, weapon
+   flags and ammo per shot. Rules: the `COMPLVL` lump, else what the
+   add-on uses. Saves version 6. tools/mbf's test add-on in the suite.
+   The loader's NEEDS MBF21 tag is gone. Left out: MBF/MBF21 demos
+   (not recorded, not checked against dsda-doom), MBF's torque (corpses
+   sliding off ledges), `-dogs`, the beta emulation, MBF21's ledge-block
+   and voodoo-scroller switches.
 2. **rdoom-sight for Windows.** A native .exe: the tool's POSIX parts
    (the child DOOM it starts through fork/exec and a pipe, finding the
    card under drive letters instead of /Volumes) get Windows versions,

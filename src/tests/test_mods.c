@@ -190,7 +190,7 @@ int main(void)
     expect(m, k, "boomy", "", 0, NULL);             /* v1.7.0: plays */
     expect(m, k, "xnodes.wad", "", 0, NULL);
     expect(m, k, "glnodes.wad", "ZDOOM ONLY", 0, NULL);
-    expect(m, k, "mbf21.wad", "NEEDS MBF21", 0, NULL);
+    expect(m, k, "mbf21.wad", "", 0, NULL);          /* v1.9.0: plays */
     expect(m, k, "void", "ZDOOM ONLY", 0, NULL);
     expect(m, k, "udmf.wad", "ZDOOM ONLY", 0, NULL);
     expect(m, k, "nonodes.wad", "ZDOOM ONLY", 0, NULL);
