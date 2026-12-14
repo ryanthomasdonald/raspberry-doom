@@ -683,21 +683,66 @@ title screen), which dips into the 50s in its big fights at High detail
 sketch of that release, the last before multiplayer; to be discussed as
 v1.8.0 nears release).
 
-### Planned for v1.9.0 (so far)
+## v1.9.0: MBF, MBF21, music and the Gallery
 
-- MBF and MBF21 support (the user's sketch, to be discussed).
-- **rdoom-sight for Windows.** v1.8.0's builds run on macOS and Linux
-  (and under WSL); a native Windows .exe: the tool's POSIX parts (the
-  child DOOM it starts through fork/exec and a pipe, finding the card
-  under drive letters instead of /Volumes) get Windows versions
-  (CreateProcess, or the build run in-process), built with mingw-w64
-  in the same CI workflow (windows-latest) and checked by
-  scripts/sight-check.sh for the same bytes as the Pi's. Then a true
-  benchmark on the user's desktop (i9-14900K: 8 performance and 16
-  efficiency cores, 32 threads): Ancient Aliens' 32 tables against the
-  2019 MacBook Pro's 41:40 (8 cores, 16 threads) and the Pi 4's ~8 hours,
-  to see how the builder scales with threads (and whether per-map work
-  needs splitting finer for 32 of them).
+**Goal** (the user's plan, after v1.8.0): the last release before LAN
+play. MBF and MBF21 add-ons play; music in MP3 and OGG; DOOM: The Gallery
+Experience as a native add-on; and polish.
+
+1. **MBF and MBF21.** MBF's code pointers, friendly monsters and helper
+   dogs, its DEHACKED extensions and thing flags; MBF21's thing and
+   weapon flags, new code pointers and its DEHACKED fields (`COMPLVL`
+   lump: today such WADs show NEEDS MBF21). Rules chosen per game as
+   Boom's are (P_DetectBoom); demos checked against dsda-doom. Then a
+   community WAD that uses them, to play-test (candidates: Eviternity
+   and Valiant for MBF, Eviternity II for MBF21: confirmed by their
+   `COMPLVL` lumps once the user has them).
+2. **rdoom-sight for Windows.** A native .exe: the tool's POSIX parts
+   (the child DOOM it starts through fork/exec and a pipe, finding the
+   card under drive letters instead of /Volumes) get Windows versions,
+   built with mingw-w64 in the same CI workflow and checked by
+   scripts/sight-check.sh for the same bytes as the Pi's. Then a true
+   benchmark on the user's desktop (i9-14900K, 32 threads): Ancient
+   Aliens' 32 tables against the 2019 MacBook Pro's 41:40 and the Pi
+   4's ~8 hours.
+3. **Strafe turning** (the user, on a Pi 4, both details): moving and
+   strafing while turning with the mouse shows small hiccups that
+   keyboard-only movement doesn't. Likely: the view turns every frame
+   (60 Hz) while the position moves per tic (35 Hz) along the angle of
+   that tic and is interpolated in straight lines, so a curving path
+   kinks at tic boundaries (1 or 2 frames per tic). Reproduce on the
+   host with scripted input, log the camera per frame, fix (display
+   only: demos stay exact), and show the jumps gone in the same log.
+4. **MP3 and OGG music** (minimp3, stb_vorbis: public domain), through
+   the same mixer as MUS. SIGIL II's MP3 edition (Buckethead) then plays.
+5. **DOOM: The Gallery Experience** (SCUM DOG, GPL-3, a Construct 3
+   game set in a remodelled E1M1), as a native add-on in the WADs list
+   (not hidden: a fun thing on the side). Nothing of it is in this
+   repository or the images: a **builder** (a desktop tool like
+   rdoom-sight, macOS/Linux/Windows) fetches the game's repository at a
+   pinned, checksummed version, takes DOOM's own graphics from the IWAD
+   on the card, converts everything and writes the add-on to the card.
+   Its features that Boom and MBF21 can't express are a "gallery mode"
+   in our engine (our code), switched on by the WAD:
+   - artwork cards (title, artist, date) when looking at a painting;
+   - pickups with their messages (cash, wine, beer, hors d'oeuvres);
+   - drinking and its effect, the gift shop, secrets, medals, the
+     results screen, hand skins.
+   The paintings keep their colours with the WAD's own palette.
+   In stages, each tested before the next: geometry and music first;
+   then the art (paintings, pickups, sprites at the right aspect); then
+   the gallery mode. All of it in v1.9.0.
+6. Boom loose ends: demo insurance, recording Boom-format demos.
+7. Slime trails at linedef-shared points (PrBoom+'s rule, demos exact).
+8. The ThreadSanitizer report (v1.4.0), if seen again.
+9. Small items: the credit band over other IWADs' title art; the two
+   `-Wformat-truncation` warnings; the README restructure (practical and
+   fun first, the v1.8.0 screenshots); the "build tables?" page's hint
+   over the dimmed badge.
+
+**Moved to v2.x.x**: a faster REJECT builder for huge maps (finer work
+per map for many threads). Building the tables on a computer already
+made it fast enough (the user's call, after v1.8.0).
 
 ---
 

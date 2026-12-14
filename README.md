@@ -655,8 +655,9 @@ frames bit-identical to the x86-64 build.
     scaling), sight tables built from the menu or on a computer
     (rdoom-sight), the video lines on the stats panel, and the deep-pit
     crash fixed.
-15. **v1.9.0**: MBF and MBF21 support; rdoom-sight for Windows; more to
-    be planned.
+15. **v1.9.0**: MBF and MBF21 support; MP3 and OGG music; DOOM: The
+    Gallery Experience as an add-on (built on your computer from its own
+    repository); rdoom-sight for Windows; smoother strafe turning.
 16. **v2.0.0**: LAN multiplayer between two Pis.
 
 Later: gamepad support; two keys per action; the Touch Display 2 on the
