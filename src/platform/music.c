@@ -36,12 +36,14 @@
 /*
  * Recorded music (MP3/OGG, stream.c): decoded samples are -1..1, so full
  * scale is 32767. STREAM_DB is its level at the top of the music slider,
- * from a scan of SIGIL II's MP3 edition (musrender, whole songs): peaks
- * -5.6 dBFS at most, average loudness -18 to -21 dBFS, as MIDI music's
- * (SIGIL II's MIDI edition, E6M1: -18.0, the MP3: -18.4). The Audio
- * page's MP3/OGG LEVEL (RDOOM_STREAM_GAIN, dB) adjusts from there.
+ * from a scan of SIGIL II's MP3 edition (musrender, whole songs). At -6
+ * dB the peaks were -5.6 dBFS at most and the average loudness -18 to -21
+ * dBFS, as MIDI music's (SIGIL II's MIDI edition, E6M1: -18.0, the MP3:
+ * -18.4); it sounded right on the Pi, and is set 1 dB lower for a little
+ * more headroom (peaks -6.6 dBFS at most). The Audio page's MP3/OGG LEVEL
+ * (RDOOM_STREAM_GAIN, dB) adjusts from there.
  */
-#define STREAM_DB       (-6.0f)
+#define STREAM_DB       (-7.0f)
 
 static_assert(RA_OUT_RATE % MUS_TICK_RATE == 0, "tick must be whole samples");
 
