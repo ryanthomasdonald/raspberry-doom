@@ -28,6 +28,7 @@ typedef struct {
     int lines, sectors_n, vertices, doors;                      /* counts */
     int decals, decals_skipped;     /* the art on the walls: placed, not */
     int objects, things_skipped;    /* the objects: placed, not */
+    int exits;                      /* exit switches */
 } tge_map;
 
 /* Textures: the names for a face's Construct 3 object type (its sid), or

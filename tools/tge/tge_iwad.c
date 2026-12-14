@@ -557,6 +557,22 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
         w[nw++] = l[i];
     }
     w[nw++] = L("DEHACKED", deh.d, deh.n);
+    /* the level's name, and the end: TGE's switch out ends the game */
+    static char umapinfo[1024];
+    snprintf(umapinfo, sizeof(umapinfo),
+             "MAP E1M1\n{\n"
+             "    levelname = \"The Gallery Experience\"\n"
+             "    label = clear\n"
+             "    author = \"SCUM DOG\"\n"
+             "    intertext = \"Thank you for visiting\",\n"
+             "                \"DOOM: The Gallery Experience.\",\n"
+             "                \"\",\n"
+             "                \"An art piece by SCUM DOG:\",\n"
+             "                \"scum.dog\"\n"
+             "    interbackdrop = \"%s\"\n"
+             "    endgame = true\n"
+             "}\n", iwall >= 0 ? pics[iwall].flat : "FLOOR4_8");
+    w[nw++] = L("UMAPINFO", umapinfo, strlen(umapinfo));
     for (int k = 0; k < npatches; k++)
         w[nw++] = patches[k];
     w[nw++] = L("E1M1", NULL, 0);
@@ -573,8 +589,8 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
     w[nw++] = L("D_E1M1", ogg, olen);
     int rc = write_wad(out, "IWAD", w, nw);
     printf("rdoom-tge: %d textures (%d pictures on walls; %d not placed), %d flats, "
-           "%d objects (%d kinds; %d not placed)\n",
-           ntexout, m->decals, m->decals_skipped, nflats, m->objects, nobjs, m->things_skipped);
+           "%d objects (%d kinds; %d not placed), %d exit\n",
+           ntexout, m->decals, m->decals_skipped, nflats, m->objects, nobjs, m->things_skipped, m->exits);
     free(w);
     free(l);
     return rc;

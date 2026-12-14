@@ -870,7 +870,10 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
                 put16(&LD, nverts + 1);
                 nverts += 2;
                 put16(&LD, 4 | 128);            /* two-sided, not on the automap */
-                put16(&LD, 0);
+                /* TGE's switch out (tagged "exit"): DOOM's exit switch */
+                int exit = strstr(b->tags, "exit") != NULL;
+                put16(&LD, exit ? 11 : 0);
+                out->exits += exit;
                 put16(&LD, 0);
                 put16(&LD, nsides);
                 put16(&LD, nsides + 1);
@@ -948,7 +951,7 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
         put16(&SE, k->door ? k->floor : k->ceil);   /* a door starts shut */
         put8s(&SE, ff);
         put8s(&SE, cf);
-        put16(&SE, 176);
+        put16(&SE, tx ? 224 : 176);     /* (TGE's galleries: lit evenly, bright) */
         put16(&SE, 0);
         put16(&SE, 0);
     }
