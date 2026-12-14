@@ -309,7 +309,8 @@ is its own: the base game's episodes play as they always have.
 and, since v1.7.0, **Boom** ("complevel 9", what most community maps from
 the 2000s on are made for): maps far past the original limits,
 DeHackEd/BEX patches, UMAPINFO, MUSINFO, their own textures, flats,
-sprites, colormaps, translucency tables, music and sounds; Boom's
+sprites, colormaps, translucency tables, music (MUS and MIDI, and since
+v1.9.0 recordings in MP3, Ogg Vorbis or Ogg Opus) and sounds; Boom's
 generalized doors, lifts, floors, ceilings, stairs and crushers, conveyors,
 ice and mud, wind and currents, deep water and fake ceilings, translucent
 walls, skies from walls, silent teleporters; ZDoom's and DeePBSP's
@@ -425,7 +426,7 @@ partition, which the menu edits and DOOM rewrites when you quit.
 | `RDOOM_MUSIC` | `1` (default) = music on; `0` = off (effects stay on) |
 | `RDOOM_SOUNDFONT` | empty (default) = the first `.sf2` in `SoundFonts/` other than the bundled `TimGM6mb.sf2`, else `TimGM6mb.sf2`; or a file name such as `SC-55.sf2` |
 | `RDOOM_MUSIC_GAIN` | music level in dB relative to normal (default `0`), for louder or quieter soundfonts (the menu's Audio page keeps one per soundfont, in `rdoom/soundfont-levels.txt`) |
-| `RDOOM_STREAM_GAIN` | the level of recorded music (MP3/OGG song lumps, such as SIGIL II's MP3 edition) in dB relative to normal, -12 to 6 (default `0`; the Audio page's MP3/OGG LEVEL) |
+| `RDOOM_STREAM_GAIN` | the level of recorded music (MP3, Ogg Vorbis and Ogg Opus song lumps, such as SIGIL II's MP3 edition) in dB relative to normal, -12 to 6 (default `0`; the Audio page's MP3/OGG LEVEL) |
 | `RDOOM_MUSIC_REVERB` | `1` (default) = synthesiser reverb and chorus; `0` = dry |
 | `RDOOM_MUSIC_REVERB_LEVEL` | reverb amount in percent, `0`-`100` (default `50`) |
 | `RDOOM_DISPLAY_WAIT` | seconds to wait for the display driver at startup (default 10) |

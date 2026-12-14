@@ -386,7 +386,8 @@ int rm_play(const void *data, size_t len, int looping)
                 int rate, ch;
                 rs_info(R.stream, &rate, &ch);
                 fprintf(stderr, "music: %s, %d Hz, %d channel%s\n",
-                        rs_detect(data, len) == RS_MP3 ? "MP3" : "Ogg Vorbis",
+                        rs_detect(data, len) == RS_MP3 ? "MP3"
+                        : rs_detect(data, len) == RS_OPUS ? "Ogg Opus" : "Ogg Vorbis",
                         rate, ch, ch == 1 ? "" : "s");
                 ok = 0;
             }

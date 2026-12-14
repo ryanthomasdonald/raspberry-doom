@@ -684,19 +684,19 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 	    block = B_NONE;
 	    if (!strcasecmp (word, "Thing"))
 	    {
-				if (a >= 1 && INFO_Thing (a - 1) >= 0)
+		if (a >= 1 && INFO_Thing (a - 1) >= 0)
 		    block = B_THING, index = a - 1;
 	    }
 	    else if (!strcasecmp (word, "Frame"))
 	    {
-				if (INFO_State (a) >= 0)
+		if (INFO_State (a) >= 0)
 		    block = B_FRAME, index = a;
 	    }
 	    else if (!strcasecmp (word, "Pointer"))
 	    {
 		// "Pointer 5 (Frame 17)": the frame is what counts
 		char *f = strcasestr (s, "Frame");
-				if (f && sscanf (f + 5, "%d", &b) == 1 && INFO_State (b) >= 0)
+		if (f && sscanf (f + 5, "%d", &b) == 1 && INFO_State (b) >= 0)
 		    block = B_POINTER, index = b;
 	    }
 	    else if (!strcasecmp (word, "Weapon"))
@@ -768,7 +768,7 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 	    for (i = 0; i < COUNT(deh_thing); i++)
 		if (!strcasecmp (key, deh_thing[i].key))
 		{
-		    		    int v = !strcasecmp (key, "Bits") ? DEH_Bits (&r, val)
+		    int v = !strcasecmp (key, "Bits") ? DEH_Bits (&r, val)
 			  : !strcasecmp (key, "MBF21 Bits") ? DEH_BITS (&r, val, deh_bits21)
 			  : atoi (val);
 		    if (DEH_StateField (key) && !DEH_ValidState (&r, v))
@@ -786,7 +786,7 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 			v = v < 0 ? IG_DEFAULT : v + IG_END;
 		    else if (!strcasecmp (key, "Splash group"))
 			v = v < 0 ? SG_DEFAULT : v + SG_END;
-		    		    else if (!strcasecmp (key, "Projectile group"))
+		    else if (!strcasecmp (key, "Projectile group"))
 			v = v < 0 ? PG_GROUPLESS : v + PG_END;
 		    if (!strcasecmp (key, "MBF21 Bits") || !strcasecmp (key, "Infighting group")
 			|| !strcasecmp (key, "Projectile group") || !strcasecmp (key, "Splash group")
@@ -798,7 +798,7 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 		    // changes are undone outside its episodes)
 		    if (!strcasecmp (key, "Bits") && !scope)
 		    {
-						    extern boolean *deh_bitsset;
+			    extern boolean *deh_bitsset;
 			    extern int deh_bitsset_n;
 			    if (index >= deh_bitsset_n)
 			    {
@@ -820,7 +820,7 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 
 	  case B_FRAME:
 	    a = atoi (val);
-	    		if (!strcasecmp (key, "Sprite number"))
+		if (!strcasecmp (key, "Sprite number"))
 		{
 		    if (INFO_Sprite (a) >= 0)
 			states[index].sprite = a;
@@ -838,7 +838,7 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 		states[index].misc1 = a;
 	    else if (!strcasecmp (key, "Unknown 2"))
 		states[index].misc2 = a;
-	    		else if (!strcasecmp (key, "Codep Frame"))
+		else if (!strcasecmp (key, "Codep Frame"))
 		{
 		    if (DEH_ValidState (&r, a))
 			states[index].action = a < NUMSTATES ? deh_origaction[a]
@@ -853,7 +853,7 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 		else if (!strncasecmp (key, "Args", 4) && key[4] >= '1' && key[4] <= '8'
 			 && !key[5])
 		{
-		    		    states[index].args[key[4] - '1'] = a;
+		    states[index].args[key[4] - '1'] = a;
 		    DEH_ArgSet (index, key[4] - '1');
 		    DEH_Needs (21);
 		}
@@ -862,14 +862,14 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 	    break;
 
 	  case B_POINTER:
-	    		if (!strcasecmp (key, "Codep Frame") && DEH_ValidState (&r, a = atoi (val)))
+		if (!strcasecmp (key, "Codep Frame") && DEH_ValidState (&r, a = atoi (val)))
 			states[index].action = a < NUMSTATES ? deh_origaction[a]
 			    : states[a].action;
 	    break;
 
 	  case B_WEAPON:
 	    a = atoi (val);
-	    		if (!strcasecmp (key, "Ammo type"))
+		if (!strcasecmp (key, "Ammo type"))
 		{
 		    if (a >= 0 && a <= am_noammo)
 			weaponinfo[index].ammo = a;
@@ -914,7 +914,7 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 		    *deh_misc[i].value = atoi (val);
 		    break;
 		}
-	    		    if (i < COUNT(deh_misc))
+		    if (i < COUNT(deh_misc))
 			;
 		    else if (!strcasecmp (key, "Monsters Infight"))
 			deh_monsters_infight = atoi (val);	// RDOOM: MBF's
@@ -935,13 +935,13 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 
 	  case B_CODEPTR:
 	    // "FRAME 123 = PosAttack" (with or without A_)
-	    		if (sscanf (key, "%31s %d", word, &a) == 2 && !strcasecmp (word, "FRAME")
+		if (sscanf (key, "%31s %d", word, &a) == 2 && !strcasecmp (word, "FRAME")
 		&& INFO_State (a) >= 0)
 	    {
 		const char *name = !strncasecmp (val, "A_", 2) ? val + 2 : val;
 		for (i = 0; i < COUNT(deh_actions); i++)
 		    if (!strcasecmp (name, deh_actions[i].name))
-		    			    {
+			    {
 				states[a].action.acp1 = deh_actions[i].fn;
 				DEH_Needs (DEH_ActionRules (i));
 				break;
@@ -951,7 +951,7 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 	    }
 	    break;
 
-	  		  case B_SPRITES:
+	  case B_SPRITES:
 		    // RDOOM: DSDHacked names a sprite by number: "145 = ABCD"
 		    if (isdigit ((unsigned char) *key))
 		    {
@@ -1008,7 +1008,7 @@ static void DEH_Apply (const char *text, int len, const char *source, int scope)
     }
     if (!deh_base)
     {
-		deh_base = calloc (1, sizeof(*deh_base));
+	deh_base = calloc (1, sizeof(*deh_base));
 	if (!deh_base)
 	    I_Error ("DEH: out of memory");
     }

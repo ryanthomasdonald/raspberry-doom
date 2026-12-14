@@ -726,7 +726,7 @@ void P_LoadLineDefs (int lump)
     ld = lines;
     for (i=0 ; i<numlines ; i++, mld++, ld++)
     {
-		ld->flags = (unsigned short) SHORT(mld->flags);
+	ld->flags = (unsigned short) SHORT(mld->flags);
 	// RDOOM: MBF21's comp_reservedlineflag, on below MBF21: a map that
 	// sets the reserved bit has junk in the high ones
 	if (!mbf21 && (ld->flags & ML_RESERVED))

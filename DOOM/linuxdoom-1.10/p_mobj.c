@@ -177,7 +177,7 @@ void P_XYMovement (mobj_t* mo)
 	}
 	{
 	    // blocked move
-	    	    // RDOOM: MBF's bouncers bounce off walls; so do things
+	    // RDOOM: MBF's bouncers bounce off walls; so do things
 	    // sliding on ice (killough 8/11/98, 10/98)
 	    if (mbf_features && !(mo->flags & MF_MISSILE)
 		&& ((mo->flags & MF_BOUNCES)
@@ -479,7 +479,7 @@ void P_ZMovement (mobj_t* mo)
 	    mo->momz = -mo->momz;
 	}
 	
-		if (mo->momz < 0)
+	if (mo->momz < 0)
 	{
 	    // RDOOM: MBF's touchy things explode on impact (killough 11/98)
 	    if (mbf_features && (mo->flags & MF_TOUCHY)
@@ -626,7 +626,7 @@ void P_MobjThinker (mobj_t* mobj)
     if ( (mobj->z != mobj->floorz)
 	 || mobj->momz )
     {
-		P_ZMovement (mobj);
+	P_ZMovement (mobj);
 	
 	// FIXME: decent NOP/NULL/Nil function pointer please.
 	if (mobj->thinker.function.acv == (actionf_v) (-1))

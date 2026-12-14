@@ -47,12 +47,16 @@ sys.exit(0 if m and 8000 < int(m.group(1)) < 32767 and m.group(2) == "0" else 1)
 else
 	bad "music render: ${out}"
 fi
-# Recorded music (v1.9.0: MP3, Ogg Vorbis): a 1 kHz tone at 48 kHz, encoded
-# by ffmpeg and wrapped as D_E1M1, through the same code: decoded, played
-# for its length, and still 1 kHz after resampling to 44.1 kHz
+# Recorded music (v1.9.0: MP3, Ogg Vorbis, Ogg Opus): a 1 kHz tone at 48
+# kHz, encoded by ffmpeg and wrapped as D_E1M1, through the same code:
+# decoded, played for its length, and still 1 kHz after resampling to
+# 44.1 kHz (Opus when musrender has libopusfile, as the Pi's DOOM does)
 if command -v ffmpeg >/dev/null; then
-	for k in mp3 ogg; do
-		case $k in mp3) codec="libmp3lame -b:a 192k" ;; ogg) codec="libvorbis -q:a 5" ;; esac
+	kinds="mp3 ogg"
+	pkg-config --exists opusfile 2>/dev/null && kinds="$kinds opus"
+	for k in $kinds; do
+		case $k in mp3) codec="libmp3lame -b:a 192k" ;; ogg) codec="libvorbis -q:a 5" ;;
+			opus) codec="libopus -b:a 128k" ;; esac
 		ffmpeg -hide_banner -loglevel error -y -f lavfi \
 			-i "sine=frequency=1000:sample_rate=48000:duration=2" -ac 2 -c:a $codec \
 			"${WORK}/tone.$k" 2>/dev/null
@@ -66,7 +70,7 @@ s = struct.unpack("<%dh" % (2 * n), w.readframes(n))[0::2][4410:-4410]
 z = sum(1 for a, b in zip(s, s[1:]) if a < 0 <= b)
 print("%.0f %.2f" % (z / (len(s) / 44100.0), n / 44100.0))' "${WORK}/tone-$k.wav" 2>/dev/null || echo "0 0")
 		set -- $hz
-		if echo "$out" | grep -q "music: \(MP3\|Ogg Vorbis\), 48000 Hz" &&
+		if echo "$out" | grep -q "music: \(MP3\|Ogg Vorbis\|Ogg Opus\), 48000 Hz" &&
 		   [ "${1:-0}" -ge 995 ] && [ "${1:-0}" -le 1005 ] &&
 		   awk "BEGIN{exit !(${2:-0} > 1.9 && ${2:-0} < 2.2)}"; then
 			ok "music: $k decoded and resampled (${1} Hz, ${2} s)"

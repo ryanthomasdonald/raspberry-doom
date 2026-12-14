@@ -1961,7 +1961,7 @@ boolean P_HealCorpse (mobj_t* actor, int radius, int healstate, int healsound)
 		    A_FaceTarget (actor);
 		    actor->target = temp;
 					
-		    		    P_SetMobjState (actor, healstate);
+		    P_SetMobjState (actor, healstate);
 		    S_StartSound (corpsehit, healsound);
 		    info = corpsehit->info;
 		    
@@ -1973,7 +1973,7 @@ boolean P_HealCorpse (mobj_t* actor, int radius, int healstate, int healsound)
 			corpsehit->height = info->height;	// RDOOM: Boom
 			corpsehit->radius = info->radius;
 		    }
-		    		    corpsehit->flags = info->flags;
+		    corpsehit->flags = info->flags;
 		    // RDOOM: MBF's: it comes back on its healer's side
 		    if (mbf_features)
 		    {

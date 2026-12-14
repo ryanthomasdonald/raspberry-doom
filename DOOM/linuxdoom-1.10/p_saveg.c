@@ -576,7 +576,7 @@ void P_UnArchiveThinkers (void)
 	    PADSAVEP();
 	    mobj = Z_Malloc (sizeof(*mobj), PU_LEVEL, NULL);
 	    {
-				// (RDOOM: version 5 saves end before MBF's fields)
+		// (RDOOM: version 5 saves end before MBF's fields)
 		size_t size = savegame_version < 4 ? V3SIZE (mobj_t, touching_sectorlist)
 		    : savegame_version < 6 ? V3SIZE (mobj_t, flags2) : sizeof(mobj_t);
 
@@ -618,7 +618,7 @@ void P_UnArchiveThinkers (void)
 		mobj->player->mo = mobj;
 	    }
 	    P_SetThingPosition (mobj);
-	    	    mobj->info = &mobjinfo[P_SaveIndex (mobj->type, num_mobj_types)];
+	    mobj->info = &mobjinfo[P_SaveIndex (mobj->type, num_mobj_types)];
 	    if (savegame_version < 6)
 	    {
 		// RDOOM: MBF21's flags (DOOM's bosses' ways) as they spawn

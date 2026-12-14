@@ -401,7 +401,7 @@ boolean PIT_CheckThing (mobj_t* thing)
 	    return !(thing->flags & MF_SOLID);	
 	}
 	
-		// RDOOM: MBF21's rippers go through, hurting all they pass
+	// RDOOM: MBF21's rippers go through, hurting all they pass
 	if (mbf21 && (tmthing->flags2 & MF2_RIP))
 	{
 	    damage = ((P_Random() & 3) + 2) * tmthing->info->damage;

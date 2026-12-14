@@ -22,6 +22,9 @@
 #include "third_party/stb_vorbis.c"
 #undef get_bits
 #pragma GCC diagnostic pop
+#ifdef RDOOM_OPUS
+#include <opusfile.h>
+#endif
 
 #define BUFSAMPLES 4096         /* decoded frames held (>= an MP3 frame) */
 
@@ -32,6 +35,9 @@ struct rs_stream {
     int looping;
     mp3dec_t mp3;
     stb_vorbis *vorbis;
+#ifdef RDOOM_OPUS
+    OggOpusFile *opus;
+#endif
     float buf[BUFSAMPLES * 2];  /* decoded, interleaved */
     int bufn, bufi, ch;         /* frames in buf, next one, channels */
     int in_rate, out_rate;
@@ -68,6 +74,8 @@ static int mpeg_header(const uint8_t *d)
 int rs_detect(const void *data, size_t len)
 {
     const uint8_t *d = data;
+    if (len >= 36 && memcmp(d, "OggS", 4) == 0 && memcmp(d + 28, "OpusHead", 8) == 0)
+        return RS_OPUS;
     if (len >= 4 && memcmp(d, "OggS", 4) == 0)
         return RS_OGG;
     size_t s = id3_size(d, len);
@@ -103,7 +111,23 @@ static int refill(rs_stream *s)
                     return 1;
                 }
             }
-        } else {
+        }
+#ifdef RDOOM_OPUS
+        else if (s->kind == RS_OPUS) {
+            int n;
+            /* (a hole in the stream: skip it) */
+            while ((n = op_read_float_stereo(s->opus, s->buf, BUFSAMPLES * 2)) == OP_HOLE)
+                ;
+            if (n > 0) {
+                s->ch = 2;
+                s->bufn = n;
+                s->bufi = 0;
+                s->decoded_this_pass += n;
+                return 1;
+            }
+        }
+#endif
+        else {
             int n = stb_vorbis_get_samples_float_interleaved(s->vorbis, 2, s->buf,
                                                              BUFSAMPLES * 2);
             if (n > 0) {
@@ -121,7 +145,14 @@ static int refill(rs_stream *s)
         if (s->kind == RS_MP3) {
             s->pos = s->start;
             mp3dec_init(&s->mp3);
-        } else if (!stb_vorbis_seek_start(s->vorbis))
+        }
+#ifdef RDOOM_OPUS
+        else if (s->kind == RS_OPUS) {
+            if (op_pcm_seek(s->opus, 0) != 0)
+                return 0;
+        }
+#endif
+        else if (!stb_vorbis_seek_start(s->vorbis))
             return 0;
     }
     return 0;
@@ -162,6 +193,19 @@ rs_stream *rs_open(const void *data, size_t len, int out_rate, int looping)
     if (kind == RS_MP3) {
         s->start = s->pos = id3_size(data, len);
         mp3dec_init(&s->mp3);
+    } else if (kind == RS_OPUS) {
+#ifdef RDOOM_OPUS
+        int err = 0;
+        s->opus = op_open_memory(data, len, &err);
+        if (!s->opus) {
+            free(s);
+            return NULL;
+        }
+        s->in_rate = 48000;             /* (Opus always decodes at 48 kHz) */
+#else
+        free(s);                        /* (built without libopusfile) */
+        return NULL;
+#endif
     } else {
         int err = 0;
         s->vorbis = stb_vorbis_open_memory(data, (int)len, &err, NULL);
@@ -220,5 +264,9 @@ void rs_close(rs_stream *s)
         return;
     if (s->vorbis)
         stb_vorbis_close(s->vorbis);
+#ifdef RDOOM_OPUS
+    if (s->opus)
+        op_free(s->opus);
+#endif
     free(s);
 }

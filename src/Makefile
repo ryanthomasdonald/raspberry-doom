@@ -74,6 +74,10 @@ tests/test_mus: tests/test_mus.c platform/mus.c platform/mus.h
 # Render a music lump to WAV with the game's music code (host tool)
 FLUID_CFLAGS = $(shell $(PKG_CONFIG) --cflags fluidsynth)
 FLUID_LIBS   = $(shell $(PKG_CONFIG) --libs fluidsynth)
+ifeq ($(shell $(PKG_CONFIG) --exists opusfile && echo yes),yes)
+FLUID_CFLAGS += -DRDOOM_OPUS $(shell $(PKG_CONFIG) --cflags opusfile)
+FLUID_LIBS   += $(shell $(PKG_CONFIG) --libs opusfile)
+endif
 musrender: tools/musrender.c platform/music.c platform/stream.c platform/mus.c platform/mixer.c platform/*.h
 	$(CC) $(CFLAGS) -Iplatform $(FLUID_CFLAGS) -o $@ tools/musrender.c \
 		platform/music.c platform/stream.c platform/mus.c platform/mixer.c $(FLUID_LIBS) -lm -lpthread

@@ -362,7 +362,7 @@ A_WeaponReady
     //  the missile launcher and bfg do not auto fire
     if (player->cmd.buttons & BT_ATTACK)
     {
-		// (RDOOM: MBF21's flag: the launcher and the BFG unless a patch says)
+	// (RDOOM: MBF21's flag: the launcher and the BFG unless a patch says)
 	if ( !player->attackdown
 	     || !(weaponinfo[player->readyweapon].flags & WPF_NOAUTOFIRE) )
 	{

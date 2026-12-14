@@ -69,6 +69,11 @@ endif
 ifneq ($(VIDEO),none)
 override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags fluidsynth)
 LIBS		+= $(shell $(PKG_CONFIG) --libs fluidsynth)
+# Ogg Opus music (v1.9.0), when libopusfile is there (always on the Pi)
+ifeq ($(shell $(PKG_CONFIG) --exists opusfile && echo yes),yes)
+override CFLAGS	+= -DRDOOM_OPUS $(shell $(PKG_CONFIG) --cflags opusfile)
+LIBS		+= $(shell $(PKG_CONFIG) --libs opusfile)
+endif
 endif
 
 ifeq ($(VIDEO),drm)

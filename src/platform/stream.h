@@ -1,9 +1,10 @@
 /*
- * stream.h - recorded music (MP3, Ogg Vorbis) as a song lump.
+ * stream.h - recorded music (MP3, Ogg Vorbis, Ogg Opus) as a song lump.
  *
  * Some add-ons replace DOOM's MUS/MIDI music with recordings: SIGIL II's
  * MP3 edition (Buckethead's soundtrack) has an MP3 file in each D_ lump.
- * Such a lump is decoded as it plays (minimp3, stb_vorbis: third_party/),
+ * Such a lump is decoded as it plays (minimp3, stb_vorbis: third_party/;
+ * Opus, v1.9.0, with libopusfile when the build has it: RDOOM_OPUS),
  * resampled to the mixer's rate with cubic interpolation, and looped
  * without a gap. music.c mixes it in where FluidSynth's output would go.
  */
@@ -12,10 +13,11 @@
 
 #include <stddef.h>
 
-enum { RS_NONE = 0, RS_MP3 = 1, RS_OGG = 2 };
+enum { RS_NONE = 0, RS_MP3 = 1, RS_OGG = 2, RS_OPUS = 3 };
 
 /* What a song lump holds: RS_MP3 (an ID3 tag or an MPEG audio frame
- * header), RS_OGG ("OggS"), or RS_NONE (MUS, MIDI, anything else). */
+ * header), RS_OGG ("OggS": Vorbis), RS_OPUS ("OggS" with an "OpusHead"),
+ * or RS_NONE (MUS, MIDI, anything else). */
 int rs_detect(const void *data, size_t len);
 
 typedef struct rs_stream rs_stream;
