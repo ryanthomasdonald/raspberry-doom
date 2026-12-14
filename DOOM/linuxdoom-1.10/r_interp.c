@@ -279,12 +279,14 @@ void R_InterpBegin (fixed_t frac)
 	sv->z = mo->z;
 	sv->angle = mo->angle;
 
-	if (Jumped (mo->oldx, mo->x) || Jumped (mo->oldy, mo->y)
-	    || Jumped (mo->oldz, mo->z))
+	if (Jumped (mo->oldx, mo->x) || Jumped (mo->oldy, mo->y))
 	    continue;	// teleported: show it where it is now
 	mo->x = Lerp (mo->oldx, mo->x, frac);
 	mo->y = Lerp (mo->oldy, mo->y, frac);
-	mo->z = Lerp (mo->oldz, mo->z, frac);
+	// (a jump in height alone, e.g. onto a tall lift, is shown at once,
+	// but the movement across still goes smoothly)
+	if (!Jumped (mo->oldz, mo->z))
+	    mo->z = Lerp (mo->oldz, mo->z, frac);
 	if (r_mouseturn && mo == players[consoleplayer].mo)
 	    mo->angle = MouseAngle (&players[consoleplayer], frac);
 	else

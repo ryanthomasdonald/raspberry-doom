@@ -280,7 +280,7 @@ void D_Display (void)
 
 	if (uncapped && !singletics && gamestate == GS_LEVEL && !paused
 	    && !(!netgame && menuactive && !demoplayback))
-	    frac = I_GetFracTic ();
+	    frac = D_FracTic ();
 	// RDOOM: and the view turns with the mouse in every frame, not just
 	// once a tic (r_interp.c). Not in demos: their turns come from the
 	// demo (and recording rounds the turn to what a demo can hold).

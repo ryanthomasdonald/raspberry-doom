@@ -137,6 +137,7 @@ void D_QuitNetGame (void);
 
 //? how many ticks to run?
 void TryRunTics (void);
+fixed_t D_FracTic (void);	// RDOOM: between tics, for drawing
 
 // RDOOM: drop time spent loading/wiping instead of catching up on it.
 void D_ResyncTicClock (void);

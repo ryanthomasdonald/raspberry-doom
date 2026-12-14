@@ -29,6 +29,7 @@ static const char rcsid[] = "$Id: d_net.c,v 1.3 1997/02/03 22:01:47 b1 Exp $";
 #include <stddef.h>
 #include <unistd.h>
 #include "m_menu.h"
+#include <stdlib.h>
 #include "i_system.h"
 #include "i_video.h"
 #include "i_net.h"
@@ -383,6 +384,30 @@ void D_ResyncTicClock (void)
     if (netgame)
 	return;
     gametime = oldentertics = I_GetTime () / ticdup;
+}
+
+//
+// RDOOM: how far the clock is past the tic whose world is on screen,
+// 0..FRACUNIT-1, for drawing between tics (d_main.c). That tic's ticcmd
+// was built when the clock read gametime - (maketic - gametic): measured
+// from there, not from the clock's own whole tics, so a tic that falls
+// due between running the tics and drawing (the clock already past its
+// start, the tic not yet run) shows as the end of the last one, not its
+// start. Measured from the clock alone, such a frame went back almost a
+// whole tic and the next one forward again: a hiccup in any movement,
+// most visible turning and strafing at once.
+//
+fixed_t D_FracTic (void)
+{
+    long long	now = I_GetTimeUSPublic () * TICRATE;	// millionths of a tic
+    long long	shown = (long long)(gametime - (maketic - gametic) / ticdup) * ticdup;
+    long long	f = now - shown * 1000000LL;
+
+    if (f < 0)
+	return 0;
+    if (f >= 1000000)
+	return FRACUNIT - 1;
+    return (fixed_t)(f * FRACUNIT / 1000000);
 }
 
 void NetUpdate (void)

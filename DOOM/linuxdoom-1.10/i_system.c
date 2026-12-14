@@ -102,6 +102,11 @@ static long long I_GetTimeUS (void)
     return now - base;
 }
 
+long long I_GetTimeUSPublic (void)	// RDOOM: test hooks
+{
+    return I_GetTimeUS ();
+}
+
 int  I_GetTime (void)
 {
     return (int)(I_GetTimeUS () * TICRATE / 1000000);

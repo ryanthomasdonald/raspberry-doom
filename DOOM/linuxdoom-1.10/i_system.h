@@ -44,6 +44,7 @@ byte*	I_ZoneBase (int *size);
 // Called by D_DoomLoop,
 // returns current time in tics.
 int I_GetTime (void);
+long long I_GetTimeUSPublic (void);	// RDOOM: microseconds, for test hooks
 
 // RDOOM: fraction of the current tic elapsed (0..FRACUNIT-1).
 fixed_t I_GetFracTic (void);

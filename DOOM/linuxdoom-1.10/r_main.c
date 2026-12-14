@@ -40,6 +40,8 @@ static const char rcsid[] = "$Id: r_main.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 
 #include "r_local.h"
 #include "r_sky.h"
+#include "i_system.h"	// RDOOM: I_GetTimeUSPublic (test hook)
+#include "doomstat.h"
 
 
 
@@ -878,6 +880,18 @@ void R_SetupFrame (player_t* player)
     extralight = player->extralight;
 
     viewz = player->viewz;
+
+    // RDOOM: test hook (RDOOM_VIEWLOG=1): the view of every frame drawn,
+    // for measuring how smoothly it moves (time in microseconds)
+    {
+	static int	log = -1;
+
+	if (log < 0)
+	    log = getenv ("RDOOM_VIEWLOG") != NULL;
+	if (log)
+	    printf ("VIEW %lld %d %d %d %u\n", I_GetTimeUSPublic (), gametic,
+		    viewx, viewy, viewangle);
+    }
     
     viewsin = finesine[viewangle>>ANGLETOFINESHIFT];
     viewcos = finecosine[viewangle>>ANGLETOFINESHIFT];
