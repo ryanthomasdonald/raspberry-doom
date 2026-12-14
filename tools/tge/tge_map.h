@@ -28,8 +28,18 @@ typedef struct {
     int lines, sectors_n, vertices, doors;                      /* counts */
 } tge_map;
 
-/* level: layouts/level.json, parsed. 0, or -1 with a message on stderr. */
-int  tge_build_map(const jnode *level, tge_map *out);
+/* Textures: the names for a face's Construct 3 object type (its sid), or
+ * NULL if it has none; the defaults when no face gives one. */
+typedef struct {
+    const char *(*wall)(double sid, void *ctx);
+    const char *(*flat)(double sid, void *ctx);
+    void *ctx;
+    const char *wall_default, *flat_default;
+} tge_textures;
+
+/* level: layouts/level.json, parsed; tx NULL: the shareware's textures
+ * (stage 1). 0, or -1 with a message on stderr. */
+int  tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out);
 void tge_free_map(tge_map *m);
 
 #endif

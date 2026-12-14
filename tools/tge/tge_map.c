@@ -25,7 +25,7 @@ typedef struct {
     int layer;
     const char *tags;
     double x, y, w, h, a, ox, oy, z0, z1;
-    double face[6];             /* the texture objects' ids (-1 none) */
+    double face[6];             /* the faces' object types (sid; -1: not drawn) */
 } box_t;
 
 /* ------------------------------------------------------------ the boxes */
@@ -50,6 +50,8 @@ static int load_boxes(const jnode *level, box_t **out, double *px, double *py)
     box_t *b = NULL;
     static const char *fk[6] = { "object-back", "object-front", "object-left",
                                  "object-right", "object-top", "object-bottom" };
+    static const char *fs[6] = { "face-back", "face-front", "face-left",
+                                 "face-right", "face-top", "face-bottom" };
     *px = *py = NAN;
     for (int L = 0; L < L_COUNT; L++) {
         const jnode *layer = find_layer(top, layer_names[L]);
@@ -82,8 +84,8 @@ static int load_boxes(const jnode *level, box_t **out, double *px, double *py)
             x->oy = json_getnum(w, "originY", 0);
             x->z0 = json_getnum(w, "zElevation", 0);
             x->z1 = x->z0 + json_getnum(p, "z-height", 0);
-            for (int k = 0; k < 6; k++)
-                x->face[k] = json_getnum(p, fk[k], -1);
+            for (int k = 0; k < 6; k++)     /* (only the faces it draws) */
+                x->face[k] = json_bool(json_get(p, fs[k]), 0) ? json_getnum(p, fk[k], -1) : -1;
         }
     }
     *out = b;
@@ -174,6 +176,46 @@ static int cmp_z0(const void *a, const void *b)
     return x->z0 < y->z0 ? -1 : x->z0 > y->z0;
 }
 
+/* ---------------------------------------------------------- the textures */
+
+/* the object type a face of b shows (-1: none) */
+static double face_sid(const box_t *b, int f)
+{
+    return b->face[f];
+}
+
+/* The wall texture of box b seen from direction (nx, ny) (grid/TGE
+ * coordinates, pointing from the box to the viewer): its face turned that
+ * way, else another side face it has. */
+static const char *box_wall(const tge_textures *tx, const box_t *b, double nx, double ny)
+{
+    double co = cos(b->a), si = sin(b->a);
+    double u = nx * co + ny * si, v = -nx * si + ny * co;
+    int f = fabs(u) > fabs(v) ? (u > 0 ? F_RIGHT : F_LEFT) : (v > 0 ? F_BOTTOM : F_TOP);
+    int order[6] = { f, F_LEFT, F_RIGHT, F_TOP, F_BOTTOM, F_FRONT };
+    for (int i = 0; i < 6; i++) {
+        double sid = face_sid(b, order[i]);
+        const char *t = sid >= 0 ? tx->wall(sid, tx->ctx) : NULL;
+        if (t)
+            return t;
+    }
+    return tx->wall_default;
+}
+
+/* The flat of box b: its top (front) or underside (back), else any face */
+static const char *box_flat(const tge_textures *tx, const box_t *b, int top)
+{
+    int order[6] = { top ? F_FRONT : F_BACK, top ? F_BACK : F_FRONT,
+                     F_LEFT, F_RIGHT, F_TOP, F_BOTTOM };
+    for (int i = 0; i < 6; i++) {
+        double sid = face_sid(b, order[i]);
+        const char *t = sid >= 0 ? tx->flat(sid, tx->ctx) : NULL;
+        if (t)
+            return t;
+    }
+    return tx->flat_default;
+}
+
 /* ---------------------------------------------------------- the sectors */
 
 typedef struct {
@@ -191,6 +233,75 @@ static int key_eq(const cellkey_t *a, const cellkey_t *b)
 {
     return a->floor == b->floor && a->ceil == b->ceil && a->ftex == b->ftex
         && a->ctex == b->ctex && a->door == b->door;
+}
+
+/* A line's textures (upper, lower, middle; "-" none) on its front side
+ * (ft) and back side (bt): the boxes behind it, seen from each side. The
+ * line runs from grid point (ax, ay) to (bx, by), between sectors front
+ * and back (0: solid). tx NULL: the shareware's (stage 1). */
+static void line_textures(const tge_textures *tx, const grid_t *g, const int *lab,
+                          const box_t *boxes, const sector_info *sec, const int *door_box,
+                          int ax, int ay, int bx, int by, int front, int back, int special,
+                          const char *ft[3], const char *bt[3])
+{
+    for (int i = 0; i < 3; i++)
+        ft[i] = bt[i] = "-";
+    if (!tx) {
+        if (back) {
+            ft[0] = special ? "BIGDOOR2" : "STARTAN3";      /* (the door's face) */
+            ft[1] = bt[0] = bt[1] = "STARTAN3";
+        } else
+            ft[2] = "STARTAN3";
+        return;
+    }
+    /* the cells either side of its middle (a straightened line can be a
+     * cell or two off the cells' boundary: further out if need be) */
+    double mx = (ax + bx) * 0.5, my = (ay + by) * 0.5, len = hypot(bx - ax, by - ay);
+    double qx = -(by - ay) / len, qy = (bx - ax) / len, nx = 0, ny = 0;
+    int cf = -1, cb = -1;
+    static const double reach[4] = { 0.5, 1.0, 1.7, 2.5 };
+    for (int r = 0; r < 4 && cb < 0; r++)
+        for (int s = -1; s <= 1 && cb < 0; s += 2) {
+            double x1 = mx + s * reach[r] * qx, y1 = my + s * reach[r] * qy;
+            double x2 = mx - s * reach[r] * qx, y2 = my - s * reach[r] * qy;
+            int i1 = (int)floor(x1), j1 = (int)floor(y1), i2 = (int)floor(x2), j2 = (int)floor(y2);
+            if (i1 < 0 || j1 < 0 || i2 < 0 || j2 < 0 || i1 >= g->W || i2 >= g->W
+                || j1 >= g->H || j2 >= g->H)
+                continue;
+            int c1 = j1 * g->W + i1, c2 = j2 * g->W + i2;
+            if (lab[c1] == back && lab[c2] == front)
+                cb = c1, cf = c2, nx = -s * qx, ny = -s * qy;
+        }
+    if (cb < 0) {
+        if (back)
+            ft[0] = ft[1] = bt[0] = bt[1] = tx->wall_default;
+        else
+            ft[2] = tx->wall_default;
+        return;
+    }
+#define WALL(box, sx, sy) ((box) >= 0 ? box_wall(tx, &boxes[box], (sx), (sy)) : tx->wall_default)
+    if (!back) {
+        int b = g->floorbox[cb] >= 0 && g->floor[cb] > NEG ? g->floorbox[cb] : g->ceilbox[cb];
+        ft[2] = WALL(b, nx, ny);
+        return;
+    }
+    const cellkey_t *F = &sec[front - 1].k, *B = &sec[back - 1].k;
+    if (B->door)
+        ft[0] = WALL(door_box[B->door], nx, ny);
+    else if (B->ceil < F->ceil)
+        ft[0] = WALL(g->ceilbox[cb], nx, ny);
+    if (B->floor > F->floor)
+        ft[1] = WALL(g->floorbox[cb], nx, ny);
+    if (F->door)
+        bt[0] = WALL(door_box[F->door], -nx, -ny);
+    else if (F->ceil < B->ceil)
+        bt[0] = WALL(g->ceilbox[cf], -nx, -ny);
+    if (F->floor > B->floor)
+        bt[1] = WALL(g->floorbox[cf], -nx, -ny);
+#undef WALL
+    /* (a door's sides always: it can open to any height) */
+    if (B->door && ft[0][0] == '-')
+        ft[0] = tx->wall_default;
 }
 
 /* ------------------------------------------------- the boundary graph */
@@ -356,7 +467,7 @@ static int vmap_get(vmap *m, int64_t k, int make, int *count, buf *out, int wx, 
     return m->val[h];
 }
 
-int tge_build_map(const jnode *level, tge_map *out)
+int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
 {
     box_t *boxes = NULL;
     double px, py;
@@ -422,7 +533,7 @@ int tge_build_map(const jnode *level, tge_map *out)
      *    secret wall its own */
     int ndoors = 0;
     const char *door_tag[64];
-    int door_secret[65] = { 0 };
+    int door_secret[65] = { 0 }, door_box[65] = { 0 };
     for (int i = 0; i < nb; i++) {
         if (boxes[i].layer != L_DOORS && boxes[i].layer != L_SECRET)
             continue;
@@ -436,6 +547,7 @@ int tge_build_map(const jnode *level, tge_map *out)
                 continue;
             door_tag[ndoors] = boxes[i].tags[0] ? boxes[i].tags : NULL;
             id = ++ndoors;
+            door_box[id] = i;
             door_secret[id] = boxes[i].layer == L_SECRET
                 || strstr(boxes[i].tags, "Secret") != NULL;
         }
@@ -562,7 +674,7 @@ int tge_build_map(const jnode *level, tge_map *out)
                         dp(&p, far, p.n - 1, keep);
                     } else
                         dp(&p, 0, p.n - 1, keep);
-                    int prev = -1;
+                    int prev = -1, prevk = -1;
                     for (int k = 0; k < p.n; k++) {
                         if (!keep[k])
                             continue;
@@ -598,19 +710,23 @@ int tge_build_map(const jnode *level, tge_map *out)
                             put16(&LD, special);
                             put16(&LD, 0);
                             put16(&LD, nsides);
-                            /* stage 1: the shareware's textures */
+                            /* the textures: upper, lower, middle, per side */
+                            const char *ft[3], *bt[3];
+                            line_textures(tx, &g, lab, boxes, sec, door_box,
+                                          p.x[prevk], p.y[prevk], p.x[k], p.y[k],
+                                          front, back, special, ft, bt);
                             put16(&SD, 0);
                             put16(&SD, 0);
                             if (back) {
                                 put16(&LD, nsides + 1);
-                                put8s(&SD, special ? "BIGDOOR2" : "STARTAN3");  /* (the door's face) */
-                                put8s(&SD, "STARTAN3");
+                                put8s(&SD, ft[0]);
+                                put8s(&SD, ft[1]);
                                 put8s(&SD, "-");
                                 put16(&SD, front - 1);
                                 put16(&SD, 0);
                                 put16(&SD, 0);
-                                put8s(&SD, "STARTAN3");
-                                put8s(&SD, "STARTAN3");
+                                put8s(&SD, bt[0]);
+                                put8s(&SD, bt[1]);
                                 put8s(&SD, "-");
                                 put16(&SD, back - 1);
                                 nsides += 2;
@@ -618,13 +734,13 @@ int tge_build_map(const jnode *level, tge_map *out)
                                 put16(&LD, 0xffff);
                                 put8s(&SD, "-");
                                 put8s(&SD, "-");
-                                put8s(&SD, "STARTAN3");
+                                put8s(&SD, ft[2]);
                                 put16(&SD, front - 1);
                                 nsides++;
                             }
                             nlines++;
                         }
-                        prev = v;
+                        prev = v, prevk = k;
                     }
                     free(keep);
                     if (vm.cap < (size_t)nverts * 2) {
@@ -649,13 +765,21 @@ int tge_build_map(const jnode *level, tge_map *out)
                 }
             }
 
-    /* the sectors (stage 1: the shareware's flats) */
+    /* the sectors */
     for (int s = 0; s < nsec; s++) {
         const cellkey_t *k = &sec[s].k;
+        const char *ff = "FLOOR4_8", *cf = "CEIL3_5";
+        if (tx) {
+            ff = k->ftex >= 0 ? box_flat(tx, &boxes[k->ftex], 1) : tx->flat_default;
+            cf = k->door ? box_flat(tx, &boxes[door_box[k->door]], 0)
+               : k->ctex >= 0 ? box_flat(tx, &boxes[k->ctex], 0) : tx->flat_default;
+        }
+        if (k->ctex == -2 && !k->door)
+            cf = "F_SKY1";
         put16(&SE, k->floor);
         put16(&SE, k->door ? k->floor : k->ceil);   /* a door starts shut */
-        put8s(&SE, "FLOOR4_8");
-        put8s(&SE, k->ctex == -2 && !k->door ? "F_SKY1" : "CEIL3_5");
+        put8s(&SE, ff);
+        put8s(&SE, cf);
         put16(&SE, 176);
         put16(&SE, 0);
         put16(&SE, 0);

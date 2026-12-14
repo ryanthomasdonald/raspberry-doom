@@ -44,6 +44,11 @@ jobs:
           assert maps == ['E1M1'], maps
           assert not [x for x in names if x.startswith('DEMO')]
           assert names.count('D_E1M1') == 1 and 'PLAYPAL' in names and 'TEXTURE1' in names
+          sizes = {d[o + 16 * i + 8:o + 16 * i + 16].rstrip(b'\0').decode():
+                   struct.unpack('<i', d[o + 16 * i + 4:o + 16 * i + 8])[0] for i in range(n)}
+          assert sizes['PLAYPAL'] == 14 * 768 and sizes['COLORMAP'] == 34 * 256
+          tge = [x for x in names if x[0] in 'FP' and x[1:] in ('WALLPAP', 'WOOD', 'CONCRET')]
+          assert len(tge) >= 4, tge        # (its own textures and flats)
           print(f'IWAD: {n} lumps, {len(d)} bytes')
           EOF
       - name: Check the WAD

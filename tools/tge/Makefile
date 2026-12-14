@@ -8,7 +8,7 @@
 CC		?= cc
 CFLAGS		?= -O2
 O		?= build
-SRCS		:= tge.c tge_map.c json.c zipread.c sha256.c webm2ogg.c
+SRCS		:= tge.c tge_map.c tge_iwad.c wadout.c json.c zipread.c sha256.c webm2ogg.c png.c art.c
 
 all: $(O)/rdoom-tge
 

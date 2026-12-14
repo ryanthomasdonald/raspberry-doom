@@ -25,9 +25,18 @@ Needs a C compiler, zlib and curl:
 
 With `--iwad`, the result is a game of its own (an IWAD for the card's
 `WADs` folder, listed in the boot menu like any other): DOOM's basics
-(palette, textures, sprites, sounds, menus, status bar) from the
-shareware `doom1.wad`, less its levels and demos, plus TGE's. Without it,
-a PWAD of TGE's lumps alone, to load over any IWAD:
+(status bar, menus, fonts, weapons, sounds) from the shareware
+`doom1.wad`, less its levels and demos, plus TGE's level, music and
+(stage 2) art: a palette made for TGE's pictures (`art.c`: median cut,
+each colour then put at the index of DOOM's nearest to it, as DOOM's code
+names some colours by index), with DOOM's graphics moved onto it; TGE's
+walls, floors and ceilings as DOOM textures and flats at one pixel per
+TGE unit (`tge_iwad.c`; flats up to 1024x1024, which Raspberry DOOM
+draws since v1.9.0); its sky. Which picture a face shows comes from the
+level (the object type it names), looked up in `tge_files.h` (written by
+`proto/manifest.py`: names, sizes and SHA-256 of the pictures at the
+pinned commit). Without `--iwad`, a PWAD of TGE's level and music alone,
+in the shareware's textures, to load over any IWAD:
 
     tools/tge/build/rdoom-tge tge.wad
     rdoom -iwad <an IWAD> -file tge.wad -warp 1 1

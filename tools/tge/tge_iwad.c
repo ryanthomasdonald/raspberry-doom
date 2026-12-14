@@ -1,0 +1,472 @@
+/*
+ * tge_iwad.c - DOOM: The Gallery Experience as an IWAD of its own
+ * (tge_iwad.h): DOOM's basics from the shareware doom1.wad, moved onto a
+ * palette made for TGE's art, with TGE's level, textures, flats and sky.
+ */
+#include "tge_iwad.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "art.h"
+#include "png.h"
+#include "sha256.h"
+#include "tge_files.h"
+#include "tge_map.h"
+#include "wadout.h"
+
+#define SCALE 2                 /* DOOM units per TGE unit (tge_map.c's) */
+
+/* ---- TGE's pictures ---- */
+
+typedef struct {
+    image img;                  /* (rgba NULL: couldn't be read) */
+    char wall[9], flat[9], patch[9], fname[9];
+    int used_wall, used_flat;
+} tgepic;
+
+static tgepic pics[TGE_NTYPES];
+
+static int type_of(double sid)
+{
+    for (int i = 0; i < TGE_NTYPES; i++)
+        if ((double)tge_types[i].sid == sid)
+            return i;
+    return -1;
+}
+
+static const char *wall_name(double sid, void *ctx)
+{
+    (void)ctx;
+    int i = type_of(sid);
+    if (i < 0 || tge_types[i].kind != 'T' || !pics[i].img.rgba)
+        return NULL;
+    pics[i].used_wall = 1;
+    return pics[i].wall;
+}
+
+static const char *flat_name(double sid, void *ctx)
+{
+    (void)ctx;
+    int i = type_of(sid);
+    if (i < 0 || tge_types[i].kind != 'T' || !pics[i].img.rgba)
+        return NULL;
+    pics[i].used_flat = 1;
+    return pics[i].flat;
+}
+
+/* ---- names: 8 characters, not one DOOM's lumps or textures have ---- */
+
+static char (*taken)[9];
+static int ntaken, captaken;
+
+static int is_taken(const char *n)
+{
+    for (int i = 0; i < ntaken; i++)
+        if (!strcmp(taken[i], n))
+            return 1;
+    return 0;
+}
+
+static void take(const char *n)
+{
+    if (ntaken == captaken) {
+        captaken = captaken ? captaken * 2 : 1024;
+        taken = realloc(taken, sizeof(*taken) * (size_t)captaken);
+    }
+    snprintf(taken[ntaken++], 9, "%s", n);
+}
+
+/* prefix + the type's name, upper case, 8 at most; a number if taken */
+static void make_name(char out[9], char prefix, const char *name)
+{
+    char n[9];
+    int k = 0;
+    n[k++] = prefix;
+    for (const char *s = name; *s && k < 8; s++)
+        if ((*s >= 'A' && *s <= 'Z') || (*s >= 'a' && *s <= 'z') || (*s >= '0' && *s <= '9'))
+            n[k++] = (char)(*s >= 'a' && *s <= 'z' ? *s - 32 : *s);
+    n[k] = 0;
+    for (int i = 1; is_taken(n) && i < 1000; i++) {
+        char t[32];
+        snprintf(t, sizeof(t), "%c%.4s%03d", prefix, name, i);
+        memcpy(n, t, 8);
+        n[8] = 0;
+    }
+    for (char *c = n; *c; c++)
+        if (*c >= 'a' && *c <= 'z')
+            *c -= 32;
+    take(n);
+    memcpy(out, n, 9);
+}
+
+/* ---- DOOM's lumps ---- */
+
+static int lump_is(const lump *l, const char *n)
+{
+    return !strncmp(l->name, n, 8) && (strlen(n) >= 8 || !l->name[strlen(n)]);
+}
+
+static void lump_name(const lump *l, char out[9])
+{
+    memcpy(out, l->name, 8);
+    out[8] = 0;
+}
+
+/* a patch's pixels, gathered (for counting colours); their number */
+static size_t patch_pixels(const uint8_t *d, size_t len, uint8_t *out, size_t cap)
+{
+    if (len < 8)
+        return 0;
+    int w = d[0] | d[1] << 8;
+    size_t n = 0;
+    if (w <= 0 || w > 4096 || len < 8 + 4 * (size_t)w)
+        return 0;
+    for (int x = 0; x < w; x++) {
+        size_t p = le32(d + 8 + 4 * x);
+        while (p < len && d[p] != 0xff) {
+            if (p + 4 > len)
+                return n;
+            int k = d[p + 1];
+            if (p + 4 + (size_t)k > len)
+                return n;
+            for (int i = 0; i < k && n < cap; i++)
+                out[n++] = d[p + 3 + i];
+            p += 4 + (size_t)k;
+        }
+    }
+    return n;
+}
+
+static int sound_or_music(const char *n)
+{
+    return !strncmp(n, "DS", 2) || !strncmp(n, "DP", 2) || !strncmp(n, "D_", 2)
+        || !strcmp(n, "GENMIDI") || !strncmp(n, "DMX", 3) || !strcmp(n, "ENDOOM")
+        || !strcmp(n, "PLAYPAL") || !strcmp(n, "COLORMAP") || !strncmp(n, "TEXTURE", 7)
+        || !strcmp(n, "PNAMES");
+}
+
+/* the weapons' sprites (the rest of DOOM's sprites don't show here) */
+static int weapon_sprite(const char *n)
+{
+    static const char *const w[] = { "PUNG", "PISG", "PISF", "SHTG", "SHTF", "CHGG",
+                                     "CHGF", "MISG", "MISF", "SAWG", "PLSG", "PLSF",
+                                     "BFGG", "BFGF" };
+    for (size_t i = 0; i < sizeof(w) / sizeof(*w); i++)
+        if (!strncmp(n, w[i], 4))
+            return 1;
+    return 0;
+}
+
+static int pow2_at_least(int v)
+{
+    int p = 1;
+    while (p < v)
+        p <<= 1;
+    return p;
+}
+
+/* ---- output buffers ---- */
+
+typedef struct {
+    uint8_t *d;
+    size_t n, cap;
+} obuf;
+
+static void ob_put(obuf *b, const void *p, size_t n)
+{
+    if (b->n + n > b->cap) {
+        b->cap = (b->n + n) * 2;
+        b->d = realloc(b->d, b->cap);
+    }
+    memcpy(b->d + b->n, p, n);
+    b->n += n;
+}
+
+static void ob16(obuf *b, int v)
+{
+    uint8_t x[2] = { (uint8_t)v, (uint8_t)(v >> 8) };
+    ob_put(b, x, 2);
+}
+
+static void ob32(obuf *b, uint32_t v)
+{
+    uint8_t x[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) };
+    ob_put(b, x, 4);
+}
+
+static void ob8s(obuf *b, const char *s)
+{
+    char n[8] = { 0 };
+    memcpy(n, s, strlen(s) < 8 ? strlen(s) : 8);
+    ob_put(b, n, 8);
+}
+
+/* ---- the IWAD ---- */
+
+int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen,
+             uint8_t *base, size_t blen, const char *out, tge_map *m)
+{
+    /* 1. DOOM's basics */
+    lump *l = malloc(sizeof(lump) * (blen / 16 + 4 * TGE_NTYPES + 64));
+    int nl = basics(base, blen, l);
+    if (nl < 0) {
+        fprintf(stderr, "rdoom-tge: that isn't DOOM's IWAD (the shareware doom1.wad is what's needed)\n");
+        return -1;
+    }
+    const lump *pp = NULL, *tex1 = NULL, *pnames = NULL;
+    for (int i = 0; i < nl; i++) {
+        char n[9];
+        lump_name(&l[i], n);
+        take(n);
+        if (!strcmp(n, "PLAYPAL")) pp = &l[i];
+        if (!strcmp(n, "TEXTURE1")) tex1 = &l[i];
+        if (!strcmp(n, "PNAMES")) pnames = &l[i];
+    }
+    if (!pp || pp->len < 768 || !tex1 || !pnames) {
+        fprintf(stderr, "rdoom-tge: the IWAD has no PLAYPAL, TEXTURE1 or PNAMES\n");
+        return -1;
+    }
+    /* (DOOM's texture names are taken too) */
+    uint32_t ntex = le32(tex1->data);
+    for (uint32_t i = 0; i < ntex && 4 + 4 * i + 4 <= tex1->len; i++) {
+        uint32_t o = le32(tex1->data + 4 + 4 * i);
+        if (o + 8 <= tex1->len) {
+            char n[9];
+            memcpy(n, tex1->data + o, 8);
+            n[8] = 0;
+            take(n);
+        }
+    }
+    uint8_t doompal[768];
+    memcpy(doompal, pp->data, 768);
+
+    /* 2. TGE's pictures: read, checked, named */
+    int bad = 0;
+    for (int i = 0; i < TGE_NTYPES; i++) {
+        const tge_type *t = &tge_types[i];
+        size_t len;
+        uint8_t *d = zip_read(z, t->path, &len);
+        char h[65];
+        if (!d || png_decode(d, len, &pics[i].img)) {
+            fprintf(stderr, "rdoom-tge: %s: can't be read\n", t->path);
+            free(d);
+            continue;
+        }
+        sha256_hex(d, len, h);
+        if (strcmp(h, t->sha256))
+            bad++;
+        free(d);
+        make_name(pics[i].wall, 'T', t->name);
+        make_name(pics[i].patch, 'P', t->name);
+        make_name(pics[i].flat, 'F', t->name);
+    }
+    if (bad)
+        fprintf(stderr, "rdoom-tge: warning: %d of TGE's pictures aren't the version "
+                "this builder knows\n", bad);
+
+    /* 3. the palette: TGE's pictures (small ones count more, so each
+     * painting gets its colours), then DOOM's status bar, menus, fonts
+     * and weapons, as about an eighth of it all */
+    double tge_weight = 0;
+    for (int i = 0; i < TGE_NTYPES; i++) {
+        const image *im = &pics[i].img;
+        if (!im->rgba)
+            continue;
+        size_t np = (size_t)im->w * im->h;
+        int w = (int)(65536 / (np ? np : 1));
+        w = w < 1 ? 1 : w > 16 ? 16 : w;
+        art_count(im->rgba, np, w);
+        tge_weight += (double)w * np;
+    }
+    size_t cap = 4 << 20, ndoom = 0;
+    uint8_t *px = malloc(cap);
+    int range = 0;              /* 'S' sprites, 'P' patches, 'F' flats */
+    for (int i = 0; i < nl; i++) {
+        char n[9];
+        lump_name(&l[i], n);
+        if (strstr(n, "_START")) { range = n[0] == 'S' ? 'S' : n[0] == 'P' ? 'P' : n[0] == 'F' ? 'F' : 0; continue; }
+        if (strstr(n, "_END")) { range = 0; continue; }
+        if (range == 'P' || range == 'F' || sound_or_music(n) || (range == 'S' && !weapon_sprite(n)))
+            continue;
+        ndoom += patch_pixels(l[i].data, l[i].len, px + ndoom, cap - ndoom);
+    }
+    int dw = (int)(tge_weight / 7 / (ndoom ? ndoom : 1));
+    art_count_indexed(px, ndoom, doompal, dw < 1 ? 1 : dw);
+    free(px);
+    art_build(doompal);
+
+    /* 4. DOOM's graphics and flats, moved onto it (in place: base is
+     * ours) */
+    uint8_t lut[256];
+    art_remap_lut(doompal, lut);
+    range = 0;
+    for (int i = 0; i < nl; i++) {
+        char n[9];
+        lump_name(&l[i], n);
+        if (strstr(n, "_START")) { range = n[0] == 'F' ? 'F' : 1; continue; }
+        if (strstr(n, "_END")) { range = 0; continue; }
+        if (sound_or_music(n))
+            continue;
+        uint8_t *d = (uint8_t *)l[i].data;
+        if (range == 'F') {
+            for (size_t k = 0; k < l[i].len; k++)
+                d[k] = lut[d[k]];
+        } else
+            art_remap_patch(d, l[i].len, lut);
+    }
+    static uint8_t playpal[14 * 768], colormap[34 * 256];
+    art_playpal(playpal);
+    art_colormap(colormap);
+    for (int i = 0; i < nl; i++) {
+        if (lump_is(&l[i], "PLAYPAL"))
+            l[i].data = playpal, l[i].len = sizeof(playpal);
+        else if (lump_is(&l[i], "COLORMAP"))
+            l[i].data = colormap, l[i].len = sizeof(colormap);
+    }
+
+    /* 5. the level, its textures named by the faces */
+    tge_textures tx = { wall_name, flat_name, NULL, NULL, NULL };
+    int iwall = -1;
+    for (int i = 0; i < TGE_NTYPES; i++)
+        if (!strcmp(tge_types[i].name, "Wallpaper") && pics[i].img.rgba)
+            iwall = i;
+    tx.wall_default = iwall >= 0 ? (pics[iwall].used_wall = 1, pics[iwall].wall) : "STARTAN3";
+    tx.flat_default = iwall >= 0 ? (pics[iwall].used_flat = 1, pics[iwall].flat) : "FLOOR4_8";
+    if (tge_build_map(level, &tx, m))
+        return -1;
+
+    /* 6. the textures and flats it uses, and the sky */
+    obuf T = { 0 }, P = { 0 };
+    int ntexout = 0, npat = (int)le32(pnames->data);
+    lump *patches = malloc(sizeof(lump) * (TGE_NTYPES + 1)), *flats = malloc(sizeof(lump) * TGE_NTYPES);
+    int npatches = 0, nflats = 0;
+    /* (TEXTURE1's entries are written after DOOM's, below: gather ours) */
+    obuf mine = { 0 };
+    int sky = -1;
+    for (int i = 0; i < TGE_NTYPES; i++)
+        if (!strcmp(tge_types[i].name, "Sky") && pics[i].img.rgba)
+            sky = i;
+    for (int i = 0; i < TGE_NTYPES; i++) {
+        const image *im = &pics[i].img;
+        int is_sky = i == sky;
+        if (!im->rgba || (!pics[i].used_wall && !pics[i].used_flat && !is_sky))
+            continue;
+        if (pics[i].used_wall || is_sky) {
+            /* a wall texture: the picture at 2x (one pixel a TGE unit),
+             * power-of-two wide so DOOM tiles it, at most 1024 x 256 (its
+             * top part, if taller). The sky: TGE's, twice round. */
+            int W, H, sw = im->w, sh = im->h;
+            if (is_sky) {
+                W = 512, H = 240;
+            } else {
+                if (sw * SCALE > 1024) sw = 1024 / SCALE;
+                if (sh * SCALE > 256) sh = 256 / SCALE;
+                W = pow2_at_least(sw * SCALE), H = sh * SCALE;
+            }
+            /* (the part of the picture used: its top-left sw x sh) */
+            uint8_t *sub = malloc((size_t)sw * sh * 4);
+            for (int y = 0; y < sh; y++)
+                memcpy(sub + (size_t)y * sw * 4, im->rgba + (size_t)y * im->w * 4, (size_t)sw * 4);
+            uint8_t *ix = art_index_to(sub, sw, sh, W, H, NULL);
+            free(sub);
+            size_t plen;
+            uint8_t *pd = art_patch(ix, NULL, W, H, 0, 0, &plen);
+            free(ix);
+            const char *pname = is_sky ? "PTGESKY" : pics[i].patch;
+            patches[npatches++] = L(pname, pd, plen);
+            /* its texture: that one patch */
+            ob8s(&mine, is_sky ? "SKY1" : pics[i].wall);
+            ob32(&mine, 0);
+            ob16(&mine, W);
+            ob16(&mine, H);
+            ob32(&mine, 0);
+            ob16(&mine, 1);
+            ob16(&mine, 0);
+            ob16(&mine, 0);
+            ob16(&mine, npat + npatches - 1);
+            ob16(&mine, 1);
+            ob16(&mine, 0);
+            ntexout++;
+        }
+        if (pics[i].used_flat && !is_sky) {
+            /* a flat: square, a power of two (64 to 1024), at 2x */
+            int S = pow2_at_least((im->w > im->h ? im->w : im->h) * SCALE);
+            S = S < 64 ? 64 : S > 1024 ? 1024 : S;
+            uint8_t *fx = art_index_to(im->rgba, im->w, im->h, S, S, NULL);
+            flats[nflats++] = L(pics[i].flat, fx, (size_t)S * S);
+        }
+    }
+    /* TEXTURE1: DOOM's (less its SKY1), then ours */
+    {
+        uint32_t n = le32(tex1->data);
+        obuf body = { 0 };
+        uint32_t *offs = malloc(sizeof(uint32_t) * (n + (size_t)ntexout));
+        int k = 0;
+        for (uint32_t i = 0; i < n; i++) {
+            uint32_t o = le32(tex1->data + 4 + 4 * i);
+            if (!strncmp((const char *)tex1->data + o, "SKY1", 8))
+                continue;
+            int np = tex1->data[o + 20] | tex1->data[o + 21] << 8;
+            offs[k++] = (uint32_t)body.n;
+            ob_put(&body, tex1->data + o, 22 + 10 * (size_t)np);
+        }
+        for (size_t p = 0; p < mine.n;) {
+            offs[k++] = (uint32_t)body.n;
+            ob_put(&body, mine.d + p, 32);
+            p += 32;
+        }
+        ob32(&T, (uint32_t)k);
+        for (int i = 0; i < k; i++)
+            ob32(&T, 4 + 4 * (uint32_t)k + offs[i]);
+        ob_put(&T, body.d, body.n);
+        free(body.d);
+        free(offs);
+        free(mine.d);
+    }
+    /* PNAMES: DOOM's, then ours */
+    ob32(&P, (uint32_t)(npat + npatches));
+    ob_put(&P, pnames->data + 4, 8 * (size_t)npat);
+    for (int i = 0; i < npatches; i++) {
+        char n[9];
+        lump_name(&patches[i], n);
+        ob8s(&P, n);
+    }
+    for (int i = 0; i < nl; i++) {
+        if (lump_is(&l[i], "TEXTURE1"))
+            l[i].data = T.d, l[i].len = T.n;
+        else if (lump_is(&l[i], "PNAMES"))
+            l[i].data = P.d, l[i].len = P.n;
+    }
+
+    /* 7. the WAD: DOOM's lumps with our flats before F_END, our patches,
+     * the level and its music */
+    lump *w = malloc(sizeof(lump) * ((size_t)nl + nflats + npatches + 16));
+    int nw = 0;
+    for (int i = 0; i < nl; i++) {
+        if (lump_is(&l[i], "F_END"))
+            for (int k = 0; k < nflats; k++)
+                w[nw++] = flats[k];
+        w[nw++] = l[i];
+    }
+    for (int k = 0; k < npatches; k++)
+        w[nw++] = patches[k];
+    w[nw++] = L("E1M1", NULL, 0);
+    w[nw++] = L("THINGS", m->things, m->nthings);
+    w[nw++] = L("LINEDEFS", m->linedefs, m->nlinedefs);
+    w[nw++] = L("SIDEDEFS", m->sidedefs, m->nsidedefs);
+    w[nw++] = L("VERTEXES", m->vertexes, m->nvertexes);
+    w[nw++] = L("SEGS", NULL, 0);
+    w[nw++] = L("SSECTORS", NULL, 0);
+    w[nw++] = L("NODES", NULL, 0);
+    w[nw++] = L("SECTORS", m->sectors, m->nsectors);
+    w[nw++] = L("REJECT", NULL, 0);
+    w[nw++] = L("BLOCKMAP", NULL, 0);
+    w[nw++] = L("D_E1M1", ogg, olen);
+    int rc = write_wad(out, "IWAD", w, nw);
+    printf("rdoom-tge: %d textures, %d flats, %d patches of TGE's\n", ntexout, nflats, npatches);
+    free(w);
+    free(l);
+    return rc;
+}
