@@ -6,11 +6,14 @@
  *
  *     rdoom-tge tge.wad                       (fetches TGE with curl)
  *     rdoom-tge --zip doom_tge.zip tge.wad    (a copy already here)
+ *     rdoom-tge --iwad doom1.wad doom_tge.wad (a game of its own)
  *
  * The zip is GitHub's source zip of bobatealee/doom_tge at the commit this
  * builder knows (TGE_COMMIT); a fetched one is kept beside the WAD for the
- * next run. Later stages add the art and DOOM's basics from the card's
- * doom1.wad, and write a game of its own (an IWAD) onto the card.
+ * next run. With --iwad, the result is an IWAD: DOOM's basics (palette,
+ * textures, sprites, sounds, menus) from the shareware doom1.wad, without
+ * its levels and demos, and TGE's level and music. Later stages add TGE's
+ * art and gallery.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -167,20 +170,91 @@ static char *fetch_zip(const char *out)
     return zip;
 }
 
+/* ---- DOOM's basics: an IWAD's lumps, less its levels and demos ---- */
+
+static int is_map_marker(const char *n)
+{
+    return (n[0] == 'E' && n[1] >= '1' && n[1] <= '9' && n[2] == 'M'
+            && n[3] >= '0' && n[3] <= '9' && !n[4])
+        || (!strncmp(n, "MAP", 3) && n[3] >= '0' && n[3] <= '9'
+            && n[4] >= '0' && n[4] <= '9' && !n[5]);
+}
+
+static int is_map_lump(const char *n)
+{
+    static const char *const names[] = {
+        "THINGS", "LINEDEFS", "SIDEDEFS", "VERTEXES", "SEGS", "SSECTORS",
+        "NODES", "SECTORS", "REJECT", "BLOCKMAP", "BEHAVIOR",
+    };
+    for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++)
+        if (!strcmp(n, names[i]))
+            return 1;
+    return 0;
+}
+
+static uint32_t le32(const uint8_t *p)
+{
+    return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+/* base's lumps to keep, into l (room for its count); their number, or -1
+ * if it isn't a DOOM IWAD. Its E1M1 music is left out too (TGE's is
+ * added). */
+static int basics(const uint8_t *d, size_t len, lump *l)
+{
+    if (len < 12 || memcmp(d, "IWAD", 4))
+        return -1;
+    uint32_t n = le32(d + 4), o = le32(d + 8);
+    if (o > len || n > (len - o) / 16)
+        return -1;
+    int k = 0, inmap = 0, palette = 0, e1m1 = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint8_t *e = d + o + 16 * i;
+        uint32_t at = le32(e), sz = le32(e + 4);
+        char name[9];
+        memcpy(name, e + 8, 8);
+        name[8] = 0;
+        if (at > len || sz > len - at)
+            return -1;
+        if (is_map_marker(name)) {
+            inmap = 1;
+            e1m1 |= !strcmp(name, "E1M1");
+            continue;
+        }
+        if (inmap && is_map_lump(name))
+            continue;
+        inmap = 0;
+        if (!strncmp(name, "DEMO", 4) || !strcmp(name, "D_E1M1"))
+            continue;
+        palette |= !strcmp(name, "PLAYPAL");
+        l[k] = L(name, d + at, sz);
+        k++;
+    }
+    return palette && e1m1 ? k : -1;
+}
+
 int main(int argc, char **argv)
 {
-    const char *zipname = NULL, *out = NULL;
+    const char *zipname = NULL, *iwad = NULL, *out = NULL;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--zip") && i + 1 < argc)
             zipname = argv[++i];
+        else if (!strcmp(argv[i], "--iwad") && i + 1 < argc)
+            iwad = argv[++i];
         else if (argv[i][0] != '-' && !out)
             out = argv[i];
         else
             out = NULL, i = argc;
     }
     if (!out) {
-        fprintf(stderr, "usage: rdoom-tge [--zip doom_tge.zip] out.wad\n");
+        fprintf(stderr, "usage: rdoom-tge [--zip doom_tge.zip] [--iwad doom1.wad] out.wad\n");
         return 2;
+    }
+    size_t blen = 0;
+    uint8_t *base = NULL;
+    if (iwad && !(base = read_file(iwad, &blen))) {
+        fprintf(stderr, "rdoom-tge: can't read %s\n", iwad);
+        return 1;
     }
     char *fetched = NULL;
     if (!zipname && !(zipname = fetched = fetch_zip(out)))
@@ -219,7 +293,8 @@ int main(int argc, char **argv)
     printf("rdoom-tge: E1M1: %d sectors, %d lines (%d on doors), %d vertices\n",
            m.sectors_n, m.lines, m.doors, m.vertices);
 
-    lump l[] = {
+    /* the WAD: DOOM's basics first (with --iwad), then TGE's */
+    lump tge[] = {
         L("E1M1", NULL, 0),
         L("THINGS", m.things, m.nthings),
         L("LINEDEFS", m.linedefs, m.nlinedefs),
@@ -230,7 +305,15 @@ int main(int argc, char **argv)
         L("REJECT", NULL, 0), L("BLOCKMAP", NULL, 0),
         L("D_E1M1", ogg, olen),
     };
-    if (write_wad(out, "PWAD", l, (int)(sizeof(l) / sizeof(*l)))) {
+    int ntge = (int)(sizeof(tge) / sizeof(*tge)), nl = 0;
+    lump *l = malloc(sizeof(lump) * ((base ? blen / 16 : 0) + ntge));
+    if (base && (nl = basics(base, blen, l)) < 0) {
+        fprintf(stderr, "rdoom-tge: %s isn't DOOM's (the shareware doom1.wad is what's needed)\n", iwad);
+        return 1;
+    }
+    memcpy(l + nl, tge, sizeof(tge));
+    nl += ntge;
+    if (write_wad(out, base ? "IWAD" : "PWAD", l, nl)) {
         fprintf(stderr, "rdoom-tge: can't write %s\n", out);
         return 1;
     }
@@ -242,5 +325,7 @@ int main(int argc, char **argv)
     free(webm);
     free(zdata);
     free(fetched);
+    free(l);
+    free(base);
     return 0;
 }

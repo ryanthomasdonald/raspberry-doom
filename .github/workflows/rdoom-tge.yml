@@ -31,6 +31,21 @@ jobs:
           tools/tge/build/rdoom-tge out/tge2.wad | tee out/log2.txt
           ! grep -q fetching out/log2.txt
           cmp out/tge.wad out/tge2.wad
+      - name: The game of its own (an IWAD, with the shareware's basics)
+        run: |
+          tools/tge/build/rdoom-tge --iwad WADs/doom1.wad out/doom_tge.wad
+          python3 - out/doom_tge.wad <<'EOF'
+          import struct, sys
+          d = open(sys.argv[1], 'rb').read()
+          assert d[:4] == b'IWAD'
+          n, o = struct.unpack('<ii', d[4:12])
+          names = [d[o + 16 * i + 8:o + 16 * i + 16].rstrip(b'\0').decode() for i in range(n)]
+          maps = [x for x in names if len(x) == 4 and x[0] == 'E' and x[2] == 'M']
+          assert maps == ['E1M1'], maps
+          assert not [x for x in names if x.startswith('DEMO')]
+          assert names.count('D_E1M1') == 1 and 'PLAYPAL' in names and 'TEXTURE1' in names
+          print(f'IWAD: {n} lumps, {len(d)} bytes')
+          EOF
       - name: Check the WAD
         run: |
           python3 - out/tge.wad <<'EOF'

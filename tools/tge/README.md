@@ -20,19 +20,28 @@ Stages (docs/ROADMAP.md, v1.9.0 item 5):
 Needs a C compiler, zlib and curl:
 
     make -C tools/tge
+    tools/tge/build/rdoom-tge --iwad doom1.wad doom_tge.wad
+    rdoom -iwad doom_tge.wad
+
+With `--iwad`, the result is a game of its own (an IWAD for the card's
+`WADs` folder, listed in the boot menu like any other): DOOM's basics
+(palette, textures, sprites, sounds, menus, status bar) from the
+shareware `doom1.wad`, less its levels and demos, plus TGE's. Without it,
+a PWAD of TGE's lumps alone, to load over any IWAD:
+
     tools/tge/build/rdoom-tge tge.wad
     rdoom -iwad <an IWAD> -file tge.wad -warp 1 1
 
 It fetches TGE's source zip at the commit it knows (it's kept beside the
 WAD as `doom_tge-31ff8c0.zip`, for the next run; `--zip FILE` uses a copy
 you have), checks each file it reads against the version it knows, and
-writes stage 1 as a PWAD: the level as E1M1 (`tge_map.c`, the same method
+writes stage 1: the level as E1M1 (`tge_map.c`, the same method
 as the prototype below) and its music as D_E1M1. The music is TGE's Opus
 packets re-wrapped from WebM into Ogg (`webm2ogg.c`), not re-encoded; its
 header's output gain is raised so each track peaks near full scale, as
 TGE's are mixed quietly. The rest is a zip reader (zlib), JSON and
 SHA-256. CI (`.github/workflows/rdoom-tge.yml`) fetches TGE and builds
-from it on each change, and keeps nothing.
+from it (both ways) on each change, and keeps nothing.
 
 ## proto/: the geometry, prototyped in Python
 

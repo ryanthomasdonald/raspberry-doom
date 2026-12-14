@@ -1985,6 +1985,14 @@ void G_DoPlayDemo (void)
     int             i, episode, map; 
 	 
     gameaction = ga_nothing; 
+    // RDOOM: the title screen skips a demo the IWAD hasn't got (v1.9.0:
+    // DOOM: The Gallery Experience's has none), as it skips ones it can't
+    // play
+    if (W_CheckNumForName (defdemoname) < 0 && !singledemo && !timingdemo)
+    {
+	D_AdvanceDemo ();
+	return;
+    }
     demobuffer = demo_p = W_CacheLumpName (defdemoname, PU_STATIC); 
     basetic = gametic;	// RDOOM: see A_Tracer
     // RDOOM: the released 1.9 IWADs carry v1.9 demos (version byte 109).
