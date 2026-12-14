@@ -36,9 +36,10 @@ def regions(r, boxes):
     ftex = lut_top[np.where(fb < 0, len(boxes), fb)]
     ctex = np.where(sky, -2, lut_bot[np.where(cb < 0, len(boxes), cb)])
     # region ids: one per distinct key, solid cells region 0
-    key = np.stack([fl, ce, ftex, ctex], axis=-1)
+    door = r['door'].astype(np.int64)
+    key = np.stack([fl, ce, ftex, ctex, door], axis=-1)
     key[solid] = 0
-    flat = key.reshape(-1, 4)
+    flat = key.reshape(-1, 5)
     uniq, inv = np.unique(flat, axis=0, return_inverse=True)
     lab = inv.reshape(f.shape).astype(np.int64) + 1
     lab[solid] = 0
@@ -61,9 +62,11 @@ def regions(r, boxes):
     for s in range(1, n + 1):
         i = order[starts[s - 1]]
         yy, xx = divmod(i, out.shape[1])
-        secinfo[s] = dict(floor=int(fl[yy, xx]), ceil=int(ce[yy, xx]),
+        d = int(door[yy, xx])
+        secret = any(v['id'] == d and v['secret'] for v in r['doors'].values())
+        secinfo[s] = dict(floor=int(fl[yy, xx]), ceil=int(fl[yy, xx]) if d else int(ce[yy, xx]),
                           ftex=int(ftex[yy, xx]), ctex=int(ctex[yy, xx]),
-                          sky=bool(sky[yy, xx]))
+                          sky=bool(sky[yy, xx]) and not d, door=d, secret=secret)
     return out, secinfo
 
 

@@ -94,10 +94,21 @@ for v1, v2, front, back in lines:
         sides.append((0, 0, '-', '-', 'STARTAN3', front - 1))
         ldefs.append((v1, v2, 1, 0, 0, fside, 0xFFFF))
     else:
-        bs = sectors[back - 1]
-        sides.append((0, 0, 'STARTAN3', 'STARTAN3', '-', front - 1))
+        # a door's sides: the door is the back sector, used to open (31:
+        # open and stay; secret doors don't show on the automap)
+        fd, bd = secinfo[front]['door'], secinfo[back]['door']
+        special, flags = 0, 4
+        if fd and not bd:
+            v1, v2, front, back = v2, v1, back, front
+            fd, bd = bd, fd
+        if bd and not fd:
+            special = 31
+            if secinfo[back]['secret']:
+                flags |= 32
+        fside = len(sides)
+        sides.append((0, 0, 'BIGDOOR2' if special else 'STARTAN3', 'STARTAN3', '-', front - 1))
         sides.append((0, 0, 'STARTAN3', 'STARTAN3', '-', back - 1))
-        ldefs.append((v1, v2, 4, 0, 0, fside, fside + 1))
+        ldefs.append((v1, v2, flags, special, 0, fside, fside + 1))
 
 pxy = (int(round(player['x'] * S)), int(round(-player['y'] * S)))
 things = [(pxy[0], pxy[1], 0, 1, 7)]

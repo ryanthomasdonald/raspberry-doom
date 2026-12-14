@@ -97,10 +97,9 @@ def rasterize(boxes):
             m = masks[b.idx] & (b.z1 > floor)
             floor[m] = b.z1
             floorbox[m] = b.idx
-    # 2. walls, doors, secret blocks: on the ground they raise the floor;
-    #    floating ones are ceilings
-    for b in sorted([b for b in boxes if b.layer in ('Walls', 'Doors', 'Secret')],
-                    key=lambda b: b.z0):
+    # 2. walls: on the ground they raise the floor; floating ones are
+    #    ceilings
+    for b in sorted([b for b in boxes if b.layer == 'Walls'], key=lambda b: b.z0):
         m = masks[b.idx]
         ground = m & (b.z0 <= floor + 4)
         up = ground & (b.z1 > floor)
@@ -115,9 +114,22 @@ def rasterize(boxes):
             m = masks[b.idx] & (b.z0 > floor + 1) & (b.z0 < ceil)
             ceil[m] = b.z0
             ceilbox[m] = b.idx
+    # 4. doors: the boxes of one door share a tag (doorFirst, doorGift...);
+    #    the secret walls have none (each is its own). A door's cells are
+    #    a DOOM door: closed, opening up to the ceilings around it.
+    door = np.zeros((H, W), dtype=np.int32)
+    doors = {}
+    for b in boxes:
+        if b.layer not in ('Doors', 'Secret'):
+            continue
+        key = b.tags or ('secret%d' % b.idx)
+        if key not in doors:
+            doors[key] = dict(id=len(doors) + 1, secret=b.layer == 'Secret' or 'Secret' in key,
+                              box=b.idx)
+        door[masks[b.idx] & (floor > NEG)] = doors[key]['id']
     void = (floor == NEG)
     return dict(x0=x0, y0=y0, W=W, H=H, floor=floor, ceil=ceil, floorbox=floorbox,
-                ceilbox=ceilbox, void=void, masks=masks)
+                ceilbox=ceilbox, void=void, masks=masks, door=door, doors=doors)
 
 
 if __name__ == '__main__':
