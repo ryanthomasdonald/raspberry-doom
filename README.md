@@ -351,13 +351,16 @@ misbehaves, an issue on GitHub naming it helps.
 
 Building a big add-on's sight tables (see **WADs** above) takes a Pi
 hours. `rdoom-sight` builds the very same tables on a Mac (macOS 12 or
-later, Apple Silicon or Intel) or a Linux PC, many times faster, straight
-onto the SD card. Download it from the release (`rdoom-sight-macos.zip`
-or `rdoom-sight-linux-x86_64.tar.gz`), then:
+later, Apple Silicon or Intel), a Linux PC or (since v1.9.0) a Windows PC
+(Windows 10 or later, 64-bit), many times faster, straight onto the SD
+card. Download it from the release (`rdoom-sight-macos.zip`,
+`rdoom-sight-linux-x86_64.tar.gz` or `rdoom-sight-windows.zip`), then:
 
 1. Put the SD card in the computer.
 2. Run `rdoom-sight` (on a Mac, double-click it; the first time, macOS
-   can't check the developer: right-click it and choose Open, twice). It
+   can't check the developer: right-click it and choose Open, twice; on
+   Windows, double-click `rdoom-sight.exe`; the first time SmartScreen
+   may warn about an unknown program: More info, then Run anyway). It
    finds the card, lists the games on it that need tables, and asks which
    to build (`all` for every one). Ctrl-C stops; what's built is kept.
 3. Eject the card and put it back in the Pi: the boot menu sees the
@@ -367,9 +370,10 @@ It needs nothing else: it reads the WADs (and IWADs) on the card, and is
 the Pi's own code (the boot menu's game list, and DOOM's map loading and
 table builder, built without display or sound), so the tables are the
 Pi's to the byte, wherever they're built (checked on every change, on
-Linux and on both kinds of Mac). From the source: `make -C
+Linux, on both kinds of Mac and on Windows). From the source: `make -C
 tools/rdoom-sight` (`make universal` on a Mac; Apple's Command Line Tools,
-`xcode-select --install`, are all it needs).
+`xcode-select --install`, are all it needs; `make windows` cross-compiles
+the Windows program with mingw-w64).
 
 ### Controls
 

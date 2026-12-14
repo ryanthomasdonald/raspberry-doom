@@ -17,7 +17,9 @@
  *   rdoom-sight                     find the card, list its games, ask
  *   rdoom-sight /Volumes/RDOOM      the card (or its WADs folder)
  *   rdoom-sight CARD all            every game that still needs tables
- *   rdoom-sight CARD 3 5            games 3 and 5 of the list
+  *   rdoom-sight CARD 3 5            games 3 and 5 of the list
+ *
+ * (v1.9.0: Windows too, as rdoom-sight.exe: the card is a drive, E:.)
  */
 #include <ctype.h>
 #include <dirent.h>
@@ -34,6 +36,10 @@
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #include <spawn.h>
+#endif
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #endif
 
 #include "addon.h"
@@ -80,10 +86,27 @@ static const char *hms(double s, char *buf, size_t n)
     return buf;
 }
 
+/* Windows' paths with forward slashes, as the rest of the code (and
+ * DOOM) joins them */
+static void slashes(char *p)
+{
+#ifdef _WIN32
+    for (; *p; p++)
+        if (*p == '\\')
+            *p = '/';
+#else
+    (void)p;
+#endif
+}
+
 /* This program's own file, to run again as DOOM. */
 static int self_path(char *out, size_t n, const char *argv0)
 {
-#ifdef __APPLE__
+#ifdef _WIN32
+    DWORD r = GetModuleFileNameA(NULL, out, (DWORD)n);
+    if (r > 0 && r < n)
+        return 0;
+#elif defined(__APPLE__)
     char tmp[PATH_MAX];
     uint32_t size = sizeof(tmp);
     if (_NSGetExecutablePath(tmp, &size) == 0 && realpath(tmp, out))
@@ -147,9 +170,16 @@ static int find_card(const char *arg, char *out)
 {
     if (arg) {
         char p[PATH_MAX];
-        if (!realpath(arg, p)) {
+                if (!realpath(arg, p)) {
             fprintf(stderr, "rdoom-sight: %s: %s\n", arg, strerror(errno));
             return -1;
+        }
+        slashes(p);
+        /* "E:/" -> "E:" (the folder names are joined with '/') */
+        {
+            size_t l = strlen(p);
+            if (l > 1 && p[l - 1] == '/' && !(l == 1))
+                p[l - 1] = 0;
         }
         if (!is_card(p)) {
             char *slash = strrchr(p, '/');
@@ -167,15 +197,30 @@ static int find_card(const char *arg, char *out)
         snprintf(out, PATH_MAX, "%s", p);
         return 0;
     }
-    static char found[16][PATH_MAX];
+        static char found[16][PATH_MAX];
     int n = 0;
+#ifdef _WIN32
+    /* the drives (A: and B: are floppies) */
+    DWORD drives = GetLogicalDrives();
+    for (int d = 2; d < 26 && n < 16; d++)
+        if (drives & (1u << d)) {
+            char p[4] = { (char)('A' + d), ':', 0, 0 };
+            if (is_card(p))
+                snprintf(found[n++], PATH_MAX, "%s", p);
+        }
+#endif
     n = add_cards_in("/Volumes", found, n, 16);
     n = add_cards_in("/media", found, n, 16);
     n = add_cards_in("/run/media", found, n, 16);
     n = add_cards_in("/mnt", found, n, 16);
     if (n == 0) {
+        #ifdef _WIN32
+        fprintf(stderr, "No Raspberry DOOM SD card found. Put the card in this computer\n"
+                        "(or give its drive: rdoom-sight E:).\n");
+#else
         fprintf(stderr, "No Raspberry DOOM SD card found. Put the card in this computer\n"
                         "(or give its folder: rdoom-sight /Volumes/NAME).\n");
+#endif
         return -1;
     }
     int pick = 0;
@@ -356,11 +401,31 @@ static int build(game *g, int tty)
 
 /* ------------------------------------------------------------------ main */
 
+#ifdef _WIN32
+/* Double-clicked, the program has a console window of its own, which
+ * closes when it ends: keep it until Enter, so the summary can be read. */
+static void pause_own_console(void)
+{
+    DWORD ids[2];
+    if (GetConsoleProcessList(ids, 2) == 1) {
+        printf("\nPress Enter to close this window.");
+        fflush(stdout);
+        char line[8];
+        if (!fgets(line, sizeof(line), stdin))
+            return;
+    }
+}
+#endif
+
 static void usage(void)
 {
     printf("rdoom-sight %s - build Raspberry DOOM's sight tables on this computer\n\n"
            "  rdoom-sight              find the SD card, list its games, ask which\n"
+           #ifdef _WIN32
+           "  rdoom-sight CARD         the card's drive (e.g. E:)\n"
+#else
            "  rdoom-sight CARD         the card's folder (e.g. /Volumes/RDOOM)\n"
+#endif
            "  rdoom-sight CARD all     every game that still needs its tables\n"
            "  rdoom-sight CARD 2 5     games 2 and 5 of the list\n\n"
            "The tables go on the card (rdoom/cache/sight/<game>/), where the Pi\n"
@@ -379,6 +444,9 @@ int main(int argc, char **argv)
             return 0;
         }
 
+    #ifdef _WIN32
+    atexit(pause_own_console);
+#endif
     const char *cardarg = NULL;
     int firstpick = 1;
     if (argc > 1 && (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0)) {
@@ -401,6 +469,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "rdoom-sight: can't find my own program file\n");
         return 1;
     }
+        slashes(self);
     printf("Card: %s\n", card);
 
     /* as the Pi's launcher (rdoom-launch), with the card here */
@@ -492,9 +561,15 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    signal(SIGINT, on_signal);
+        signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
+#ifdef SIGHUP
     signal(SIGHUP, on_signal);
+#endif
+#ifdef _WIN32
+    /* don't let the PC fall asleep mid-build (until we exit) */
+    SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
+#endif
 #ifdef __APPLE__
     {
         /* don't let the Mac fall asleep mid-build (caffeinate ends with us) */
@@ -506,7 +581,18 @@ int main(int argc, char **argv)
         posix_spawn(&c, "/usr/bin/caffeinate", NULL, NULL, cargv, environ);
     }
 #endif
-    int tty = isatty(1);
+        int tty = isatty(1);
+#ifdef _WIN32
+    /* the progress line rewrites itself with ANSI codes (Windows 10 and
+     * later: when the console takes them) */
+    {
+        HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD mode;
+        if (tty && !(GetConsoleMode(h, &mode)
+                     && SetConsoleMode(h, mode | 0x0004 /* VT processing */)))
+            tty = 0;
+    }
+#endif
     for (int k = 0; k < npick; k++)
         if (build(&games[pick[k]], tty) != 0)
             return 130;

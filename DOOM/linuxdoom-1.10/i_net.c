@@ -23,6 +23,38 @@
 static const char
 rcsid[] = "$Id: m_bbox.c,v 1.1 1997/02/03 22:45:10 b1 Exp $";
 
+// RDOOM: Windows (rdoom-sight for Windows, v1.9.0) builds DOOM for its
+// table builder only: no network play, no sockets
+#ifdef _WIN32
+#include <stdlib.h>
+#include <string.h>
+#include "i_system.h"
+#include "d_event.h"
+#include "d_net.h"
+#include "m_argv.h"
+#include "doomstat.h"
+#include "i_net.h"
+
+void I_InitNetwork (void)
+{
+    doomcom = malloc (sizeof (*doomcom));
+    memset (doomcom, 0, sizeof(*doomcom));
+    doomcom->ticdup = 1;
+    if (M_CheckParm ("-net"))
+	I_Error ("No network games in this build");
+    netgame = false;
+    doomcom->id = DOOMCOM_ID;
+    doomcom->numplayers = doomcom->numnodes = 1;
+    doomcom->deathmatch = false;
+    doomcom->consoleplayer = 0;
+}
+
+void I_NetCmd (void)
+{
+    I_Error ("No network games in this build");
+}
+
+#else
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -346,3 +378,5 @@ void I_NetCmd (void)
 	I_Error ("Bad net cmd: %i\n",doomcom->command);
 }
 
+
+#endif	// _WIN32

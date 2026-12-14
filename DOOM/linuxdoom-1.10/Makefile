@@ -13,6 +13,8 @@
 #   make VIDEO=none      no display, sound or music at all (no libraries
 #                        needed): only builds sight tables (-buildreject),
 #                        for rdoom-sight (tools/rdoom-sight; Linux, macOS)
+#   ... W32=1            and for Windows, with mingw-w64 (rdoom-sight's
+#                        "make windows": src/platform/w32compat.h)
 #
 # Cross-compiling (Buildroot) only needs CC, CFLAGS, PKG_CONFIG and
 # PLATFORM_DIR overridden.
@@ -53,6 +55,11 @@ override CFLAGS	+= -std=gnu11 -fsigned-char -fno-strict-aliasing -fcommon -fwrap
 # leaves stale objects with the old layout (and silently desyncs demos).
 override CFLAGS	+= -MMD -MP
 LIBS		:= -lm -lpthread -lz
+# Windows (VIDEO=none only): POSIX calls it lacks, from w32compat
+W32		?=
+ifeq ($(W32),1)
+override CFLAGS	+= -include $(PLATFORM_DIR)/w32compat.h -I$(PLATFORM_DIR)/w32
+endif
 ifeq ($(AUDIO),alsa)
 override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags alsa)
 LIBS		+= $(shell $(PKG_CONFIG) --libs alsa)
@@ -143,6 +150,9 @@ OBJS =					\
 
 ifeq ($(VIDEO),none)
 OBJS +=		$(O)/i_null.o
+ifeq ($(W32),1)
+OBJS +=		$(O)/platform_w32compat.o
+endif
 else
 OBJS +=					\
 		$(O)/i_sound_rdoom.o	\
@@ -189,6 +199,8 @@ $(O)/platform_stream.o: $(PLATFORM_DIR)/stream.c | $(O)
 $(O)/platform_stats.o: $(PLATFORM_DIR)/stats.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_doomkeys.o: $(PLATFORM_DIR)/doomkeys.c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(O)/platform_w32compat.o: $(PLATFORM_DIR)/w32compat.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(O):
