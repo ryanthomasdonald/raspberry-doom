@@ -68,19 +68,128 @@ int deh_bfg_cells_per_shot = 40;
     X(SkullAttack) X(Metal) X(SpidRefire) X(BabyMetal) X(BspiAttack) \
     X(Hoof) X(CyberAttack) X(PainAttack) X(PainDie) X(KeenDie) \
     X(BrainPain) X(BrainScream) X(BrainDie) X(BrainAwake) X(BrainSpit) \
-    X(SpawnSound) X(SpawnFly) X(BrainExplode)
+        X(SpawnSound) X(SpawnFly) X(BrainExplode) \
+    /* MBF's */ \
+    X(Detonate) X(Mushroom) X(Die) X(Spawn) X(Turn) X(Face) X(Scratch) \
+    X(PlaySound) X(RandomJump) X(LineEffect) X(FireOldBFG) \
+    X(BetaSkullAttack) X(Stop)
+
+// MBF21's, with how many arguments each takes and their defaults
+#define DEH_ACTIONS21(X) \
+    X(SpawnObject, 8, 0,0,0,0,0,0,0,0) \
+    X(MonsterProjectile, 5, 0,0,0,0,0,0,0,0) \
+    X(MonsterBulletAttack, 5, 0,0,1,3,5,0,0,0) \
+    X(MonsterMeleeAttack, 4, 3,8,0,0,0,0,0,0) \
+    X(RadiusDamage, 2, 0,0,0,0,0,0,0,0) \
+    X(NoiseAlert, 0, 0,0,0,0,0,0,0,0) \
+    X(HealChase, 2, 0,0,0,0,0,0,0,0) \
+    X(SeekTracer, 2, 0,0,0,0,0,0,0,0) \
+    X(FindTracer, 2, 0,10,0,0,0,0,0,0) \
+    X(ClearTracer, 0, 0,0,0,0,0,0,0,0) \
+    X(JumpIfHealthBelow, 2, 0,0,0,0,0,0,0,0) \
+    X(JumpIfTargetInSight, 2, 0,0,0,0,0,0,0,0) \
+    X(JumpIfTargetCloser, 2, 0,0,0,0,0,0,0,0) \
+    X(JumpIfTracerInSight, 2, 0,0,0,0,0,0,0,0) \
+    X(JumpIfTracerCloser, 2, 0,0,0,0,0,0,0,0) \
+    X(JumpIfFlagsSet, 3, 0,0,0,0,0,0,0,0) \
+    X(AddFlags, 2, 0,0,0,0,0,0,0,0) \
+    X(RemoveFlags, 2, 0,0,0,0,0,0,0,0) \
+    X(WeaponProjectile, 5, 0,0,0,0,0,0,0,0) \
+    X(WeaponBulletAttack, 5, 0,0,1,5,3,0,0,0) \
+    X(WeaponMeleeAttack, 5, 2,10,FRACUNIT,0,0,0,0,0) \
+    X(WeaponSound, 2, 0,0,0,0,0,0,0,0) \
+    X(WeaponAlert, 0, 0,0,0,0,0,0,0,0) \
+    X(WeaponJump, 2, 0,0,0,0,0,0,0,0) \
+    X(ConsumeAmmo, 1, 0,0,0,0,0,0,0,0) \
+    X(CheckAmmo, 2, 0,0,0,0,0,0,0,0) \
+    X(RefireTo, 2, 0,0,0,0,0,0,0,0) \
+    X(GunFlashTo, 2, 0,0,0,0,0,0,0,0)
 
 #define DEH_PROTO(n)	void A_##n ();
+#define DEH_PROTO21(n, ...)	void A_##n ();
 DEH_ACTIONS(DEH_PROTO)
+DEH_ACTIONS21(DEH_PROTO21)
 
-static const struct { const char *name; actionf_p1 fn; } deh_actions[] = {
-#define DEH_ENTRY(n)	{ #n, (actionf_p1) A_##n },
+typedef struct
+{
+    const char*	name;
+    actionf_p1	fn;
+    int		argcount;
+    int		args[MAXSTATEARGS];	// defaults
+} deh_action_t;
+
+static const deh_action_t deh_actions[] = {
+#define DEH_ENTRY(n)	{ #n, (actionf_p1) A_##n, 0, {0} },
+#define DEH_ENTRY21(n, c, ...)	{ #n, (actionf_p1) A_##n, c, { __VA_ARGS__ } },
     DEH_ACTIONS(DEH_ENTRY)
-    { "NULL", NULL }
+    DEH_ACTIONS21(DEH_ENTRY21)
+    { "NULL", NULL, 0, {0} }
 };
 
 static actionf_t	deh_origaction[NUMSTATES];
 static boolean		deh_started;
+
+// RDOOM: MBF21: which of a frame's arguments a patch set (one bit each):
+// the others take the code pointer's defaults (DEH_DefaultArgs)
+static byte*		deh_argsset;
+static int		deh_argsset_n;
+
+static void DEH_ArgSet (int state, int arg)
+{
+    if (state >= deh_argsset_n)
+    {
+	int n = num_states > state + 1 ? num_states : state + 1;
+	deh_argsset = realloc (deh_argsset, n);
+	if (!deh_argsset)
+	    I_Error ("DEH: out of memory");
+	memset (deh_argsset + deh_argsset_n, 0, n - deh_argsset_n);
+	deh_argsset_n = n;
+    }
+    deh_argsset[state] |= 1 << arg;
+}
+
+static void DEH_DefaultArgs (void)
+{
+    int		i, j, k;
+
+    for (i = 0; i < num_states; i++)
+	for (j = 0; j < (int) (sizeof(deh_actions) / sizeof(*deh_actions)); j++)
+	    if (deh_actions[j].argcount
+		&& states[i].action.acp1 == deh_actions[j].fn)
+	    {
+		for (k = 0; k < MAXSTATEARGS; k++)
+		    if (!(i < deh_argsset_n && (deh_argsset[i] & (1 << k))))
+			states[i].args[k] = deh_actions[j].args[k];
+		break;
+	    }
+}
+
+// RDOOM: MBF's "Monsters Infight" (221 on, 202 off; -1 not set)
+int		deh_monsters_infight = -1;
+
+// RDOOM: the rules the patches need: 11 for MBF's features, 21 for
+// MBF21's (p_boom.c's P_DetectBoom; 0 neither)
+int		deh_rules;
+
+static void DEH_Needs (int rules)
+{
+    if (rules > deh_rules)
+	deh_rules = rules;
+}
+
+static int DEH_ActionRules (int i)
+{
+    int k;
+
+    for (k = 0; k <= i; k++)
+	if (!strcmp (deh_actions[k].name, "SpawnObject"))
+	    return 21;
+    for (k = 0; k <= i; k++)
+	if (!strcmp (deh_actions[k].name, "Detonate"))
+	    return 11;
+    return 0;
+}
+
 
 
 //
@@ -157,9 +266,9 @@ static boolean DEH_Rename (const char *from, const char *to, int which)
     int		fl = strlen (from), tl = strlen (to);
 
     if ((which & 1) && fl == 4 && tl == 4)
-	done |= DEH_RenameTable (sprnames, NUMSPRITES, sizeof(char *), from, to);
+	done |= DEH_RenameTable (sprnames, num_sprites, sizeof(char *), from, to);
     if ((which & 2) && fl <= 6 && tl <= 6)
-	done |= DEH_RenameTable (&S_sfx[1].name, NUMSFX - 1, sizeof(sfxinfo_t),
+	done |= DEH_RenameTable (&S_sfx[1].name, num_sfx - 1, sizeof(sfxinfo_t),
 				 from, to);
     if ((which & 4) && fl <= 6 && tl <= 6)
 	done |= DEH_RenameTable (&S_music[1].name, NUMMUSIC - 1,
@@ -189,8 +298,10 @@ int DEH_Par (int episode, int map)
 //
 typedef struct
 {
-    state_t		states[NUMSTATES];
-    mobjinfo_t		mobjinfo[NUMMOBJTYPES];
+    state_t*		states;		// RDOOM: the tables' sizes then
+    int			num_states;
+    mobjinfo_t*		mobjinfo;
+    int			num_mobj_types;
     weaponinfo_t	weaponinfo[NUMWEAPONS];
     int			maxammo[NUMAMMO];
     int			clipammo[NUMAMMO];
@@ -206,10 +317,16 @@ typedef struct
 
 static void DEH_Save (deh_tables_t *t)
 {
-    int		k = 0;
+        int		k = 0;
 
-    memcpy (t->states, states, sizeof(states));
-    memcpy (t->mobjinfo, mobjinfo, sizeof(mobjinfo));
+    t->states = realloc (t->states, num_states * sizeof(*states));
+    t->mobjinfo = realloc (t->mobjinfo, num_mobj_types * sizeof(*mobjinfo));
+    if (!t->states || !t->mobjinfo)
+	I_Error ("DEH: out of memory");
+    t->num_states = num_states;
+    t->num_mobj_types = num_mobj_types;
+    memcpy (t->states, states, num_states * sizeof(*states));
+    memcpy (t->mobjinfo, mobjinfo, num_mobj_types * sizeof(*mobjinfo));
     memcpy (t->weaponinfo, weaponinfo, sizeof(weaponinfo));
     memcpy (t->maxammo, maxammo, sizeof(maxammo));
     memcpy (t->clipammo, clipammo, sizeof(clipammo));
@@ -219,10 +336,12 @@ static void DEH_Save (deh_tables_t *t)
 
 static void DEH_Load (const deh_tables_t *t)
 {
-    int		k = 0;
+        int		k = 0;
 
-    memcpy (states, t->states, sizeof(states));
-    memcpy (mobjinfo, t->mobjinfo, sizeof(mobjinfo));
+    // (entries a later patch added past these keep that patch's values:
+    // nothing here refers to them)
+    memcpy (states, t->states, t->num_states * sizeof(*states));
+    memcpy (mobjinfo, t->mobjinfo, t->num_mobj_types * sizeof(*mobjinfo));
     memcpy (weaponinfo, t->weaponinfo, sizeof(weaponinfo));
     memcpy (maxammo, t->maxammo, sizeof(maxammo));
     memcpy (clipammo, t->clipammo, sizeof(clipammo));
@@ -331,12 +450,41 @@ static const struct { const char *name; int bit; } deh_bits[] = {
     {"COUNTKILL", MF_COUNTKILL}, {"COUNTITEM", MF_COUNTITEM},
     {"SKULLFLY", MF_SKULLFLY}, {"NOTDMATCH", MF_NOTDMATCH},
     {"TRANSLATION", 0x04000000}, {"TRANSLATION1", 0x04000000},
-    {"TRANSLATION2", 0x08000000}, {"UNUSED1", 0x08000000},
+        {"TRANSLATION2", 0x08000000}, {"UNUSED1", 0x08000000},
     {"UNUSED2", 0x10000000}, {"UNUSED3", 0x20000000},
     {"UNUSED4", 0x40000000},
+    // RDOOM: MBF's (v1.9.0)
+    {"TOUCHY", MF_TOUCHY}, {"BOUNCES", MF_BOUNCES}, {"FRIEND", MF_FRIEND},
 };
 
-static int DEH_Bits (deh_reader_t *r, char *v)
+// RDOOM: MBF21's thing flags ("MBF21 Bits")
+static const struct { const char *name; int bit; } deh_bits21[] = {
+    {"LOGRAV", MF2_LOGRAV}, {"SHORTMRANGE", MF2_SHORTMRANGE},
+    {"DMGIGNORED", MF2_DMGIGNORED}, {"NORADIUSDMG", MF2_NORADIUSDMG},
+    {"FORCERADIUSDMG", MF2_FORCERADIUSDMG}, {"HIGHERMPROB", MF2_HIGHERMPROB},
+    {"RANGEHALF", MF2_RANGEHALF}, {"NOTHRESHOLD", MF2_NOTHRESHOLD},
+    {"LONGMELEE", MF2_LONGMELEE}, {"BOSS", MF2_BOSS},
+    {"MAP07BOSS1", MF2_MAP07BOSS1}, {"MAP07BOSS2", MF2_MAP07BOSS2},
+    {"E1M8BOSS", MF2_E1M8BOSS}, {"E2M8BOSS", MF2_E2M8BOSS},
+    {"E3M8BOSS", MF2_E3M8BOSS}, {"E4M6BOSS", MF2_E4M6BOSS},
+    {"E4M8BOSS", MF2_E4M8BOSS}, {"RIP", MF2_RIP},
+    {"FULLVOLSOUNDS", MF2_FULLVOLSOUNDS},
+};
+
+// ... and frame and weapon flags
+static const struct { const char *name; int bit; } deh_framebits[] = {
+    {"SKILL5FAST", STATEF_SKILL5FAST},
+};
+static const struct { const char *name; int bit; } deh_weaponbits[] = {
+    {"NOTHRUST", WPF_NOTHRUST}, {"SILENT", WPF_SILENT},
+    {"NOAUTOFIRE", WPF_NOAUTOFIRE}, {"FLEEMELEE", WPF_FLEEMELEE},
+    {"AUTOSWITCHFROM", WPF_AUTOSWITCHFROM},
+    {"NOAUTOSWITCHTO", WPF_NOAUTOSWITCHTO},
+};
+
+typedef struct { const char *name; int bit; } deh_bit_t;
+
+static int DEH_BitsIn (deh_reader_t *r, char *v, const deh_bit_t *table, int n)
 {
     char	*tok;
     int		bits = 0, i;
@@ -345,15 +493,32 @@ static int DEH_Bits (deh_reader_t *r, char *v)
 	return atoi (v);
     for (tok = strtok (v, "+|, \t"); tok; tok = strtok (NULL, "+|, \t"))
     {
-	for (i = 0; i < (int) (sizeof(deh_bits) / sizeof(*deh_bits)); i++)
-	    if (!strcasecmp (tok, deh_bits[i].name))
+	for (i = 0; i < n; i++)
+	    if (!strcasecmp (tok, table[i].name))
 		break;
-	if (i < (int) (sizeof(deh_bits) / sizeof(*deh_bits)))
-	    bits |= deh_bits[i].bit;
+		if (i < n)
+	{
+	    bits |= table[i].bit;
+	    // MBF's flags, and MBF21's
+	    if (table == (const deh_bit_t *) deh_bits
+		&& (table[i].bit & (MF_TOUCHY | MF_BOUNCES | MF_FRIEND))
+		&& strncasecmp (tok, "UNUSED", 6))
+		DEH_Needs (11);
+	    else if (table != (const deh_bit_t *) deh_bits)
+		DEH_Needs (21);
+	}
 	else
-	    DEH_Warn (r, "unknown thing flag (skipped):", tok);
+	    DEH_Warn (r, "unknown flag (skipped):", tok);
     }
     return bits;
+}
+
+#define DEH_BITS(r, v, t)	DEH_BitsIn (r, v, (const deh_bit_t *) t, \
+					    (int) (sizeof(t) / sizeof(*t)))
+
+static int DEH_Bits (deh_reader_t *r, char *v)
+{
+    return DEH_BITS (r, v, deh_bits);
 }
 
 static const struct { const char *key; int offset; } deh_thing[] = {
@@ -368,7 +533,13 @@ static const struct { const char *key; int offset; } deh_thing[] = {
     T("Death sound", deathsound), T("Speed", speed), T("Width", radius),
     T("Height", height), T("Mass", mass), T("Missile damage", damage),
     T("Action sound", activesound), T("Bits", flags),
-    T("Respawn frame", raisestate),
+        T("Respawn frame", raisestate),
+    // RDOOM: DEHEXTRA's and MBF21's (v1.9.0; converted below)
+    T("Dropped item", droppeditem), T("MBF21 Bits", flags2),
+    T("Infighting group", infighting_group),
+    T("Projectile group", projectile_group),
+    T("Splash group", splash_group), T("Fast speed", altspeed),
+    T("Melee range", meleerange), T("Rip sound", ripsound),
 #undef T
 };
 
@@ -394,7 +565,8 @@ static const struct { const char *key; int *value; } deh_misc[] = {
 
 static boolean DEH_ValidState (deh_reader_t *r, int v)
 {
-    if (v >= 0 && v < NUMSTATES)
+    // RDOOM: a frame past the table is made (DEHEXTRA, DSDHacked)
+    if (INFO_State (v) >= 0)
 	return true;
     char n[16];
     snprintf (n, sizeof(n), "%d", v);
@@ -407,7 +579,14 @@ static int DEH_StateField (const char *key)
     return !strcasecmp (key, "Initial frame") || !strcasecmp (key, "First moving frame")
 	|| !strcasecmp (key, "Injury frame") || !strcasecmp (key, "Close attack frame")
 	|| !strcasecmp (key, "Far attack frame") || !strcasecmp (key, "Death frame")
-	|| !strcasecmp (key, "Exploding frame") || !strcasecmp (key, "Respawn frame");
+		|| !strcasecmp (key, "Exploding frame") || !strcasecmp (key, "Respawn frame");
+}
+
+static int DEH_SoundField (const char *key)
+{
+    return !strcasecmp (key, "Alert sound") || !strcasecmp (key, "Attack sound")
+	|| !strcasecmp (key, "Pain sound") || !strcasecmp (key, "Death sound")
+	|| !strcasecmp (key, "Action sound") || !strcasecmp (key, "Rip sound");
 }
 
 enum { B_NONE, B_THING, B_FRAME, B_POINTER, B_WEAPON, B_AMMO, B_MISC,
@@ -505,19 +684,19 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 	    block = B_NONE;
 	    if (!strcasecmp (word, "Thing"))
 	    {
-		if (a >= 1 && a <= NUMMOBJTYPES)
+				if (a >= 1 && INFO_Thing (a - 1) >= 0)
 		    block = B_THING, index = a - 1;
 	    }
 	    else if (!strcasecmp (word, "Frame"))
 	    {
-		if (a >= 0 && a < NUMSTATES)
+				if (INFO_State (a) >= 0)
 		    block = B_FRAME, index = a;
 	    }
 	    else if (!strcasecmp (word, "Pointer"))
 	    {
 		// "Pointer 5 (Frame 17)": the frame is what counts
 		char *f = strcasestr (s, "Frame");
-		if (f && sscanf (f + 5, "%d", &b) == 1 && b >= 0 && b < NUMSTATES)
+				if (f && sscanf (f + 5, "%d", &b) == 1 && INFO_State (b) >= 0)
 		    block = B_POINTER, index = b;
 	    }
 	    else if (!strcasecmp (word, "Weapon"))
@@ -589,16 +768,49 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 	    for (i = 0; i < COUNT(deh_thing); i++)
 		if (!strcasecmp (key, deh_thing[i].key))
 		{
-		    int v = !strcasecmp (key, "Bits") ? DEH_Bits (&r, val) : atoi (val);
+		    		    int v = !strcasecmp (key, "Bits") ? DEH_Bits (&r, val)
+			  : !strcasecmp (key, "MBF21 Bits") ? DEH_BITS (&r, val, deh_bits21)
+			  : atoi (val);
 		    if (DEH_StateField (key) && !DEH_ValidState (&r, v))
 			break;
+		    if (DEH_SoundField (key) && v && INFO_Sound (v) < 0)
+			break;
+		    // the numbers as patches write them, as the tables hold them
+		    if (!strcasecmp (key, "Dropped item"))
+		    {
+			v = v > 0 ? v - 1 : MT_NULL;	// 1-based; 0: none
+			if (v >= 0 && INFO_Thing (v) < 0)
+			    break;
+		    }
+		    else if (!strcasecmp (key, "Infighting group"))
+			v = v < 0 ? IG_DEFAULT : v + IG_END;
+		    else if (!strcasecmp (key, "Splash group"))
+			v = v < 0 ? SG_DEFAULT : v + SG_END;
+		    		    else if (!strcasecmp (key, "Projectile group"))
+			v = v < 0 ? PG_GROUPLESS : v + PG_END;
+		    if (!strcasecmp (key, "MBF21 Bits") || !strcasecmp (key, "Infighting group")
+			|| !strcasecmp (key, "Projectile group") || !strcasecmp (key, "Splash group")
+			|| !strcasecmp (key, "Fast speed") || !strcasecmp (key, "Melee range")
+			|| !strcasecmp (key, "Rip sound"))
+			DEH_Needs (21);
 		    *(int *) ((byte *) &mobjinfo[index] + deh_thing[i].offset) = v;
 		    // (only patches for every episode: a scoped one's
 		    // changes are undone outside its episodes)
 		    if (!strcasecmp (key, "Bits") && !scope)
 		    {
-			extern boolean deh_bitsset[NUMMOBJTYPES];
-			deh_bitsset[index] = true;	// RDOOM: see r_things.c
+						    extern boolean *deh_bitsset;
+			    extern int deh_bitsset_n;
+			    if (index >= deh_bitsset_n)
+			    {
+				int n = num_mobj_types;
+				deh_bitsset = realloc (deh_bitsset, n * sizeof(*deh_bitsset));
+				if (!deh_bitsset)
+				    I_Error ("DEH: out of memory");
+				memset (deh_bitsset + deh_bitsset_n, 0,
+					(n - deh_bitsset_n) * sizeof(*deh_bitsset));
+				deh_bitsset_n = n;
+			    }
+			    deh_bitsset[index] = true;	// RDOOM: see r_things.c
 		    }
 		    break;
 		}
@@ -608,11 +820,11 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 
 	  case B_FRAME:
 	    a = atoi (val);
-	    if (!strcasecmp (key, "Sprite number"))
-	    {
-		if (a >= 0 && a < NUMSPRITES)
-		    states[index].sprite = a;
-	    }
+	    		if (!strcasecmp (key, "Sprite number"))
+		{
+		    if (INFO_Sprite (a) >= 0)
+			states[index].sprite = a;
+		}
 	    else if (!strcasecmp (key, "Sprite subnumber"))
 		states[index].frame = a;
 	    else if (!strcasecmp (key, "Duration"))
@@ -626,27 +838,54 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 		states[index].misc1 = a;
 	    else if (!strcasecmp (key, "Unknown 2"))
 		states[index].misc2 = a;
-	    else if (!strcasecmp (key, "Codep Frame"))
-	    {
-		if (DEH_ValidState (&r, a))
-		    states[index].action = deh_origaction[a];
-	    }
-	    else
-		DEH_Warn (&r, "frame field not supported (skipped):", key);
+	    		else if (!strcasecmp (key, "Codep Frame"))
+		{
+		    if (DEH_ValidState (&r, a))
+			states[index].action = a < NUMSTATES ? deh_origaction[a]
+			    : states[a].action;
+		}
+		// RDOOM: MBF21's
+				else if (!strcasecmp (key, "MBF21 Bits"))
+		{
+		    states[index].flags = DEH_BITS (&r, val, deh_framebits);
+		    DEH_Needs (21);
+		}
+		else if (!strncasecmp (key, "Args", 4) && key[4] >= '1' && key[4] <= '8'
+			 && !key[5])
+		{
+		    		    states[index].args[key[4] - '1'] = a;
+		    DEH_ArgSet (index, key[4] - '1');
+		    DEH_Needs (21);
+		}
+		else
+		    DEH_Warn (&r, "frame field not supported (skipped):", key);
 	    break;
 
 	  case B_POINTER:
-	    if (!strcasecmp (key, "Codep Frame") && DEH_ValidState (&r, a = atoi (val)))
-		states[index].action = deh_origaction[a];
+	    		if (!strcasecmp (key, "Codep Frame") && DEH_ValidState (&r, a = atoi (val)))
+			states[index].action = a < NUMSTATES ? deh_origaction[a]
+			    : states[a].action;
 	    break;
 
 	  case B_WEAPON:
 	    a = atoi (val);
-	    if (!strcasecmp (key, "Ammo type"))
-	    {
-		if (a >= 0 && a <= am_noammo)
-		    weaponinfo[index].ammo = a;
-	    }
+	    		if (!strcasecmp (key, "Ammo type"))
+		{
+		    if (a >= 0 && a <= am_noammo)
+			weaponinfo[index].ammo = a;
+		}
+		// RDOOM: MBF21's
+				else if (!strcasecmp (key, "MBF21 Bits"))
+		{
+		    weaponinfo[index].flags = DEH_BITS (&r, val, deh_weaponbits);
+		    DEH_Needs (21);
+		}
+		else if (!strcasecmp (key, "Ammo per shot"))
+		{
+		    DEH_Needs (21);
+		    weaponinfo[index].ammopershot = a;
+		    weaponinfo[index].intflags |= WIF_ENABLEAPS;
+		}
 	    else if (!DEH_ValidState (&r, a))
 		;
 	    else if (!strcasecmp (key, "Deselect frame"))
@@ -675,8 +914,12 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 		    *deh_misc[i].value = atoi (val);
 		    break;
 		}
-	    if (i == COUNT(deh_misc) && strcasecmp (key, "Monsters Infight"))
-		DEH_Warn (&r, "misc field not supported (skipped):", key);
+	    		    if (i < COUNT(deh_misc))
+			;
+		    else if (!strcasecmp (key, "Monsters Infight"))
+			deh_monsters_infight = atoi (val);	// RDOOM: MBF's
+		    else
+			DEH_Warn (&r, "misc field not supported (skipped):", key);
 	    break;
 
 	  case B_STRINGS:
@@ -692,29 +935,47 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 
 	  case B_CODEPTR:
 	    // "FRAME 123 = PosAttack" (with or without A_)
-	    if (sscanf (key, "%31s %d", word, &a) == 2 && !strcasecmp (word, "FRAME")
-		&& a >= 0 && a < NUMSTATES)
+	    		if (sscanf (key, "%31s %d", word, &a) == 2 && !strcasecmp (word, "FRAME")
+		&& INFO_State (a) >= 0)
 	    {
 		const char *name = !strncasecmp (val, "A_", 2) ? val + 2 : val;
 		for (i = 0; i < COUNT(deh_actions); i++)
 		    if (!strcasecmp (name, deh_actions[i].name))
-		    {
-			states[a].action.acp1 = deh_actions[i].fn;
-			break;
-		    }
+		    			    {
+				states[a].action.acp1 = deh_actions[i].fn;
+				DEH_Needs (DEH_ActionRules (i));
+				break;
+			    }
 		if (i == COUNT(deh_actions))
 		    DEH_Warn (&r, "code pointer not in this DOOM (skipped):", val);
 	    }
 	    break;
 
-	  case B_SPRITES:
-	    if (!DEH_Rename (key, val, 1))
-		DEH_Warn (&r, "sprite name not found:", key);
-	    break;
-	  case B_SOUNDS:
-	    if (!DEH_Rename (key, val, 2))
-		DEH_Warn (&r, "sound name not found:", key);
-	    break;
+	  		  case B_SPRITES:
+		    // RDOOM: DSDHacked names a sprite by number: "145 = ABCD"
+		    if (isdigit ((unsigned char) *key))
+		    {
+			a = atoi (key);
+			if (strlen (val) == 4 && INFO_Sprite (a) >= 0)
+			    sprnames[a] = strdup (val);
+			else
+			    DEH_Warn (&r, "bad sprite number or name:", key);
+		    }
+		    else if (!DEH_Rename (key, val, 1))
+			DEH_Warn (&r, "sprite name not found:", key);
+		    break;
+		  case B_SOUNDS:
+		    if (isdigit ((unsigned char) *key))
+		    {
+			a = atoi (key);
+			if (strlen (val) <= 6 && INFO_Sound (a) >= 0)
+			    S_sfx[a].name = strdup (val);
+			else
+			    DEH_Warn (&r, "bad sound number or name:", key);
+		    }
+		    else if (!DEH_Rename (key, val, 2))
+			DEH_Warn (&r, "sound name not found:", key);
+		    break;
 	  case B_MUSIC:
 	    if (!DEH_Rename (key, val, 4))
 		DEH_Warn (&r, "music name not found:", key);
@@ -724,9 +985,10 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
 	    break;
 	}
     }
-    if (unknown_strings)
+        if (unknown_strings)
 	printf ("DEH: %s: %d [STRINGS] entries for other ports skipped (%s...)\n",
 		source, unknown_strings, first_unknown);
+    DEH_DefaultArgs ();		// RDOOM: MBF21
 }
 
 
@@ -746,13 +1008,13 @@ static void DEH_Apply (const char *text, int len, const char *source, int scope)
     }
     if (!deh_base)
     {
-	deh_base = malloc (sizeof(*deh_base));
+		deh_base = calloc (1, sizeof(*deh_base));
 	if (!deh_base)
 	    I_Error ("DEH: out of memory");
     }
     DEH_Save (deh_base);
     DEH_Parse (text, len, source, scope);
-    deh_scoped[deh_numscopes] = malloc (sizeof(deh_tables_t));
+        deh_scoped[deh_numscopes] = calloc (1, sizeof(deh_tables_t));
     if (!deh_scoped[deh_numscopes])
 	I_Error ("DEH: out of memory");
     DEH_Save (deh_scoped[deh_numscopes]);
@@ -789,7 +1051,8 @@ void DEH_Init (void)
 
     if (deh_started)
 	return;
-    deh_started = true;
+        deh_started = true;
+    INFO_Init ();		// RDOOM: the tables patches grow
     for (i = 0; i < NUMSTATES; i++)
 	deh_origaction[i] = states[i].action;
     memset (deh_epar, -1, sizeof(deh_epar));

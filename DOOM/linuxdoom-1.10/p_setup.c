@@ -726,7 +726,11 @@ void P_LoadLineDefs (int lump)
     ld = lines;
     for (i=0 ; i<numlines ; i++, mld++, ld++)
     {
-	ld->flags = SHORT(mld->flags);
+		ld->flags = (unsigned short) SHORT(mld->flags);
+	// RDOOM: MBF21's comp_reservedlineflag, on below MBF21: a map that
+	// sets the reserved bit has junk in the high ones
+	if (!mbf21 && (ld->flags & ML_RESERVED))
+	    ld->flags &= 0x1ff;
 	ld->special = SHORT(mld->special);
 	ld->tag = SHORT(mld->tag);
 	v1 = ld->v1 = &vertexes[P_Index (UIDX(mld->v1), numvertexes, "vertex")];

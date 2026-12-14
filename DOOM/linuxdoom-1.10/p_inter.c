@@ -47,6 +47,7 @@ rcsid[] = "$Id: p_inter.c,v 1.4 1997/02/03 22:45:11 b1 Exp $";
 #pragma implementation "p_inter.h"
 #endif
 #include "p_inter.h"
+#include "p_mbf.h"	// RDOOM
 
 
 #define BONUSADD	6
@@ -107,6 +108,27 @@ P_GiveAmmo
 
     if (player->ammo[ammo] > player->maxammo[ammo])
 	player->ammo[ammo] = player->maxammo[ammo];
+
+    // RDOOM: MBF21's: switch from a weapon flagged AUTOSWITCHFROM to the
+    // best one this ammo now fires (unless flagged NOAUTOSWITCHTO)
+    if (mbf21)
+    {
+	int i;
+
+	if ((weaponinfo[player->readyweapon].flags & WPF_AUTOSWITCHFROM)
+	    && weaponinfo[player->readyweapon].ammo != ammo)
+	    for (i = NUMWEAPONS - 1; i > player->readyweapon; --i)
+		if (player->weaponowned[i]
+		    && !(weaponinfo[i].flags & WPF_NOAUTOSWITCHTO)
+		    && weaponinfo[i].ammo == ammo
+		    && P_AmmoPerShot (i) > oldammo
+		    && P_AmmoPerShot (i) <= player->ammo[ammo])
+		{
+		    player->pendingweapon = i;
+		    break;
+		}
+	return true;
+    }
 
     // If non zero ammo, 
     // don't change up weapons,
@@ -681,16 +703,19 @@ P_KillMobj
     target->flags |= MF_CORPSE|MF_DROPOFF;
     target->height >>= 2;
 
-    if (source && source->player)
+        if (source && source->player)
     {
 	// count for intermission
-	if (target->flags & MF_COUNTKILL)
-	    source->player->killcount++;	
+	// (RDOOM: under MBF's rules not friends, killough 7/20/98)
+	if ((target->flags & MF_COUNTKILL)
+	    && !(mbf_features && (target->flags & MF_FRIEND)))
+	    source->player->killcount++;		
 
 	if (target->player)
 	    source->player->frags[target->player-players]++;
     }
-    else if (!netgame && (target->flags & MF_COUNTKILL) )
+        else if (!netgame && (target->flags & MF_COUNTKILL)
+	     && !(mbf_features && (target->flags & MF_FRIEND)))
     {
 	// count all monster deaths,
 	// even those caused by other monsters
@@ -735,24 +760,11 @@ P_KillMobj
     // Drop stuff.
     // This determines the kind of object spawned
     // during the death frame of a thing.
-    switch (target->type)
-    {
-      case MT_WOLFSS:
-      case MT_POSSESSED:
-	item = MT_CLIP;
-	break;
-	
-      case MT_SHOTGUY:
-	item = MT_SHOTGUN;
-	break;
-	
-      case MT_CHAINGUY:
-	item = MT_CHAINGUN;
-	break;
-	
-      default:
+        // RDOOM: DEHEXTRA's "Dropped item" field (DOOM's own drops unless
+    // a patch says otherwise)
+    if (target->info->droppeditem == MT_NULL)
 	return;
-    }
+    item = target->info->droppeditem;
 
     mo = P_SpawnMobj (target->x,target->y,ONFLOORZ, item);
     mo->flags |= MF_DROPPED;	// special versions of items
@@ -785,7 +797,8 @@ P_DamageMobj
     fixed_t	thrust;
     int		temp;
 	
-    if ( !(target->flags & MF_SHOOTABLE) )
+        // (RDOOM: MBF's bouncers take damage too, killough 8/31/98)
+    if ( !(target->flags & (MF_SHOOTABLE | (mbf_features ? MF_BOUNCES : 0))) )
 	return;	// shouldn't happen...
 		
     if (target->health <= 0)
@@ -806,9 +819,10 @@ P_DamageMobj
     // thus kick away unless using the chainsaw.
     if (inflictor
 	&& !(target->flags & MF_NOCLIP)
-	&& (!source
+		&& (!source
 	    || !source->player
-	    || source->player->readyweapon != wp_chainsaw))
+	    || (mbf21 ? !(weaponinfo[source->player->readyweapon].flags & WPF_NOTHRUST)
+		: source->player->readyweapon != wp_chainsaw)))
     {
 	ang = R_PointToAngle2 ( inflictor->x,
 				inflictor->y,
@@ -889,6 +903,44 @@ P_DamageMobj
     if (target->health <= 0)
     {
 	P_KillMobj (source, target);
+	return;
+    }
+
+        // RDOOM: MBF's rules from here (killough 9/98, 11/98): friends, the
+    // infighting option and groups (MBF21), the Arch-vile's ways as
+    // flags (MBF21)
+    if (mbf_features)
+    {
+	boolean justhit;
+
+	// a player's attacker becomes its target: friends help it
+	if (player)
+	    target->target = source;
+	justhit = P_Random () < target->info->painchance
+	    && !(target->flags & MF_SKULLFLY);
+	if (justhit)
+	    P_SetMobjState (target, target->info->painstate);
+	target->reactiontime = 0;	// we're awake now...
+	if (source && source != target && !(source->flags2 & MF2_DMGIGNORED)
+	    && (!target->threshold || (target->flags2 & MF2_NOTHRESHOLD))
+	    && (((source->flags ^ target->flags) & MF_FRIEND) || monster_infighting)
+	    && !(target->info->infighting_group != IG_DEFAULT
+		 && target->info->infighting_group == source->info->infighting_group))
+	{
+	    if (!target->lastenemy || target->lastenemy->health <= 0
+		|| (!((target->flags ^ target->lastenemy->flags) & MF_FRIEND)
+		    && target->target != source))
+		target->lastenemy = target->target;
+	    target->target = source;
+	    target->threshold = BASETHRESHOLD;
+	    if (target->state == &states[target->info->spawnstate]
+		&& target->info->seestate != S_NULL)
+		P_SetMobjState (target, target->info->seestate);
+	}
+	// don't attack a friend, unless hit by that friend
+	if (justhit && (target->target == source || !target->target
+			|| !(target->flags & target->target->flags & MF_FRIEND)))
+	    target->flags |= MF_JUSTHIT;	// fight back!
 	return;
     }
 

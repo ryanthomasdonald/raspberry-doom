@@ -76,6 +76,11 @@ extern	int	levelTimeCount;
 #define DAMAGE_MASK     0x60
 #define DAMAGE_SHIFT    5
 #define SECRET_MASK     0x80
+// RDOOM: MBF21's (v1.9.0): the damage bits mean instant death (0: unless
+// protected, 1: always, 2: and exit, 3: and secret exit); monsters on
+// the floor die
+#define DEATH_MASK		0x1000
+#define KILL_MONSTERS_MASK	0x2000
 #define SECRET_SHIFT    7
 #define FRICTION_MASK   0x100
 #define FRICTION_SHIFT  8

@@ -191,12 +191,10 @@ void R_InitSpriteDefs (char** namelist)
     int		end;
     int		patched;
 		
-    // count the number of sprite names
-    check = namelist;
-    while (*check != NULL)
-	check++;
-
-    numsprites = check-namelist;
+    // RDOOM: the table's size (it grows with patches, and a patch's new
+    // sprites may be unnamed: skipped below)
+    (void) check;
+    numsprites = num_sprites;
 	
     if (!numsprites)
 	return;
@@ -213,6 +211,11 @@ void R_InitSpriteDefs (char** namelist)
     {
 	spritename = namelist[i];
 	memset (sprtemp,-1, sizeof(sprtemp));
+	if (!spritename || strlen (spritename) != 4)
+	{
+	    sprites[i].numframes = 0;
+	    continue;
+	}
 		
 	maxframe = -1;
 	intname = *(int *)namelist[i];
@@ -478,7 +481,9 @@ R_DrawVisSprite
 // 2/21/98, PrBoom+'s predefined_translucency, on unless comp_translucency);
 // a DEHACKED patch that sets a thing's Bits has the last word on it
 //
-boolean	deh_bitsset[NUMMOBJTYPES];
+// (grown with the table: deh.c)
+boolean*	deh_bitsset;
+int	deh_bitsset_n;
 
 static boolean R_BoomTranslucent (int type)
 {
@@ -488,7 +493,7 @@ static boolean R_BoomTranslucent (int type)
       case MT_SPAWNFIRE: case MT_TROOPSHOT: case MT_HEADSHOT: case MT_PLASMA:
       case MT_BFG: case MT_ARACHPLAZ: case MT_PUFF: case MT_TFOG: case MT_IFOG:
       case MT_MISC12: case MT_INV: case MT_INS: case MT_MEGA:
-	return !deh_bitsset[type];
+	return !(type < deh_bitsset_n && deh_bitsset[type]);
       default:
 	return false;
     }

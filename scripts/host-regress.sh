@@ -321,6 +321,51 @@ cmp -s "${WORK}/b45.ppm" "${WORK}/d45.ppm" \
 	&& ok "extended nodes: DeePBSP draws the same frame" \
 	|| bad "extended nodes: DeePBSP frame differs"
 
+echo ">>> MBF and MBF21 (v1.9.0): rules, patches, code pointers, friends"
+# tools/mbf/mbftest.py: one room, a friendly imp and a zombieman, two
+# spawners (MBF21's A_SpawnObject, MBF's A_Spawn) and a DEHACKED patch with
+# DEHEXTRA and DSDHacked entries and MBF21 fields; tools/mbf/mbftest.gdb
+# prints what the engine made of it at tic 70.
+python3 -I "${ROOT}/tools/mbf/mbftest.py" "${WORK}/mbftest.wad"
+mbf_want='MBF rules mbf 1 mbf21 1 complevel 18
+MBF tables states 1 things 1 sprites 1 sounds 1
+MBF names sprite500 BAL1 sound600 PISTOL fre000 fre000
+MBF imp flags2 129 infight 2 proj -1 fast 15 zombie drops -1
+MBF args 5 0 1 3 5 flags 1 spawnobject 153
+MBF pistol flags 6 per shot 2 enabled 1
+MBF markers 2 sprite 500 friend 1 targets 1 (zombieman 1)
+MBF kills total 1'
+if command -v gdb > /dev/null; then
+	( cd "${WORK}" && HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
+		RDOOM_FAKE_FRAME=100000 timeout 300 gdb -q -batch -x "${ROOT}/tools/mbf/mbftest.gdb" \
+		--args "${DOOM}" -iwad ult.wad -file mbftest.wad -warp 1 1 > "${WORK}/mbf.txt" 2>&1 ) || true
+	if [ "$(grep '^MBF' "${WORK}/mbf.txt")" = "${mbf_want}" ]; then
+		ok "MBF21: COMPLVL rules; DEHEXTRA/DSDHacked tables; MBF21 fields and arguments; spawners; a friend fights"
+	else
+		bad "MBF21: $(diff <(grep '^MBF' "${WORK}/mbf.txt") <(echo "${mbf_want}") | head -3 | tr '\n' ' ')"
+	fi
+else
+	echo "  SKIP  MBF21: gdb not installed"
+fi
+# without a COMPLVL lump the rules come from what the patch uses; a game
+# with none of it stays vanilla (the demos above)
+python3 -I "${ROOT}/tools/mbf/mbftest.py" "${WORK}/mbfdeh.wad" none
+python3 - "${WORK}/mbfdeh.wad" "${WORK}/mbfonly.wad" <<'PY'
+import sys
+d = open(sys.argv[1], 'rb').read()
+# the same add-on with only MBF's pointer left (MBF21's renamed away)
+d = d.replace(b'FRAME 1100 = A_SpawnObject', b'FRAME 1100 = A_Spawn      ')
+for f in (b'MBF21 Bits', b'Infighting group', b'Projectile group', b'Fast speed',
+	  b'Ammo per shot', b'Args1', b'A_MonsterBulletAttack'):
+    d = d.replace(f, b'#' + f[1:])
+open(sys.argv[2], 'wb').write(d)
+PY
+r1=$(cd "${WORK}" && HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_FAKE_FRAME=5 timeout 60 "${DOOM}" -iwad ult.wad -file mbfdeh.wad -warp 1 1 2>&1 | grep -a "P_DetectBoom:.*rules" || true)
+r2=$(cd "${WORK}" && HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_FAKE_FRAME=5 timeout 60 "${DOOM}" -iwad ult.wad -file mbfonly.wad -warp 1 1 2>&1 | grep -a "P_DetectBoom:.*rules" || true)
+[ "$r1" = "P_DetectBoom: MBF21 rules (its DEHACKED patch)" ] && [ "$r2" = "P_DetectBoom: MBF rules (its DEHACKED patch)" ] \
+	&& ok "MBF: rules from the patch: MBF21's fields -> MBF21, MBF's pointers -> MBF" \
+	|| bad "MBF: rules from the patch: '$r1' / '$r2'"
+
 echo ">>> Sight tables (v1.8.0): built from the boot menu, once per WAD"
 # DOOM's headless build (-buildreject): the Boom test map ships without a
 # table (built, then found on the card), E1M9 of the stand-in has its own

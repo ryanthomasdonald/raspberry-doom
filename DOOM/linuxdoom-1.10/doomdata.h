@@ -137,6 +137,13 @@ typedef struct
 // RDOOM: Boom's: a use goes on through this line to the next (jff 3/21/98)
 #define ML_PASSUSE		512
 
+// RDOOM: MBF21's (v1.9.0): blocks walking monsters (not floating ones),
+// blocks players; and Eternity's "reserved" bit, which in maps for older
+// ports means the bits above are junk (cleared: p_setup.c)
+#define ML_RESERVED		2048
+#define ML_BLOCKLANDMONSTERS	4096
+#define ML_BLOCKPLAYERS		8192
+
 
 
 

@@ -200,10 +200,41 @@ typedef enum
     // Hmm ???.
     MF_TRANSSHIFT	= 26,
 
+    // RDOOM: MBF's (killough 1998; v1.9.0)
+    MF_TOUCHY		= 0x10000000,	// dies when a solid thing touches it
+    MF_BOUNCES		= 0x20000000,	// bounces off walls, floors, ceilings
+    MF_FRIEND		= 0x40000000,	// on the player's side
+
     // RDOOM: Boom's: drawn translucent (DEHACKED "TRANSLUCENT")
     MF_TRANSLUCENT	= (int)0x80000000
 
 } mobjflag_t;
+
+// RDOOM: MBF21's second set of flags (mobj_t.flags2; v1.9.0)
+#define MF2_LOGRAV		0x00000001	// low gravity
+#define MF2_SHORTMRANGE		0x00000002	// short missile range (Arch-vile)
+#define MF2_DMGIGNORED		0x00000004	// others ignore its attacks (Arch-vile)
+#define MF2_NORADIUSDMG		0x00000008	// no splash damage taken
+#define MF2_FORCERADIUSDMG	0x00000010	// splash damage to everything
+#define MF2_HIGHERMPROB		0x00000020	// fires more often (Cyberdemon)
+#define MF2_RANGEHALF		0x00000040	// half distance for attack odds
+#define MF2_NOTHRESHOLD		0x00000080	// no target threshold
+#define MF2_LONGMELEE		0x00000100	// long melee range (Revenant)
+#define MF2_BOSS		0x00000200	// a boss (immune to crushers' sounds...)
+#define MF2_MAP07BOSS1		0x00000400	// MAP07's first boss (Mancubus)
+#define MF2_MAP07BOSS2		0x00000800	// MAP07's second (Arachnotron)
+#define MF2_E1M8BOSS		0x00001000
+#define MF2_E2M8BOSS		0x00002000
+#define MF2_E3M8BOSS		0x00004000
+#define MF2_E4M6BOSS		0x00008000
+#define MF2_E4M8BOSS		0x00010000
+#define MF2_RIP			0x00020000	// missile rips through things
+#define MF2_FULLVOLSOUNDS	0x00040000	// sight and death sounds at full volume
+
+// RDOOM: MBF's internal flags (mobj_t.intflags)
+#define MIF_FALLING		1	// falling off a ledge (torque)
+#define MIF_ARMED		2	// a touchy thing, armed
+#define MIF_LINEDONE		4	// A_LineEffect's special is used up
 
 
 // Map Object definition.
@@ -302,6 +333,14 @@ typedef struct mobj_s
     // Boom's: the target before the current one, gone back to when
     // that one is lost (killough 2/15/98, "monsters remember")
     struct mobj_s*	lastenemy;
+
+    // RDOOM: MBF's and MBF21's, from here (saves before v1.9 end above)
+    int			flags2;		// MF2_ (from mobjinfo)
+    int			intflags;	// MIF_
+    fixed_t		dropoffz;	// the lowest floor it overhangs
+    short		gear;		// torque's gear shift (falling off)
+    short		pursuecount;	// tics to the next target check
+    short		strafecount;	// tics of strafing left
     
 } mobj_t;
 

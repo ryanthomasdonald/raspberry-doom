@@ -89,7 +89,8 @@ void M_StartMessage (char* string, void* routine, boolean input);
 // RDOOM: savegames hold raw 64-bit structures; bump this whenever their
 // layout changes so that older saves are refused instead of misread.
 // (Was "version 110".) Must fit VERSIONSIZE (16) bytes.
-#define RDOOM_SAVEVERSION	"rdoom save 5"	// 3: 8-byte padding
+#define RDOOM_SAVEVERSION	"rdoom save 6"	// 6: MBF's thing fields (v1.9.0)
+#define RDOOM_SAVEVERSION5	"rdoom save 5"	// still read (5: v1.7, v1.8)
 						// 5: Boom (v1.7; 4 was
 						// its development images')
 #define RDOOM_SAVEVERSION3	"rdoom save 3"	// still read (p_saveg.c)
@@ -1542,7 +1543,14 @@ void G_DoLoadGame (void)
     // past its end. Say why instead.
     // RDOOM: version 3 saves (v1.1 to v1.6) still load: their structures
     // are those of today without the Boom fields (see p_saveg.c)
-    savegame_version = 5;
+        // (and version 5 saves, v1.7 and v1.8: without MBF's fields)
+    savegame_version = 6;
+    if (length >= SAVEHEADERSIZE && memcmp (save_p, vcheck, VERSIONSIZE))
+    {
+	memset (vcheck,0,sizeof(vcheck));
+	sprintf (vcheck,RDOOM_SAVEVERSION5);
+	savegame_version = 5;
+    }
     if (length >= SAVEHEADERSIZE && memcmp (save_p, vcheck, VERSIONSIZE))
     {
 	memset (vcheck,0,sizeof(vcheck));
@@ -1782,6 +1790,7 @@ G_InitNew
     {
 	G_SetBoomCompatibility (game_boom);
 	P_BoomDefaultOptions ();
+	P_ReadOptionsLump ();	// RDOOM: MBF's OPTIONS lump
 	boom_demo = 0;
 	rngseed = 1993;
     }
@@ -1793,7 +1802,35 @@ G_InitNew
     else
 	respawnmonsters = false;
 		
-    if (fastparm || (skill == sk_nightmare && gameskill != sk_nightmare) )
+    // RDOOM: MBF21 makes Nightmare's speed-ups table fields (frames
+    // flagged SKILL5FAST, things' "Fast speed"), switched on and off
+    // as the skill changes; DOOM's own code below otherwise
+    if (mbf21)
+    {
+	static int	fast = 0;
+	int		want = fastparm || skill == sk_nightmare;
+
+	if (fast != want)
+	{
+	    for (i = 0; i < num_mobj_types; i++)
+		if (mobjinfo[i].altspeed != NO_ALTSPEED)
+		{
+		    int swap = mobjinfo[i].speed;
+		    mobjinfo[i].speed = mobjinfo[i].altspeed;
+		    mobjinfo[i].altspeed = swap;
+		}
+	    for (i = 0; i < num_states; i++)
+		if (states[i].flags & STATEF_SKILL5FAST)
+		{
+		    if (want && states[i].tics != 1)
+			states[i].tics >>= 1;	// (1 -> 0 would loop)
+		    else if (!want)
+			states[i].tics <<= 1;
+		}
+	    fast = want;
+	}
+    }
+    else if (fastparm || (skill == sk_nightmare && gameskill != sk_nightmare) )
     { 
 	for (i=S_SARG_RUN1 ; i<=S_SARG_PAIN2 ; i++) 
 	    states[i].tics >>= 1; 
@@ -2094,6 +2131,7 @@ boolean G_CheckDemoStatus (void)
 	boom_demo = 0;
 	G_SetBoomCompatibility (game_boom);
 	P_BoomDefaultOptions ();
+	P_ReadOptionsLump ();	// RDOOM: MBF's OPTIONS lump
 	rngseed = 1993;
 	netdemo = false;
 	netgame = false;

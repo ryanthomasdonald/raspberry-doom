@@ -36,7 +36,7 @@ rcsid[] = "$Id: p_tick.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 #include "r_state.h"
 
 byte*		save_p;
-int		savegame_version = 5;	// RDOOM: of the save being read
+int		savegame_version = 6;	// RDOOM: of the save being read
 
 // RDOOM: a structure as version 3 saves hold it: today's, up to its
 // first Boom field (rounded up to its alignment, as sizeof was)
@@ -182,7 +182,7 @@ void P_UnArchivePlayers (void)
 	    if (players[i]. psprites[j].state)
 	    {
 		players[i]. psprites[j].state 
-		    = &states[P_SaveIndex ((intptr_t)players[i].psprites[j].state, NUMSTATES)];
+		    = &states[P_SaveIndex ((intptr_t)players[i].psprites[j].state, num_states)];
 	    }
 	}
     }
@@ -576,7 +576,9 @@ void P_UnArchiveThinkers (void)
 	    PADSAVEP();
 	    mobj = Z_Malloc (sizeof(*mobj), PU_LEVEL, NULL);
 	    {
-		size_t size = SAVESIZE (mobj_t, touching_sectorlist);
+				// (RDOOM: version 5 saves end before MBF's fields)
+		size_t size = savegame_version < 4 ? V3SIZE (mobj_t, touching_sectorlist)
+		    : savegame_version < 6 ? V3SIZE (mobj_t, flags2) : sizeof(mobj_t);
 
 		memset (mobj, 0, sizeof(*mobj));
 		P_SaveNeed (size);
@@ -590,7 +592,7 @@ void P_UnArchiveThinkers (void)
 		mobj->friction = ORIG_FRICTION;
 		mobj->movefactor = ORIG_FRICTION_FACTOR;
 	    }
-	    mobj->state = &states[P_SaveIndex ((intptr_t)mobj->state, NUMSTATES)];
+	    mobj->state = &states[P_SaveIndex ((intptr_t)mobj->state, num_states)];
 	    // RDOOM: target and tracer are linked once all are read
 	    if (nloaded == maxloaded)
 	    {
@@ -616,7 +618,13 @@ void P_UnArchiveThinkers (void)
 		mobj->player->mo = mobj;
 	    }
 	    P_SetThingPosition (mobj);
-	    mobj->info = &mobjinfo[P_SaveIndex (mobj->type, NUMMOBJTYPES)];
+	    	    mobj->info = &mobjinfo[P_SaveIndex (mobj->type, num_mobj_types)];
+	    if (savegame_version < 6)
+	    {
+		// RDOOM: MBF21's flags (DOOM's bosses' ways) as they spawn
+		mobj->flags2 = mobj->info->flags2;
+		mobj->dropoffz = mobj->subsector->sector->floorheight;
+	    }
 	    mobj->floorz = mobj->subsector->sector->floorheight;
 	    mobj->ceilingz = mobj->subsector->sector->ceilingheight;
 	    mobj->thinker.function.acp1 = (actionf_p1)P_MobjThinker;

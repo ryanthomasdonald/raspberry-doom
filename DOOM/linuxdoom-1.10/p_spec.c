@@ -2437,8 +2437,35 @@ void P_PlayerInSpecialSector (player_t* player)
         break;
       };
   }
-  else //jff 3/14/98 handle extended sector types for secrets and damage
+    else //jff 3/14/98 handle extended sector types for secrets and damage
   {
+    // RDOOM: MBF21's death sectors
+    if (mbf21 && (sector->special & DEATH_MASK))
+    {
+      int i;
+
+      switch ((sector->special & DAMAGE_MASK) >> DAMAGE_SHIFT)
+      {
+        case 0:
+          if (!player->powers[pw_invulnerability] && !player->powers[pw_ironfeet])
+            P_DamageMobj (player->mo, NULL, NULL, 10000);
+          break;
+        case 1:
+          P_DamageMobj (player->mo, NULL, NULL, 10000);
+          break;
+        case 2:
+        case 3:
+          for (i = 0; i < MAXPLAYERS; i++)
+            if (playeringame[i])
+              P_DamageMobj (players[i].mo, NULL, NULL, 10000);
+          if (((sector->special & DAMAGE_MASK) >> DAMAGE_SHIFT) == 2)
+            G_ExitLevel ();
+          else
+            G_SecretExitLevel ();
+          break;
+      }
+    }
+    else
     switch ((sector->special&DAMAGE_MASK)>>DAMAGE_SHIFT)
     {
       case 0: // no damage

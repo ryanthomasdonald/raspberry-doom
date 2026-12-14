@@ -48,5 +48,6 @@ extern int deh_idfa_armor_class;
 extern int deh_idkfa_armor;
 extern int deh_idkfa_armor_class;
 extern int deh_bfg_cells_per_shot;
+extern int deh_monsters_infight;	// RDOOM: MBF's Misc "Monsters Infight" (-1 unset)
 
 #endif

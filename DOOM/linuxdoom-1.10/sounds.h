@@ -87,7 +87,11 @@ typedef struct
 
 
 // the complete set of sound effects
-extern sfxinfo_t	S_sfx[];
+// RDOOM: grown by patches (DEHEXTRA, DSDHacked; info.c)
+extern sfxinfo_t*	S_sfx;
+extern int		num_sfx;
+extern sfxinfo_t	original_S_sfx[];
+int	INFO_Sound (int n);	// sound n, made if new (-1 past the limit)
 
 // the complete set of music
 extern musicinfo_t	S_music[];
@@ -296,6 +300,12 @@ typedef enum
     sfx_skesit,
     sfx_skeatk,
     sfx_radio,
+    // RDOOM: MBF's
+    sfx_dgsit,
+    sfx_dgatk,
+    sfx_dgact,
+    sfx_dgdth,
+    sfx_dgpain,
     NUMSFX
 } sfxenum_t;
 
