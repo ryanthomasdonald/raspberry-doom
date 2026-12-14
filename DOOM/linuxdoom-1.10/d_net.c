@@ -450,6 +450,13 @@ void NetUpdate (void)
 	    break;          // can't hold any more
 	
 	//printf ("mk:%i ",maketic);
+	// RDOOM: the time this tic stands for (when it fell due), for
+	// sharing the mouse's movement out between tics evenly (g_game.c)
+	{
+	    extern long long	g_tictime;
+
+	    g_tictime = (long long)(nowtime - newtics + 1 + i) * ticdup * 1000000LL / TICRATE;
+	}
 	G_BuildTiccmd (&localcmds[maketic%BACKUPTICS]);
 	maketic++;
     }

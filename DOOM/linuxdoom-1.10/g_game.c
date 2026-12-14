@@ -228,6 +228,84 @@ int		mouseturn[BACKUPTICS];
 int             mousex;
 int		mousey;         
 
+// RDOOM: the mouse resampled at the tics' own times. The mouse is read
+// once a frame (60 a second), and a ticcmd took all the movement read
+// since the last one: one frame's worth for some tics, two for others, so
+// a steady turn came out as uneven steps (472, 472, 232...) and the path
+// of a player turning while moving wobbled. Each reading is kept with its
+// time (the movement spread evenly over the time since the reading
+// before), and a tic takes the movement up to its own time: the same for
+// every tic of a steady turn. The total is unchanged.
+#define MSAMPLES	32
+static long long	msample_t[MSAMPLES];	// microseconds
+static long long	msample_x[MSAMPLES], msample_y[MSAMPLES];	// running totals
+static int		msamples;		// readings kept (oldest dropped)
+static long long	mtotal_x, mtotal_y;	// all movement so far
+static long long	mtaken_x, mtaken_y;	// given to ticcmds so far
+long long		g_tictime = -1;		// the tic being built: its time (d_net.c)
+
+static void MouseSample (void)
+{
+    long long	now = I_GetTimeUSPublic ();
+    int		i = msamples < MSAMPLES ? msamples : MSAMPLES - 1;
+
+    if (msamples && msample_t[i - (msamples < MSAMPLES)] == now)
+	i = i - (msamples < MSAMPLES);		// (same reading)
+    else if (msamples == MSAMPLES)
+    {
+	memmove (msample_t, msample_t + 1, sizeof(msample_t[0]) * (MSAMPLES - 1));
+	memmove (msample_x, msample_x + 1, sizeof(msample_x[0]) * (MSAMPLES - 1));
+	memmove (msample_y, msample_y + 1, sizeof(msample_y[0]) * (MSAMPLES - 1));
+    }
+    else
+	msamples++;
+    msample_t[i] = now;
+    msample_x[i] = mtotal_x;
+    msample_y[i] = mtotal_y;
+}
+
+// The total movement up to time t: each reading's movement spread evenly
+// over the time since the reading before it
+static void MouseTotalAt (long long t, long long* x, long long* y)
+{
+    int		i;
+    long long	t0, t1;
+    double	f;
+
+    if (!msamples || t >= msample_t[msamples - 1])
+    {
+	*x = mtotal_x;
+	*y = mtotal_y;
+	return;
+    }
+    if (t <= msample_t[0])
+    {
+	*x = msample_x[0];
+	*y = msample_y[0];
+	return;
+    }
+    for (i = msamples - 1; msample_t[i - 1] >= t; i--)
+	;
+    t0 = msample_t[i - 1];
+    t1 = msample_t[i];
+    f = (double)(t - t0) / (t1 - t0);
+    *x = msample_x[i - 1] + (long long)((msample_x[i] - msample_x[i - 1]) * f);
+    *y = msample_y[i - 1] + (long long)((msample_y[i] - msample_y[i - 1]) * f);
+}
+
+// mousex/mousey for the ticcmd being built: the movement up to its time
+static void MouseForTic (void)
+{
+    long long	x = mtotal_x, y = mtotal_y;
+
+    if (g_tictime >= 0 && msamples > 1)
+	MouseTotalAt (g_tictime, &x, &y);
+    mousex = (int)(x - mtaken_x);
+    mousey = (int)(y - mtaken_y);
+    mtaken_x = x;
+    mtaken_y = y;
+}
+
 int             dclicktime;
 int		dclickstate;
 int		dclicks; 
@@ -272,7 +350,7 @@ int G_PendingMouseTurn (void)
 {
     boolean strafe = gamekeydown[key_strafe] || mousebuttons[mousebstrafe]
 		     || joybuttons[joybstrafe];
-    return strafe ? 0 : -mousex*0x8;
+    return strafe ? 0 : -(int)(mtotal_x - mtaken_x)*0x8;
 }
 
 //
@@ -460,6 +538,7 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 	} 
     } 
  
+    MouseForTic ();
     forward += mousey; 
     if (strafe) 
 	side += mousex*2; 
@@ -630,6 +709,8 @@ void G_DoLoadLevel (void)
     memset (gamekeydown, 0, sizeof(gamekeydown)); 
     joyxmove = joyymove = 0; 
     mousex = mousey = 0; 
+    mtaken_x = mtotal_x;		// RDOOM: (and what's pending)
+    mtaken_y = mtotal_y;
     sendpause = sendsave = paused = false; 
     memset (mousearray, 0, sizeof(mousearray));	// RDOOM: was sizeof(pointer)
     memset (joyarray, 0, sizeof(joyarray));
@@ -718,8 +799,9 @@ boolean G_Responder (event_t* ev)
 	// RDOOM: add up every motion report until the next tic is built
 	// (as DOS DOOM's mouse driver did); keeping only the last one lost
 	// most of the movement of a mouse that reports often.
-	mousex += ev->data2*(mouseSensitivity+5)/10; 
-	mousey += ev->data3*(mouseSensitivity+5)/10; 
+	mtotal_x += ev->data2*(mouseSensitivity+5)/10; 
+	mtotal_y += ev->data3*(mouseSensitivity+5)/10; 
+	MouseSample ();
 	return true;    // eat events 
  
       case ev_joystick: 

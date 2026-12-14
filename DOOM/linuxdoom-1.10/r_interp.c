@@ -18,6 +18,7 @@
 //-----------------------------------------------------------------------------
 
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 
 #include "doomdef.h"
@@ -38,6 +39,12 @@ int		r_mouseapplied;
 
 static boolean	snapshot_valid;		// old* values belong to this level
 static int	snapshot_leveltime;	// leveltime when they were taken
+
+// RDOOM: the console player's position a tic before its old one, for
+// drawing its path between tics as a curve (Curve, below)
+static mobj_t*	prevmo;
+static fixed_t	prevx, prevy;
+static int	prevtime = -1;		// leveltime it belongs to
 
 // Live values saved by R_InterpBegin, restored by R_InterpEnd.
 typedef struct
@@ -129,6 +136,51 @@ static inline boolean Jumped (fixed_t old, fixed_t cur)
     return abs (cur - old) > SNAPDIST;
 }
 
+//
+// RDOOM: the console player's position between tics, on a curve. The game
+// moves things in straight steps, one a tic; drawn as straight lines, the
+// path of a player turning while moving (strafe turning above all) bends
+// at every tic, 35 times a second, which shows at 60 frames a second as a
+// faint stutter in the view. Drawn instead as a cubic (Hermite) through
+// the tics' positions, with the direction at each estimated from the
+// steps either side (the next one extrapolated: steady turning bends the
+// same way every tic), the bends join smoothly. It passes through every
+// tic's real position and strays from the straight line by a fraction of
+// a unit. Not when the last two steps differ much (stopping, a sharp turn,
+// a bump): there the straight line is truer.
+//
+static void Curve (mobj_t* mo, fixed_t frac)
+{
+    double	ax = mo->oldx, ay = mo->oldy;		// this tic's start
+    double	d1x = mo->x - ax, d1y = mo->y - ay;	// its step
+    double	d0x = ax - prevx, d0y = ay - prevy;	// the step before
+    double	l0 = sqrt (d0x * d0x + d0y * d0y);
+    double	l1 = sqrt (d1x * d1x + d1y * d1y);
+    double	t = frac / (double)FRACUNIT, t2 = t * t, t3 = t2 * t;
+    double	m0x, m0y, m1x, m1y, x, y;
+
+    if (l0 < FRACUNIT || l1 < FRACUNIT
+	|| (d0x * d1x + d0y * d1y) < 0.8 * l0 * l1	// more than ~37 degrees
+	|| fabs (l1 - l0) > 0.5 * l1)
+    {
+	mo->x = Lerp (mo->oldx, mo->x, frac);
+	mo->y = Lerp (mo->oldy, mo->y, frac);
+	return;
+    }
+    // directions at the start (between the two steps) and the end (the
+    // next step guessed as this one turned as much again)
+    m0x = (d0x + d1x) / 2;
+    m0y = (d0y + d1y) / 2;
+    m1x = (3 * d1x - d0x) / 2;
+    m1y = (3 * d1y - d0y) / 2;
+    x = (2 * t3 - 3 * t2 + 1) * ax + (t3 - 2 * t2 + t) * m0x
+	+ (-2 * t3 + 3 * t2) * (ax + d1x) + (t3 - t2) * m1x;
+    y = (2 * t3 - 3 * t2 + 1) * ay + (t3 - 2 * t2 + t) * m0y
+	+ (-2 * t3 + 3 * t2) * (ay + d1y) + (t3 - t2) * m1y;
+    mo->x = (fixed_t)x;
+    mo->y = (fixed_t)y;
+}
+
 
 //
 // The console player's view angle with per-frame mouse turning. Turning
@@ -209,6 +261,15 @@ void R_InterpSnapshot (void)
 	if (th->function.acp1 != (actionf_p1) P_MobjThinker)
 	    continue;
 	mobj_t* mo = (mobj_t *) th;
+	if (mo == players[consoleplayer].mo)
+	{
+	    // (the start of the tic before this one, if there was one)
+	    prevtime = (prevmo == mo && snapshot_valid
+			&& snapshot_leveltime == leveltime - 1) ? leveltime - 1 : -1;
+	    prevmo = mo;
+	    prevx = mo->oldx;
+	    prevy = mo->oldy;
+	}
 	mo->oldx = mo->x;
 	mo->oldy = mo->y;
 	mo->oldz = mo->z;
@@ -281,8 +342,13 @@ void R_InterpBegin (fixed_t frac)
 
 	if (Jumped (mo->oldx, mo->x) || Jumped (mo->oldy, mo->y))
 	    continue;	// teleported: show it where it is now
-	mo->x = Lerp (mo->oldx, mo->x, frac);
-	mo->y = Lerp (mo->oldy, mo->y, frac);
+	if (mo == prevmo && prevtime == leveltime - 2 && !getenv ("RDOOM_NOCURVE"))
+	    Curve (mo, frac);
+	else
+	{
+	    mo->x = Lerp (mo->oldx, mo->x, frac);
+	    mo->y = Lerp (mo->oldy, mo->y, frac);
+	}
 	// (a jump in height alone, e.g. onto a tall lift, is shown at once,
 	// but the movement across still goes smoothly)
 	if (!Jumped (mo->oldz, mo->z))
