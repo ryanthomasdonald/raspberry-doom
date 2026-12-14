@@ -354,6 +354,35 @@ cmp -s "${WORK}/b45.ppm" "${WORK}/d45.ppm" \
 	&& ok "extended nodes: DeePBSP draws the same frame" \
 	|| bad "extended nodes: DeePBSP frame differs"
 
+echo ">>> Flats larger than 64x64 (v1.9.0): drawn whole, not wrapped at 64"
+# E1M1's start floor as a 128x128 checkerboard with a green diagonal only
+# outside its top-left 64x64: drawn wrapped at 64, no green would show
+python3 -I - "${WORK}/flat128.wad" <<'PY'
+import struct, sys
+n = 128; f = bytearray(n * n)
+for y in range(n):
+    for x in range(n):
+        f[y * n + x] = 176 if (x // 16 + y // 16) % 2 else 4
+        if abs(x - y) < 2 and (x >= 64 or y >= 64):
+            f[y * n + x] = 112
+lumps = [(b'FF_START', b''), (b'FLOOR4_8', bytes(f)), (b'FF_END', b'')]
+body = b''.join(d for _, d in lumps); dirs = b''; pos = 12
+for name, d in lumps:
+    dirs += struct.pack('<ii8s', pos, len(d), name); pos += len(d)
+open(sys.argv[1], 'wb').write(b'PWAD' + struct.pack('<ii', len(lumps), 12 + len(body)) + body + dirs)
+PY
+rm -f "${WORK}/flat.ppm"
+boom_run 70 "${WORK}/flat.ppm" -file flat128.wad -warp 1 1 >/dev/null || true
+green=$(python3 -I - "${WORK}/flat.ppm" <<'PY' 2>/dev/null || echo 0
+import sys
+d = open(sys.argv[1], 'rb').read()
+parts = d.split(b'\n', 3); px = parts[3]
+print(sum(1 for i in range(0, len(px) - 2, 3) if px[i + 1] > 120 and px[i] < 90 and px[i + 2] < 90))
+PY
+)
+[ "${green:-0}" -gt 20 ] && ok "flats: a 128x128 flat drawn whole (${green} pixels of its diagonal)" \
+	|| bad "flats: 128x128 flat: ${green} diagonal pixels"
+
 echo ">>> MBF and MBF21 (v1.9.0): rules, patches, code pointers, friends"
 # tools/mbf/mbftest.py: one room, a friendly imp and a zombieman, two
 # spawners (MBF21's A_SpawnObject, MBF's A_Spawn) and a DEHACKED patch with

@@ -537,6 +537,14 @@ void R_DrawPlanes (void)
 	ds_source = W_CacheLumpNum(firstflat +
 				   flattranslation[pl->picnum],
 				   PU_STATIC);
+	// RDOOM (v1.9.0): flats larger than 64x64, square, a power of
+	// two up to 1024 (their size from the lump's length)
+	{
+	    int len = W_LumpLength (firstflat + flattranslation[pl->picnum]);
+	    ds_flatbits = 6;
+	    while (ds_flatbits < 10 && len >= (4 << (2 * ds_flatbits)))
+		ds_flatbits++;
+	}
 	
 	planeheight = abs(pl->height-viewz);
 	plane_xoffs = pl->xoffs;	// RDOOM: Boom's scrolling flats
