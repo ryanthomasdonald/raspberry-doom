@@ -411,6 +411,33 @@ static int episode_addon(const char *path, char *name, size_t n)
     return w.min_episode;
 }
 
+/* The kind of an add-on's music (its first D_ lump): "MP3", "OGG",
+ * "MIDI", or "" */
+static void music_kind(const char *path, char *out, size_t n)
+{
+    out[0] = 0;
+    wad_lump *l;
+    int nl;
+    if (!wad_read_dir(path, &l, &nl))
+        return;
+    FILE *f = fopen(path, "rb");
+    for (int i = 0; f && i < nl && !out[0]; i++) {
+        uint8_t b[4];
+        if (strncasecmp(l[i].name, "D_", 2) || l[i].size < 4
+            || fseek(f, (long)l[i].pos, SEEK_SET) || fread(b, 1, 4, f) != 4)
+            continue;
+        if (!memcmp(b, "ID3", 3) || (b[0] == 0xff && (b[1] & 0xe0) == 0xe0))
+            snprintf(out, n, "MP3");
+        else if (!memcmp(b, "OggS", 4))
+            snprintf(out, n, "OGG");
+        else if (!memcmp(b, "MUS\x1a", 4) || !memcmp(b, "MThd", 4))
+            snprintf(out, n, "MIDI");
+    }
+    if (f)
+        fclose(f);
+    free(l);
+}
+
 static int cmp_label(const void *a, const void *b)
 {
     return strcasecmp(((const mod_entry *)a)->label, ((const mod_entry *)b)->label);
@@ -467,7 +494,9 @@ int mods_scan(const char *dir, mod_entry **out)
     closedir(d);
 
     /* SIGIL + SIGIL II together: the episode-only add-ons, in episode
-     * order, as one game (when there are two or more) */
+     * order, as one game (when there are two episodes or more). Two
+     * editions of one episode (SIGIL II's MIDI and MP3 ones): a game with
+     * each, told apart by their music (or their file names) */
     {
         int idx[8], ep[8], k = 0;
         char names[8][40];
@@ -475,34 +504,68 @@ int mods_scan(const char *dir, mod_entry **out)
             if (!L.e[i].iwad && !L.e[i].why1[0] &&
                 (ep[k] = episode_addon(L.e[i].path, names[k], sizeof(names[k]))))
                 idx[k++] = i;
-        for (int a = 0; a < k; a++)             /* by episode */
+        for (int a = 0; a < k; a++)             /* by episode, then file */
             for (int b = a + 1; b < k; b++)
-                if (ep[b] < ep[a]) {
+                if (ep[b] < ep[a] || (ep[b] == ep[a]
+                                      && strcasecmp(L.e[idx[b]].path, L.e[idx[a]].path) < 0)) {
                     int t = ep[a]; ep[a] = ep[b]; ep[b] = t;
                     t = idx[a]; idx[a] = idx[b]; idx[b] = t;
                     char tn[40];
                     memcpy(tn, names[a], 40); memcpy(names[a], names[b], 40);
                     memcpy(names[b], tn, 40);
                 }
-        int distinct = k > 1;
-        for (int a = 1; a < k; a++)
-            distinct &= ep[a] != ep[a - 1];
-        if (distinct) {
-            char label[96] = "DOOM";
-            for (int a = 0; a < k; a++) {
+        /* the episodes: where each one's editions start, and how many */
+        int g0[8], gn[8], ng = 0;
+        for (int a = 0; a < k; a++) {
+            if (a && ep[a] == ep[a - 1])
+                gn[ng - 1]++;
+            else
+                g0[ng] = a, gn[ng++] = 1;
+        }
+        /* an edition's word: its music's kind, if the editions differ in
+         * it; else its file name */
+        char word[8][40];
+        for (int g = 0; g < ng; g++) {
+            int same = 1;
+            for (int a = g0[g]; a < g0[g] + gn[g]; a++) {
+                music_kind(L.e[idx[a]].path, word[a], sizeof(word[a]));
+                same &= !strcmp(word[a], word[g0[g]]) && word[a][0];
+            }
+            for (int a = g0[g]; gn[g] > 1 && a < g0[g] + gn[g]; a++)
+                if (same || !word[a][0])
+                    stem(word[a], sizeof(word[a]), L.e[idx[a]].path);
+        }
+        /* one game per choice of editions (at most 4) */
+        int pick[8] = { 0 }, games = 0;
+        while (ng > 1 && games < 4) {
+            char label[96] = "DOOM", which[64] = "";
+            mod_entry parts[8];
+            int np = 0;
+            for (int g = 0; g < ng; g++) {
+                int a = g0[g] + pick[g];
                 size_t l = strlen(label);
                 snprintf(label + l, sizeof(label) - l, " + %.30s", names[a]);
+                if (gn[g] > 1) {
+                    l = strlen(which);
+                    snprintf(which + l, sizeof(which) - l, "%s%.30s", l ? ", " : "", word[a]);
+                }
+                parts[np++] = L.e[idx[a]];
+            }
+            if (which[0]) {
+                size_t l = strlen(label);
+                snprintf(label + l, sizeof(label) - l, " (%s)", which);
             }
             /* each part with its own fix WADs, in episode order; the
              * first part's patch (one -deh per game) */
-            mod_entry parts[8];
-            for (int a = 0; a < k; a++)
-                parts[a] = L.e[idx[a]];
             mod_entry *e = add(&L);             /* (may move L.e) */
             snprintf(e->label, sizeof(e->label), "%s", label);
             snprintf(e->path, sizeof(e->path), "%s", parts[0].path);
-            snprintf(e->key, sizeof(e->key), "together:%.480s", parts[0].path);
-            for (int a = 0; a < k; a++) {
+            if (which[0])       /* (each its own; one edition: as before) */
+                snprintf(e->key, sizeof(e->key), "together:%.240s+%.240s", parts[0].path,
+                         parts[np - 1].path);
+            else
+                snprintf(e->key, sizeof(e->key), "together:%.480s", parts[0].path);
+            for (int a = 0; a < np; a++) {
                 if (a && e->nextra < MOD_MAXEXTRA)
                     snprintf(e->extra[e->nextra++], MOD_PATH, "%s", parts[a].path);
                 for (int x = 0; x < parts[a].nextra && e->nextra < MOD_MAXEXTRA; x++)
@@ -510,6 +573,13 @@ int mods_scan(const char *dir, mod_entry **out)
                 if (!e->deh[0] && parts[a].deh[0])
                     snprintf(e->deh, sizeof(e->deh), "%s", parts[a].deh);
             }
+            games++;
+            /* the next choice */
+            int g = ng - 1;
+            while (g >= 0 && ++pick[g] == gn[g])
+                pick[g--] = 0;
+            if (g < 0)
+                break;
         }
     }
 

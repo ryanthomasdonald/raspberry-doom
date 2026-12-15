@@ -211,6 +211,33 @@ int main(void)
         printf("FAIL: SIGIL first, then SIGIL II\n"), failures++;
     free(m);
 
+    /* both editions of SIGIL II (its MIDI one and its MP3 one): a game
+     * with each, told apart by their music */
+    {
+        char d2[200];
+        snprintf(d2, sizeof(d2), "%s/two", d);
+        mkdir(d2, 0755);
+        static const char mus[] = "MUS\x1a....", mp3[] = "ID3\x04....";
+        n = map(l, "E5M1", vanilla, NULL); l[n++] = (lump){ "UMAPINFO", um5, sizeof(um5) - 1 };
+        snprintf(p, sizeof(p), "%s/SIGIL_v1_23.wad", d2);  make_wad(p, "PWAD", l, n);
+        n = map(l, "E6M1", vanilla, NULL); l[n++] = (lump){ "UMAPINFO", um6, sizeof(um6) - 1 };
+        l[n++] = (lump){ "D_E6M1", mus, sizeof(mus) - 1 };
+        snprintf(p, sizeof(p), "%s/SIGIL_II_V1_0.WAD", d2);  make_wad(p, "PWAD", l, n);
+        l[n - 1] = (lump){ "D_E6M1", mp3, sizeof(mp3) - 1 };
+        snprintf(p, sizeof(p), "%s/SIGIL_II_MP3_V1_0.WAD", d2);  make_wad(p, "PWAD", l, n);
+        k = mods_scan(d2, &m);
+        expect(m, k, "DOOM + SIGIL + SIGIL II (MIDI)", "", 1, NULL);
+        expect(m, k, "DOOM + SIGIL + SIGIL II (MP3)", "", 1, NULL);
+        const mod_entry *a = find(m, k, "DOOM + SIGIL + SIGIL II (MIDI)"),
+                        *b = find(m, k, "DOOM + SIGIL + SIGIL II (MP3)");
+        if (k != 5 || !a || !b || !strstr(a->extra[0], "SIGIL_II_V1_0")
+            || !strstr(b->extra[0], "SIGIL_II_MP3") || !strcmp(a->key, b->key)) {
+            printf("FAIL: two editions: %d entries, each its own game and key\n", k);
+            failures++;
+        }
+        free(m);
+    }
+
     char cmd[700];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", d);
     if (system(cmd) != 0)
