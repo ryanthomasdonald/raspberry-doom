@@ -807,9 +807,18 @@ Experience as a native add-on; and polish.
      the paintings, prints, maps and signs as see-through lines on the
      walls at their faces' sizes (35 of 36); the statues, merch and
      pickups as things with sprites (DEHEXTRA, a DEHACKED lump in the
-     IWAD); the switch out as an exit; UMAPINFO names the level. Left:
-     the one painting not placed, texture alignment on walls, objects'
-     solidity, TGE's title and menu art.
+     IWAD); the switch out as an exit; UMAPINFO names the level. After
+     the user's first walk round (dev image): TGE's 41 mirrored boxes
+     (a negative width or height) had covered no cells, so walls went
+     missing and pictures hung in the air: now read as their unmirrored
+     twins (all 36 pictures placed); one-to-eight-cell slivers (a third
+     of the sectors, the wonky bits) joined to their neighbours; the art
+     at its own shape: TGE (square pixels) stretched each picture to its
+     face, DOOM shows its pixels 1.2 times as tall, so pictures are
+     fitted inside their faces and sprites made as wide as their shapes
+     want (rails and the switch still stretch). The artwork cards
+     (stage 3) must show them 1.2 times as wide too. Left: texture
+     alignment on walls, objects' solidity, TGE's title and menu art.
 6. Boom loose ends: demo insurance, recording Boom-format demos.
 7. Slime trails at linedef-shared points (PrBoom+'s rule, demos exact).
 8. The ThreadSanitizer report (v1.4.0), if seen again.

@@ -88,6 +88,22 @@ static int load_boxes(const jnode *level, const char *want, box_t **out, double 
             x->z1 = x->z0 + json_getnum(p, "z-height", 0);
             for (int k = 0; k < 6; k++)     /* (only the faces it draws) */
                 x->face[k] = json_bool(json_get(p, fs[k]), 0) ? json_getnum(p, fk[k], -1) : -1;
+            /* a mirrored box (TGE has 41: a negative width or height)
+             * covers the same ground as its unmirrored twin with the
+             * origin on the other side, and its faces on those sides
+             * swapped. (Left as they were, they covered no cells at all:
+             * walls went missing, and the pictures on them hung in the
+             * air.) */
+            if (x->w < 0) {
+                double t = x->face[F_LEFT];
+                x->w = -x->w, x->ox = 1 - x->ox;
+                x->face[F_LEFT] = x->face[F_RIGHT], x->face[F_RIGHT] = t;
+            }
+            if (x->h < 0) {
+                double t = x->face[F_TOP];
+                x->h = -x->h, x->oy = 1 - x->oy;
+                x->face[F_TOP] = x->face[F_BOTTOM], x->face[F_BOTTOM] = t;
+            }
         }
     }
     *out = b;
@@ -630,6 +646,64 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
     }
     free(stack);
     free(keys);
+
+    /* slivers: a region of a few cells (where a rotated box's edge crosses
+     * the grid near another's, as a staircase of one-cell sectors: a third
+     * of TGE's sectors, the level's wonky bits) joins the neighbour it
+     * shares the most edge with. Doors stay as they are. */
+    {
+        int *size = calloc((size_t)nsec + 1, sizeof(int)), *into = malloc(((size_t)nsec + 1) * sizeof(int));
+        int *edge = calloc((size_t)nsec + 1, sizeof(int)), merged = 0;
+        for (size_t i = 0; i < N; i++)
+            size[lab[i]]++;
+        for (int s = 0; s <= nsec; s++)
+            into[s] = s;
+        for (int s = 1; s <= nsec; s++) {
+            if (size[s] > 8 || sec[s - 1].k.door)
+                continue;
+            /* its neighbours, by shared edge (cells of other regions next
+             * to its cells) */
+            int best = 0;
+            for (size_t i = 0; i < N; i++) {
+                if (lab[i] != s)
+                    continue;
+                int cx = (int)(i % g.W), cy = (int)(i / g.W);
+                int nbr[4] = { cx > 0 ? (int)i - 1 : -1, cx < g.W - 1 ? (int)i + 1 : -1,
+                               cy > 0 ? (int)i - g.W : -1, cy < g.H - 1 ? (int)i + g.W : -1 };
+                for (int d = 0; d < 4; d++) {
+                    int t = nbr[d] < 0 ? 0 : lab[nbr[d]];
+                    if (t && t != s && !sec[t - 1].k.door && ++edge[t] > edge[best])
+                        best = t;
+                }
+            }
+            for (int t = 0; t <= nsec; t++)
+                edge[t] = 0;
+            if (!best)
+                continue;
+            for (size_t i = 0; i < N; i++)
+                if (lab[i] == s)
+                    lab[i] = best;
+            size[best] += size[s];
+            size[s] = 0;
+            into[s] = 0;
+            merged++;
+        }
+        /* renumber the regions left */
+        if (merged) {
+            int n = 0;
+            for (int s = 1; s <= nsec; s++)
+                if (size[s]) {
+                    into[s] = ++n;
+                    sec[n - 1] = sec[s - 1];
+                }
+            for (size_t i = 0; i < N; i++)
+                lab[i] = into[lab[i]];
+            nsec = n;
+        }
+        free(size);
+        free(into);
+        free(edge);
+    }
 
     /* the boundary graph's chains, straightened, as linedefs */
     bgraph bg = { g.W, g.H, lab, calloc(((size_t)(g.W + 1) * g.H) / 8 + 1, 1),

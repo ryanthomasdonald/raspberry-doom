@@ -5,6 +5,7 @@
  */
 #include "tge_iwad.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -229,7 +230,44 @@ static void add_texture(const char *name, const char *pname, uint8_t *pd, size_t
     ntexout++;
 }
 
-/* the art on a wall: its picture at w x h, see-through where it is */
+/* DOOM's pixels are 1.2 times as tall as wide (320 x 200 shown at 4:3), so
+ * a picture a units wide and b high in the world looks a / 1.2b. TGE (square
+ * pixels) stretched each picture to its face; here it keeps its own
+ * shape: a picture's w x h in the world for its looks. */
+#define PIXEL_ASPECT 1.2
+
+/* rgba im drawn at its own shape, as large as fits W x H and centred in
+ * it (see-through around it): indices and mask, W x H */
+static uint8_t *fit_art(const image *im, int W, int H, uint8_t **mask)
+{
+    double a = (double)im->w / im->h;
+    int dw = W, dh = H;
+    if (W > PIXEL_ASPECT * a * H)
+        dw = (int)lrint(PIXEL_ASPECT * a * H);
+    else
+        dh = (int)lrint(W / (PIXEL_ASPECT * a));
+    dw = dw < 1 ? 1 : dw > W ? W : dw;
+    dh = dh < 1 ? 1 : dh > H ? H : dh;
+    uint8_t *m0, *ix0 = art_index_to(im->rgba, im->w, im->h, dw, dh, &m0);
+    uint8_t *ix = calloc((size_t)W * H, 1), *m = calloc((size_t)W * H, 1);
+    int ox = (W - dw) / 2, oy = (H - dh) / 2;
+    for (int y = 0; y < dh; y++) {
+        memcpy(ix + (size_t)(oy + y) * W + ox, ix0 + (size_t)y * dw, (size_t)dw);
+        memcpy(m + (size_t)(oy + y) * W + ox, m0 + (size_t)y * dw, (size_t)dw);
+    }
+    free(ix0);
+    free(m0);
+    *mask = m;
+    return ix;
+}
+
+/* (fittings, not art: stretched to their faces as in TGE) */
+static int stretches(const char *name)
+{
+    return !strcmp(name, "Rail") || !strcmp(name, "Switch");
+}
+
+/* the art on a wall: its picture in a w x h face, see-through around it */
 static const char *decal_name(double sid, int w, int h, void *ctx)
 {
     (void)ctx;
@@ -243,7 +281,9 @@ static const char *decal_name(double sid, int w, int h, void *ctx)
     char *tn = names[n++], pn[9];
     make_name(tn, 'A', tge_types[i].name);
     make_name(pn, 'Q', tge_types[i].name);
-    uint8_t *mask, *ix = art_index_to(pics[i].img.rgba, pics[i].img.w, pics[i].img.h, w, h, &mask);
+    uint8_t *mask, *ix = stretches(tge_types[i].name)
+        ? art_index_to(pics[i].img.rgba, pics[i].img.w, pics[i].img.h, w, h, &mask)
+        : fit_art(&pics[i].img, w, h, &mask);
     size_t plen;
     uint8_t *pd = art_patch(ix, mask, w, h, 0, 0, &plen);
     free(ix);
@@ -283,10 +323,14 @@ static int thing_type(double sid, int w, int h, int dz, const char *what, void *
         return -1;
     int k = nobjs++;
     objs[k] = (objkind){ sid, w, h, dz, pickup };
-    /* its sprite: the picture at w x h, standing dz above the floor */
-    uint8_t *mask, *ix = art_index_to(pics[i].img.rgba, pics[i].img.w, pics[i].img.h, w, h, &mask);
+    /* its sprite: the picture as tall as TGE's (h), as wide as its own
+     * shape makes it (not TGE's w: TGE stretched it to its box), standing
+     * dz above the floor */
+    int sw = (int)lrint(PIXEL_ASPECT * pics[i].img.w * h / pics[i].img.h);
+    sw = sw < 1 ? 1 : sw > 1024 ? 1024 : sw;
+    uint8_t *mask, *ix = art_index_to(pics[i].img.rgba, pics[i].img.w, pics[i].img.h, sw, h, &mask);
     size_t plen;
-    uint8_t *pd = art_patch(ix, mask, w, h, w / 2, h + dz, &plen);
+    uint8_t *pd = art_patch(ix, mask, sw, h, sw / 2, h + dz, &plen);
     free(ix);
     free(mask);
     char name[9] = { 'S', 'P', (char)('0' + k / 26 / 10), (char)('0' + k / 26 % 10),
