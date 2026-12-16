@@ -29,5 +29,8 @@ The card isn't where rdoom-sight looks (/Volumes on a Mac, /media or
 
 (Double-clicked on Windows, its window waits for Enter at the end.)
 
-The tables go in rdoom/cache/sight/<game>/ on the card. They are
-identical, to the byte, to the ones the Pi would build.
+The card shows as two drives: RDOOMBOOT (the system's; give that one, or
+let rdoom-sight find it) and RDOOMDATA (yours: your WADs, found by
+itself). The tables go in rdoom/cache/sight/<game>/ on RDOOMDATA (on
+RDOOMBOOT for a card without it). They are identical, to the byte, to
+the ones the Pi would build.
