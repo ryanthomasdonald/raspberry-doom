@@ -711,7 +711,14 @@ Experience as a native add-on; and polish.
    title, 1600-wide status bar) centred and cut, not refused; DeePBSP's
    subsectors are 6 bytes, not 8 (MAP24; the v1.7.0 test's converter had
    the same mistake); the zone sized from the RAM, 64 to 512 MB (MAP33's
-   sight table alone is 50 MB). All 37 of its maps then load.) Left out: MBF/MBF21 demos
+   sight table alone is 50 MB). All 37 of its maps then load. Then a
+   hall-of-mirrors on far-off scenery in MAP01: vanilla's SlopeDiv
+   overflows past 8192 units, so R_CheckBBox and R_AddLine took parts of
+   the map for off-screen; the renderer's angles now divide in 64 bits,
+   the gameplay ones stay vanilla, so demos keep in sync. A double-render
+   sweep of MAP01 (a view from every subsector, eight angles) then finds
+   holes only from spots no player stands: Boom control sectors, closets,
+   a hidden untextured trench, inside rock sculptures.) Left out: MBF/MBF21 demos
    (not recorded, not checked against dsda-doom), MBF's torque (corpses
    sliding off ledges), `-dogs`, the beta emulation, MBF21's ledge-block
    and voodoo-scroller switches.
