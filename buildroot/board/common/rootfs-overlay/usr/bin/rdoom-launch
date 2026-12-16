@@ -58,9 +58,32 @@ export RDOOM_LOADER_SETTINGS="$SETTINGS"
 # see D_SetSaveDir): both on the SD card's boot partition so they survive
 # and can be backed up from any PC.
 export HOME=/boot/rdoom
-export DOOMWADDIR=/boot/WADs
-export RDOOM_SOUNDFONT_DIR=/boot/SoundFonts
 export RDOOM_SAVEDIR="$HOME/saves"
+
+# The WADs and soundfonts: RDOOMDATA's (the rest of the card, at /data,
+# see /usr/sbin/rdoom-data) and RDOOMBOOT's, as one folder each: links to
+# them all, in RAM (/run). RDOOMDATA's first, where both have a name.
+merge_folder() {	# merge_folder WADs|SoundFonts
+	out=/run/rdoom/$1
+	rm -rf "$out"
+	mkdir -p "$out"
+	for dir in /data/$1 /boot/$1; do
+		[ -d "$dir" ] || continue
+		for f in "$dir"/*; do
+			[ -e "$f" ] || continue
+			[ -e "$out/${f##*/}" ] || ln -s "$f" "$out/${f##*/}"
+		done
+	done
+}
+if [ -d /data/WADs ] || [ -d /data/SoundFonts ]; then
+	merge_folder WADs
+	merge_folder SoundFonts
+	export DOOMWADDIR=/run/rdoom/WADs
+	export RDOOM_SOUNDFONT_DIR=/run/rdoom/SoundFonts
+else
+	export DOOMWADDIR=/boot/WADs
+	export RDOOM_SOUNDFONT_DIR=/boot/SoundFonts
+fi
 
 # The boot partition is mounted read-only (fstab) and made writable only
 # while a file is written: DOOM and the menu do so themselves (bootrw.h,
@@ -145,9 +168,10 @@ no_game() {
 		printf '\033[2J\033[H\033[?25l\n\n'
 		printf '    RASPBERRY DOOM: NO GAME FOUND\n\n'
 		printf '    There is no DOOM game (IWAD) in the WADs folder.\n\n'
-		printf '    Put the SD card in a computer, open the RDOOMBOOT drive and\n'
-		printf '    copy DOOM.WAD, DOOM2.WAD or the shareware doom1.wad into\n'
-		printf '    its WADs folder. Then put the card back and power on again.\n'
+		printf '    Put the SD card in a computer, open the RDOOMDATA drive (or\n'
+		printf '    RDOOMBOOT) and copy DOOM.WAD, DOOM2.WAD or the shareware\n'
+		printf '    doom1.wad into its WADs folder. Then put the card back and\n'
+		printf '    power on again.\n'
 	} > /dev/tty1 2>/dev/null
 	sleep 60
 }

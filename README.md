@@ -30,20 +30,27 @@ TV with speakers, or a USB sound card.
 2. **Flash it** with [Raspberry Pi Imager](https://www.raspberrypi.com/software/):
    *Choose OS* → *Use custom* → the downloaded file → your card → *Write*.
    (Skip Imager's "OS customisation": this image doesn't use it.)
-3. **Add your games** (optional): put the card back in your PC, open the
-   `RDOOMBOOT` drive and copy your WADs into its `WADs` folder: `DOOM.WAD`
+3. **First start** (since v1.9.0): put the card in the Pi and power it on
+   once. On its first start, the rest of the card (all but the first GiB)
+   becomes a drive of its own, `RDOOMDATA`, as large as the card allows,
+   with empty `WADs` and `SoundFonts` folders; the shareware episode plays
+   meanwhile.
+4. **Add your games** (optional): put the card back in your PC, open the
+   `RDOOMDATA` drive and copy your WADs into its `WADs` folder: `DOOM.WAD`
    (The Ultimate Doom or registered DOOM), `DOOM2.WAD`, `TNT.WAD`,
    `PLUTONIA.WAD`, and add-ons such as `SIGIL.WAD` and `SIGIL_II_V1_0.WAD`.
    A community add-on downloaded as a `.zip` (from doomworld.com, say):
    unzip it on your computer and copy the whole folder into `WADs`, as
    it is; see [Add-ons](#add-ons) (community add-ons are experimental:
-   results vary). The shareware episode (`doom1.wad`) is
-   already there. The drive has room for about 450 MB of WADs and
-   soundfonts.
-4. **Better music** (optional): copy a General MIDI soundfont (`.sf2`)
-   into the `SoundFonts` folder; a Roland SC-55 soundfont sounds like the
-   original. A small free one is included.
-5. **Play**: put the card in the Pi, connect everything, power on. The
+   results vary). The shareware episode (`doom1.wad`) is already on the
+   `RDOOMBOOT` drive, which has room for a few hundred MB more: its `WADs`
+   folder works too (before the first start, say), and the menu lists both
+   drives' games together. Writing a newer image onto the same card keeps
+   `RDOOMDATA` and everything on it.
+5. **Better music** (optional): copy a General MIDI soundfont (`.sf2`)
+   into the `SoundFonts` folder (either drive's); a Roland SC-55 soundfont
+   sounds like the original. A small free one is included.
+6. **Play**: put the card in the Pi, connect everything, power on. The
    menu appears in a few seconds: **WADs** lists your games, **Options**
    has video, audio and control settings.
 
@@ -192,6 +199,16 @@ Other Buildroot targets go through the same script, for example
   settings without Linux.
 * **Partition 2 (ext4)**: the root filesystem, mounted **read-only**: the
   power can be pulled at any time without harming it.
+* **Partition 3 (FAT32, `RDOOMDATA`, the rest of the card; v1.9.0)**: the
+  user's `WADs/` and `SoundFonts/`. Not in the image: made on the card's
+  first start by `/usr/sbin/rdoom-data` (`rdoom-datapart` adds it to the
+  partition table, from 1 GiB to the card's end, up to the MBR's 2 TiB;
+  then it's formatted, only if new and not already FAT or exFAT, or blank).
+  As it always starts at 1 GiB, writing a newer image onto the card makes
+  the same partition again and its files are kept. Mounted read-only at
+  `/data`; the launcher lists its `WADs/` and `SoundFonts/` together with
+  partition 1's (links in `/run/rdoom`, partition 3's first where both
+  have a name). Checked (`fsck.fat`) when marked dirty.
 
 Only partition 1 is ever written (settings, savegames, the last WAD played),
 always to a temporary file that is flushed to the card and then renamed

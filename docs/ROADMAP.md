@@ -800,6 +800,18 @@ Experience as a native add-on; and polish.
      tables?" hint: a long hint moves left, clear of the badge.
    - Also: maps without BSP nodes count as needing a sight table in the
      menu (DOOM builds their nodes, then their table, since v1.9.0).
+10. **The whole card** (the user: a 32 GB card showed ~500 MB). The
+    image's RDOOMBOOT is 512 MiB; the rest of the card was unused.
+    - **Done**: on the first start, the rest of the card becomes a third
+      partition, RDOOMDATA (FAT32, from 1 GiB to the card's end, any
+      size up to the MBR's 2 TiB), with WADs/ and SoundFonts/ folders
+      that the menu lists with RDOOMBOOT's. Re-writing the image onto the
+      same card keeps it and its files. Tested on loop devices (first
+      start, later starts, a re-written card keeping its files, both
+      kinds of dirty flag) and cards of 2 GB to 4 TB (test_datapart).
+      To try on the user's 32 GB (Pi 4) and 64 GB (Pi 5) cards.
+    - Next: rdoom-sight (the desktop table builder) reads RDOOMBOOT's
+      WADs only; it should take RDOOMDATA's too.
 
 **Moved to v2.x.x**: a faster REJECT builder for huge maps (finer work
 per map for many threads). Building the tables on a computer already

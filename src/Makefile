@@ -21,7 +21,14 @@ LOADER_SRCS := loader/loader.c loader/art.c loader/strip.c loader/wad.c loader/s
 ALSA_CFLAGS := $(shell $(PKG_CONFIG) --cflags alsa)
 ALSA_LIBS   := $(shell $(PKG_CONFIG) --libs alsa)
 
-all: rdoom-display-test rdoom-loader
+all: rdoom-display-test rdoom-loader rdoom-datapart
+
+# The card's data partition, added on its first boot (platform/datapart.h)
+rdoom-datapart: tools/rdoom-datapart.c platform/datapart.c platform/datapart.h
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tools/rdoom-datapart.c platform/datapart.c
+
+tests/test_datapart: tests/test_datapart.c platform/datapart.c platform/datapart.h
+	$(CC) $(CFLAGS) -o $@ tests/test_datapart.c platform/datapart.c
 
 # The boot menu (DRM/KMS + ALSA, like the game)
 rdoom-loader: $(LOADER_SRCS) platform/video_drm.c platform/audio_alsa.c loader/*.h platform/*.h
@@ -87,8 +94,9 @@ tests/display-test-ppm: display-test/main.c platform/scale.c platform/video_ppm.
 	$(CC) $(CFLAGS) -o $@ display-test/main.c platform/scale.c \
 		platform/video_ppm.c platform/present_queue.c platform/input_evdev.c -lm -lpthread
 
-test: tests/test_scale tests/test_pq tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/display-test-ppm
+test: tests/test_datapart tests/test_scale tests/test_pq tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/display-test-ppm
 	mkdir -p tests/out
+	./tests/test_datapart
 	./tests/test_scale
 	./tests/test_pq
 	./tests/test_mixer
@@ -102,11 +110,12 @@ test: tests/test_scale tests/test_pq tests/test_mixer tests/test_mus tests/test_
 	./tests/test_stats
 	RDOOM_FAKE_OUT=tests/out/display-test-portrait.ppm ./tests/display-test-ppm
 
-install: rdoom-display-test rdoom-loader
+install: rdoom-display-test rdoom-loader rdoom-datapart
 	install -D -m 0755 rdoom-display-test $(DESTDIR)/usr/bin/rdoom-display-test
 	install -D -m 0755 rdoom-loader $(DESTDIR)/usr/bin/rdoom-loader
+	install -D -m 0755 rdoom-datapart $(DESTDIR)/usr/sbin/rdoom-datapart
 
 clean:
-	rm -rf rdoom-display-test rdoom-loader tests/loader-ppm musrender tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/display-test-ppm tests/out
+	rm -rf rdoom-display-test rdoom-loader rdoom-datapart tests/test_datapart tests/loader-ppm musrender tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/display-test-ppm tests/out
 
 .PHONY: all test install clean
