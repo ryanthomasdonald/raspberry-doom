@@ -49,9 +49,24 @@ num() {	# num <offset> <bytes>
 	dd if="$PART" bs=1 skip="$1" count="$2" 2>/dev/null | od -An -tu"$2" | tr -d ' \n'
 }
 
-# 2. formatted, if new (and not a FAT or exFAT one: kept), or blank
-type=$(blkid "$PART" 2>/dev/null | sed -n 's/.* TYPE="\([^"]*\)".*/\1/p')
+# what's on it: FAT (its boot sector says FAT32 or FAT12/16), exFAT, some
+# other filesystem blkid knows, or nothing. (By the boot sector itself:
+# BusyBox's blkid names no types.)
+bytes() {	# bytes <offset> <count>
+	dd if="$PART" bs=1 skip="$1" count="$2" 2>/dev/null
+}
+if [ "$(bytes 82 5)" = FAT32 ] || [ "$(bytes 54 4)" = FAT1 ]; then
+	type=vfat
+elif [ "$(bytes 3 5)" = EXFAT ]; then
+	type=exfat
+elif [ -n "$(blkid "$PART" 2>/dev/null)" ]; then
+	type=other
+else
+	type=
+fi
 echo "filesystem: ${type:-none}"
+
+# 2. formatted, if new (and not a FAT or exFAT one: kept), or blank
 case "$r" in added*) added=1 ;; esac
 if { [ -n "$added" ] && [ "$type" != vfat ] && [ "$type" != exfat ]; } || [ -z "$type" ]; then
 	echo "formatting $PART"
