@@ -6,9 +6,13 @@
 # and stats simple, backs out and starts doom1.wad; "DOOM" records the
 # settings and arguments it was started with, then stops the launcher.
 # Prints what DOOM saw: "<RDOOM_UNCAPPED>/<RDOOM_STATS>/<args>".
-# LC_SCRIPT and LC_WADS replace the menu script and the WADs folder (e.g.
-# to start an add-on); LC_SETTINGS is written to rdoom/settings.env first
-# (e.g. a broken one). With no IWAD, the "no game" screen prints NO_GAME.
+# The card: <workdir>/boot (RDOOMBOOT: rdoom.env, and the built-in
+# doom1.wad and soundfont in its root) and, with LC_WADS, <workdir>/data
+# (RDOOMDATA: LC_WADS as its WADs folder; no built-ins then); the launcher
+# lists the WADs in <workdir>/run/WADs (the Pi's /run/rdoom/WADs).
+# LC_SCRIPT replaces the menu script (e.g. to start an add-on);
+# LC_SETTINGS is written to the user's rdoom/settings.env first (e.g. a
+# broken one). With no IWAD, the "no game" screen prints NO_GAME.
 # Used by host-regress.sh: changes made in the menu must reach the very
 # next game (they once only applied from the second launch on).
 set -u
@@ -16,9 +20,19 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LAUNCH="$1"
 L="$2"
 rm -rf "$L"
-mkdir -p "$L/boot/rdoom" "$L/policy0"
+mkdir -p "$L/boot" "$L/policy0"
+cp "$ROOT/buildroot/board/common/bootfs/rdoom.env" "$L/boot/"
+if [ -n "${LC_WADS:-}" ]; then
+	mkdir -p "$L/data"
+	ln -s "$LC_WADS" "$L/data/WADs"
+	U="$L/data"
+else
+	ln -s "$ROOT/WADs/doom1.wad" "$ROOT/SoundFonts/TimGM6mb.sf2" "$L/boot/"
+	U="$L/boot"
+fi
+mkdir -p "$U/rdoom"
 echo ondemand > "$L/policy0/scaling_governor"
-[ -n "${LC_SETTINGS:-}" ] && printf '%s\n' "$LC_SETTINGS" > "$L/boot/rdoom/settings.env"
+[ -n "${LC_SETTINGS:-}" ] && printf '%s\n' "$LC_SETTINGS" > "$U/rdoom/settings.env"
 
 cat > "$L/doom" <<DOOM
 #!/bin/sh
@@ -35,14 +49,12 @@ exec "$ROOT/src/tests/loader-ppm"
 LOADER
 chmod +x "$L/doom" "$L/loader"
 
-sed -e "s#/boot/rdoom.env#$ROOT/buildroot/board/common/bootfs/rdoom.env#g" \
-    -e "s#^SETTINGS=/boot/rdoom/settings.env#SETTINGS=$L/boot/rdoom/settings.env#" \
+sed -e "s#^BOOT=/boot#BOOT=$L/boot#" \
+    -e "s#^DATA=/data#DATA=$L/data#" \
+    -e "s#/run/rdoom#$L/run#g" \
     -e "s#/usr/bin/rdoom-loader#$L/loader#" \
     -e "s#/usr/games/rdoom#$L/doom#" \
     -e "s#/dev/tty1#/dev/null#g" \
-    -e "s#^export HOME=/boot/rdoom#export HOME=$L/boot/rdoom#" \
-    -e "s#^export DOOMWADDIR=/boot/WADs#export DOOMWADDIR=${LC_WADS:-$ROOT/WADs}#" \
-    -e "s#^export RDOOM_SOUNDFONT_DIR=/boot/SoundFonts#export RDOOM_SOUNDFONT_DIR=$ROOT/SoundFonts#" \
     -e "s#while ! ls /dev/dri/card\*#while false#" \
     -e "s#/sys/devices/system/cpu/cpufreq/policy\*/scaling_governor#$L/policy*/scaling_governor#" \
     -e "s#^\tsleep 60\$#\techo NO_GAME > $L/seen; kill \$\$#" \

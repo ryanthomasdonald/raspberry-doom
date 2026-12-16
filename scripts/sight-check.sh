@@ -46,17 +46,21 @@ else
 	echo "FAIL  card: $got"; echo "$out" | tail -8; fail=1
 fi
 
-# 3. (v1.9.0) the card's two drives: the add-on on RDOOMDATA (the rest of
-# the card), its IWAD on RDOOMBOOT; the same tables, in the same folder
-rm -rf "$W/card/rdoom"
-mkdir -p "$W/data/WADs"
+# 3. (v1.9.0) the card's two drives: RDOOMBOOT with its built-in IWAD in
+# its root (no WADs folder), the add-on on RDOOMDATA (the rest of the
+# card), where the user's folder is too: the same tables, there
+mkdir -p "$W/card2" "$W/data/WADs"
+touch "$W/card2/rdoom.env"
+mkdir -p "$W/card2/overlays"                # (the firmware's: not a game)
+mv "$W/card/WADs/ult.wad" "$W/card2/"
 printf 'Raspberry DOOM: your games\n' > "$W/data/README.txt"
 mv "$W/card/WADs/boomtest.wad" "$W/data/WADs/"
-out=$(env -u RDOOM_REJECTCACHE RDOOM_SIGHT_DATA="$W/data" "$BIN" "$W/card" all 2>&1 || true)
+out=$(env -u RDOOM_REJECTCACHE RDOOM_SIGHT_DATA="$W/data" "$BIN" "$W/card2" all 2>&1 || true)
+gd="$W/data/rdoom/cache/sight/ult + boomtest"
 got=$(sum "$gd"/reject-*.bin 2>/dev/null | cut -c1-64 || echo none)
 if [ "$got" = 1f657a9aee4a01f735b418b600f691a678e5a0ee1b59821dccf9a26cf459244d ] &&
    [ "$(head -1 "$gd/menu.txt" 2>/dev/null)" = built ] && echo "$out" | grep -q "games' drive"; then
-	echo "PASS  two drives: the add-on on RDOOMDATA, the same tables"
+	echo "PASS  two drives: the IWAD in RDOOMBOOT's root, the add-on and tables on RDOOMDATA"
 else
 	echo "FAIL  two drives: $got"; echo "$out" | tail -8; fail=1
 fi

@@ -10,7 +10,33 @@ static uint32_t le32(const uint8_t *p)
     return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-int datapart_plan(const uint8_t mbr[512], uint64_t disk_sectors,
+static uint64_t le64(const uint8_t *p)
+{
+    return le32(p) | (uint64_t)le32(p + 4) << 32;
+}
+
+uint64_t datapart_fs_sectors(const uint8_t b[512])
+{
+    if (b[510] != 0x55 || b[511] != 0xaa)
+        return 0;
+    if (memcmp(b + 3, "EXFAT   ", 8) == 0) {
+        int shift = b[108];             /* bytes per sector, as a power of 2 */
+        if (shift < 9 || shift > 12)
+            return 0;
+        return le64(b + 72) << (shift - 9);
+    }
+    if (memcmp(b + 82, "FAT32", 5) != 0 && memcmp(b + 54, "FAT1", 4) != 0)
+        return 0;
+    uint32_t bps = b[11] | b[12] << 8;
+    if (bps < 512 || bps > 4096 || (bps & (bps - 1)))
+        return 0;
+    uint64_t n = (uint32_t)(b[19] | b[20] << 8);
+    if (!n)
+        n = le32(b + 32);
+    return n * (bps / 512);
+}
+
+int datapart_plan(const uint8_t mbr[512], uint64_t disk_sectors, uint64_t existing,
                   uint32_t *start, uint32_t *size)
 {
     if (mbr[510] != 0x55 || mbr[511] != 0xaa)
@@ -38,11 +64,15 @@ int datapart_plan(const uint8_t mbr[512], uint64_t disk_sectors,
     /* to the end of the card (the MBR's limit: 2^32 - 1 sectors each) */
     if (disk_sectors > 0xffffffffull)
         disk_sectors = 0xffffffffull;
-    if (s >= disk_sectors || disk_sectors - s < DATAPART_MIN)
+    /* a filesystem there already: as large as it is (if it fits) */
+    if (existing && s + existing <= disk_sectors) {
+        *start = (uint32_t)s;
+        *size = (uint32_t)existing;
+        return DATAPART_ADD;
+    }
+    if (s >= disk_sectors || disk_sectors - s < DATAPART_MIN + DATAPART_TAIL)
         return DATAPART_NO_ROOM;
-    uint64_t n = disk_sectors - s;
-    if (s + n > 0xffffffffull)
-        n = 0xffffffffull - s;
+    uint64_t n = disk_sectors - DATAPART_TAIL - s;
     *start = (uint32_t)s;
     *size = (uint32_t)n;
     return DATAPART_ADD;

@@ -33,8 +33,12 @@ TV with speakers, or a USB sound card.
 3. **First start** (since v1.9.0): put the card in the Pi and power it on
    once. On its first start, the rest of the card (all but the first GiB)
    becomes a drive of its own, `RDOOMDATA`, as large as the card allows,
-   with empty `WADs` and `SoundFonts` folders; the shareware episode plays
-   meanwhile.
+   with empty `WADs` and `SoundFonts` folders. It's where everything of
+   yours goes: your games and soundfonts, and (in its `rdoom` folder) the
+   menu's settings, your saved games and the sight tables built for your
+   WADs. The shareware episode and a small soundfont are built in (on the
+   other drive, `RDOOMBOOT`, the system's): the menu shows them from the
+   start.
 4. **Add your games** (optional): put the card back in your PC, open the
    `RDOOMDATA` drive and copy your WADs into its `WADs` folder: `DOOM.WAD`
    (The Ultimate Doom or registered DOOM), `DOOM2.WAD`, `TNT.WAD`,
@@ -42,14 +46,10 @@ TV with speakers, or a USB sound card.
    A community add-on downloaded as a `.zip` (from doomworld.com, say):
    unzip it on your computer and copy the whole folder into `WADs`, as
    it is; see [Add-ons](#add-ons) (community add-ons are experimental:
-   results vary). The shareware episode (`doom1.wad`) is already on the
-   `RDOOMBOOT` drive, which has room for a few hundred MB more: its `WADs`
-   folder works too (before the first start, say), and the menu lists both
-   drives' games together. Writing a newer image onto the same card keeps
-   `RDOOMDATA` and everything on it.
+   results vary).
 5. **Better music** (optional): copy a General MIDI soundfont (`.sf2`)
-   into the `SoundFonts` folder (either drive's); a Roland SC-55 soundfont
-   sounds like the original. A small free one is included.
+   into `RDOOMDATA`'s `SoundFonts` folder; a Roland SC-55 soundfont sounds
+   like the original. A small free one is built in.
 6. **Play**: put the card in the Pi, connect everything, power on. The
    menu appears in a few seconds: **WADs** lists your games, **Options**
    has video, audio and control settings.
@@ -193,26 +193,42 @@ Other Buildroot targets go through the same script, for example
 
 ### SD card layout
 
-* **Partition 1 (FAT32, `RDOOMBOOT`, 512 MB)**: firmware config, kernel,
-  device trees, `rdoom.env` (settings), `WADs/` and `SoundFonts/`. It's
-  readable from any PC, so you can drop WADs or soundfonts in or edit
-  settings without Linux.
+* **Partition 1 (FAT32, `RDOOMBOOT`, 512 MB)**: the system's: firmware
+  config, kernel, device trees, `rdoom.env` (the default settings), and
+  what the very first game needs, in its root: the shareware `doom1.wad`
+  and the small `TimGM6mb.sf2` (with its licence). Nothing of the user's:
+  writing a newer image rewrites it. (Any other `.wad` or `.sf2` put in its
+  root is listed too.)
 * **Partition 2 (ext4)**: the root filesystem, mounted **read-only**: the
   power can be pulled at any time without harming it.
-* **Partition 3 (FAT32, `RDOOMDATA`, the rest of the card; v1.9.0)**: the
-  user's `WADs/` and `SoundFonts/`. Not in the image: made on the card's
-  first start by `/usr/sbin/rdoom-data` (`rdoom-datapart` adds it to the
-  partition table, from 1 GiB to the card's end, up to the MBR's 2 TiB;
-  then it's formatted, only if new and not already FAT or exFAT, or blank).
-  As it always starts at 1 GiB, writing a newer image onto the card makes
-  the same partition again and its files are kept. Mounted read-only at
-  `/data`; the launcher lists its `WADs/` and `SoundFonts/` together with
-  partition 1's (links in `/run/rdoom`, partition 3's first where both
-  have a name). Checked (`fsck.fat`) when marked dirty.
+* **Partition 3 (FAT32, `RDOOMDATA`, the rest of the card; v1.9.0)**:
+  everything of the user's: `WADs/`, `SoundFonts/`, an optional
+  `rdoom.env` of their own (its lines override partition 1's), and
+  `rdoom/` (the menu's settings, savegames, sight tables, the last game
+  played). Not in the image: made on the card's first start by
+  `/usr/sbin/rdoom-data` (`rdoom-datapart` adds it to the partition table,
+  from 1 GiB to 16 MiB before the card's end, up to the MBR's 2 TiB; then
+  it's formatted, only if new and not already FAT or exFAT, or blank). As
+  it always starts at 1 GiB, writing a newer image onto the card makes the
+  same partition again, as large as the filesystem found there, and all
+  of it is kept. Mounted read-only at `/data`; the launcher lists its
+  `WADs/` and `SoundFonts/` together with partition 1's built-in ones
+  (links in `/run/rdoom`, partition 3's first where both have a name).
+  Checked (`fsck.fat`) when marked dirty. (A card too small for it, under
+  about 1.1 GB: the user's folder is on partition 1.)
 
-Only partition 1 is ever written (settings, savegames, the last WAD played),
-always to a temporary file that is flushed to the card and then renamed
-over the old one. It is checked and repaired (`fsck.fat`) at every start.
+**Upgrading**: write the newer image onto the same card, as the first
+time. Only `RDOOMBOOT` (and the system) are rewritten; on the next start
+`RDOOMDATA` is found again, with all of the above. (Raspberry Pi Imager
+on Windows and macOS leaves it be. On Linux, with a card reader that
+supports it, Imager erases the whole card first: copy `RDOOMDATA` off
+before, to be safe.)
+
+Only the user's partition is ever written (settings, savegames, the last
+WAD played), always to a temporary file that is flushed to the card and
+then renamed over the old one; it's checked and repaired (`fsck.fat`)
+when the power went while it was being written. Partition 1 is checked
+and repaired at every start.
 The boot is quiet: the screen stays black until the menu appears (boot
 messages go to the serial console only).
 

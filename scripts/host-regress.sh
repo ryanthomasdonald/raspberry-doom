@@ -103,7 +103,9 @@ fi
 
 echo ">>> Launcher: Options changes apply to the very next game"
 seen=$("${ROOT}/scripts/launcher-check.sh" "${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch")
-if [ "$seen" = "0/simple/-iwad ${ROOT}/WADs/doom1.wad" ]; then
+# (the WADs as the launcher lists them: RDOOMBOOT's built-in doom1.wad, in
+# <workdir>/run/WADs, the Pi's /run/rdoom/WADs)
+if [ "$seen" = "0/simple/-iwad ${WORK}/launch/run/WADs/doom1.wad" ]; then
 	ok "launcher: the first game after the menu gets its settings (classic, stats simple)"
 	[ "$(cat "${WORK}/launch/governor" 2>/dev/null)" = performance ] \
 		&& ok "launcher: DOOM runs with the performance CPU governor" \
@@ -128,7 +130,8 @@ wad(sys.argv[1] + '/SIGIL_COMPAT.wad', b'PWAD', ['E3M1', 'THINGS', 'E3M9'])
 PY
 seen=$(LC_WADS="$AW" LC_SCRIPT=wait,enter,end,enter "${ROOT}/scripts/launcher-check.sh" \
 	"${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch-addon")
-if [ "${seen#*/*/}" = "-iwad $AW/DOOM.WAD -file $AW/SIGIL_COMPAT.wad" ]; then
+AR="${WORK}/launch-addon/run/WADs"	# (RDOOMDATA's WADs, as listed)
+if [ "${seen#*/*/}" = "-iwad $AR/DOOM.WAD -file $AR/SIGIL_COMPAT.wad" ]; then
 	ok "launcher: SIGIL_COMPAT.wad started as -iwad DOOM.WAD -file SIGIL_COMPAT.wad"
 else
 	bad "launcher: add-on started with '${seen#*/*/}'"
@@ -153,8 +156,9 @@ open(sys.argv[1] + '/pack/SETUP.EXE', 'w').write('MZ')
 PY
 seen=$(LC_WADS="$MW" LC_SCRIPT=wait,enter,end,enter "${ROOT}/scripts/launcher-check.sh" \
 	"${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch-mod")
-if [ "${seen#*/*/}" = "-iwad $MW/DOOM2.WAD -file $MW/pack/PACK.WAD $MW/pack/FIX.WAD -deh $MW/pack/PACK.DEH" ] &&
-   [ "$(cat "${WORK}/launch-mod/boot/rdoom/last-wad" 2>/dev/null)" = "$MW/pack/PACK.WAD" ]; then
+MR="${WORK}/launch-mod/run/WADs"
+if [ "${seen#*/*/}" = "-iwad $MR/DOOM2.WAD -file $MR/pack/PACK.WAD $MR/pack/FIX.WAD -deh $MR/pack/PACK.DEH" ] &&
+   [ "$(cat "${WORK}/launch-mod/data/rdoom/last-wad" 2>/dev/null)" = "$MR/pack/PACK.WAD" ]; then
 	ok "launcher: a folder add-on started with its fix WAD and .deh (remembered)"
 else
 	bad "launcher: folder add-on started with '${seen#*/*/}'"
@@ -164,7 +168,7 @@ echo ">>> Launcher: a broken settings file is skipped, not fatal"
 # an unclosed quote: sourcing it would stop the launcher's shell
 seen=$(LC_SETTINGS="RDOOM_UNCAPPED='oops" "${ROOT}/scripts/launcher-check.sh" \
 	"${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch-broken")
-if [ "$seen" = "0/simple/-iwad ${ROOT}/WADs/doom1.wad" ]; then
+if [ "$seen" = "0/simple/-iwad ${WORK}/launch-broken/run/WADs/doom1.wad" ]; then
 	ok "launcher: survives a settings file with a syntax error"
 else
 	bad "launcher: with a broken settings file, DOOM got '$seen'"

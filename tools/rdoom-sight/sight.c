@@ -129,13 +129,11 @@ static int self_path(char *out, size_t n, const char *argv0)
 
 /* -------------------------------------------------------------- the card */
 
-/* The card's boot partition: the WADs folder and rdoom.env side by side. */
+/* The card's boot partition, RDOOMBOOT: rdoom.env in its root (the
+ * built-in WADs beside it since v1.9.0; before, a WADs folder) */
 static int is_card(const char *dir)
 {
     char p[PATH_MAX];
-    snprintf(p, sizeof(p), "%s/WADs", dir);
-    if (!is_dir(p))
-        return 0;
     snprintf(p, sizeof(p), "%s/rdoom.env", dir);
     return is_file(p);
 }
@@ -230,8 +228,8 @@ static int find_drive(const char *arg, char *out, int (*is_card)(const char *),
             }
         }
         if (!is_card(p)) {
-            fprintf(stderr, "rdoom-sight: %s isn't a Raspberry DOOM card (no WADs "
-                            "folder and rdoom.env)\n", arg);
+            fprintf(stderr, "rdoom-sight: %s isn't a Raspberry DOOM card (no "
+                            "rdoom.env)\n", arg);
             return -1;
         }
         snprintf(out, PATH_MAX, "%s", p);
@@ -311,7 +309,9 @@ typedef struct {
     char why[160];              /* can't run here */
 } game;
 
-static char wad_dir[PATH_MAX];          /* RDOOMBOOT's WADs folder */
+static char wad_dir[PATH_MAX];          /* RDOOMBOOT's WADs: its root (or
+                                         * WADs folder, before v1.9.0) */
+static int wad_flat;                    /* the root: its .wad files only */
 static char data_dir[PATH_MAX + 8];     /* RDOOMDATA's ("" none) */
 static char **wads;                     /* both folders' .wad files: paths */
 static int nwads;
@@ -346,6 +346,10 @@ static void scan_wads(void)
         struct dirent *e;
         while ((e = readdir(dir))) {
             if (e->d_name[0] == '.' || !has_wad_ext(e->d_name))
+                continue;
+            char full[PATH_MAX];
+            snprintf(full, sizeof(full), "%s/%s", dirs[k], e->d_name);
+            if (!is_file(full))
                 continue;
             int dup = 0;
             for (int i = 0; i < nwads && !dup; i++)
@@ -550,22 +554,30 @@ int main(int argc, char **argv)
     printf("Card: %s\n", card);
 
     /* as the Pi's launcher (rdoom-launch), with the card here */
+    /* its built-in WADs: in its root (v1.9.0), or its WADs folder */
     if (snprintf(wad_dir, sizeof(wad_dir), "%s/WADs", card) >= (int)sizeof(wad_dir)) {
         fprintf(stderr, "rdoom-sight: %s: too long a path\n", card);
         return 1;
     }
+    if (!is_dir(wad_dir)) {
+        snprintf(wad_dir, sizeof(wad_dir), "%s", card);
+        wad_flat = 1;
+    }
     setenv("DOOMWADDIR", wad_dir, 1);
-    /* its data drive (RDOOMDATA), if it has one */
-    char data[PATH_MAX];
+    /* its data drive (RDOOMDATA), if it has one: the user's WADs, and
+     * where the Pi keeps the user's folder (rdoom/: settings, saves,
+     * tables) */
+    char data[PATH_MAX], *user = card;
     if (find_data(data) == 0
-        && snprintf(data_dir, sizeof(data_dir), "%s/WADs", data) < (int)sizeof(data_dir))
+        && snprintf(data_dir, sizeof(data_dir), "%s/WADs", data) < (int)sizeof(data_dir)) {
         printf("Its games' drive: %s\n", data);
-    else
+        user = data;
+    } else
         data_dir[0] = 0;
-    snprintf(p, sizeof(p), "%s/rdoom", card);
+    snprintf(p, sizeof(p), "%s/rdoom", user);
     mkdir(p, 0755);
     setenv("HOME", p, 1);
-    snprintf(p, sizeof(p), "%s/rdoom/saves", card);
+    snprintf(p, sizeof(p), "%s/rdoom/saves", user);
     setenv("RDOOM_SAVEDIR", p, 1);
     setenv("RDOOM_DOOM_BIN", self, 1);
     unsetenv("RDOOM_BOOT_MOUNT");
@@ -573,7 +585,8 @@ int main(int argc, char **argv)
     scan_wads();
     mod_entry *mods = NULL;
     const char *dirs[2] = { data_dir, wad_dir };
-    int nmods = data_dir[0] ? mods_scan_dirs(dirs, 2, &mods) : mods_scan(wad_dir, &mods);
+    int nmods = data_dir[0] ? mods_scan_dirs(dirs, 2, wad_flat ? 2u : 0u, &mods)
+                            : mods_scan_dirs(dirs + 1, 1, wad_flat ? 1u : 0u, &mods);
     game *games = calloc((size_t)(nmods ? nmods : 1), sizeof(game));
     int *list = calloc((size_t)(nmods ? nmods : 1), sizeof(int));
     int n = 0, cant = 0;

@@ -445,10 +445,10 @@ static int cmp_label(const void *a, const void *b)
 
 int mods_scan(const char *dir, mod_entry **out)
 {
-    return mods_scan_dirs(&dir, 1, out);
+    return mods_scan_dirs(&dir, 1, 0, out);
 }
 
-int mods_scan_dirs(const char *const *dirs, int ndirs, mod_entry **out)
+int mods_scan_dirs(const char *const *dirs, int ndirs, unsigned flat, mod_entry **out)
 {
     list L = { 0 };
     *out = NULL;
@@ -479,6 +479,8 @@ int mods_scan_dirs(const char *const *dirs, int ndirs, mod_entry **out)
                 continue;
             struct stat st;
             if (stat(p, &st) != 0)
+                continue;
+            if (((flat >> di) & 1) && (!S_ISREG(st.st_mode) || !ends_with(de->d_name, ".wad")))
                 continue;
             if (S_ISDIR(st.st_mode)) {
                 scan_folder(&L, dir, de->d_name);

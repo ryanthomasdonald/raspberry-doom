@@ -810,8 +810,18 @@ Experience as a native add-on; and polish.
       start, later starts, a re-written card keeping its files, both
       kinds of dirty flag) and cards of 2 GB to 4 TB (test_datapart).
       To try on the user's 32 GB (Pi 4) and 64 GB (Pi 5) cards.
-    - Next: rdoom-sight (the desktop table builder) reads RDOOMBOOT's
-      WADs only; it should take RDOOMDATA's too.
+    - The user: RDOOMDATA made as expected on the 32 GB card; its WADs,
+      sight tables and saves found and used. A re-flash from Raspberry Pi
+      Imager left it be (found again on the next start).
+    - rdoom-sight finds the card's RDOOMDATA too, and writes there.
+    - **All of the user's on RDOOMDATA** (the user's call): WADs,
+      soundfonts, the menu's settings, saves, sight tables, the last game
+      played, an rdoom.env of their own; RDOOMBOOT keeps only the system
+      and the first game's needs (doom1.wad and the small soundfont, in its
+      root; no WADs/ or SoundFonts/ folders). Upgrading = writing the newer
+      image: RDOOMBOOT is rewritten, RDOOMDATA found again. New partitions
+      stop 16 MiB before the card's end (Imager on a Mac zeroes its last
+      MiB); one found again is made the size of its filesystem.
 
 **Moved to v2.x.x**: a faster REJECT builder for huge maps (finer work
 per map for many threads). Building the tables on a computer already
@@ -830,6 +840,13 @@ made it fast enough (the user's call, after v1.8.0).
 - Two keys per action (rebinding).
 - Multiplayer improvements: player names, network options (always on,
   static addresses), and whatever v2.0.0's use shows.
+- Updates from the card itself (the user liked it, v1.9.0): a newer
+  image copied onto RDOOMDATA, and the Pi installs it, no computer
+  needed. Safely only with two system slots and the Pi bootloader's
+  tryboot (a tiny boot selector, system A, system B, RDOOMDATA: the
+  MBR's four partitions), the new system tried once before it's kept. A
+  new card layout (one last full re-flash). Since all of the user's is on
+  RDOOMDATA (v1.9.0), writing the image from a computer already keeps it.
 
 ## Settled
 

@@ -107,11 +107,19 @@ Raspberry DOOM: your games
 
 Put your WADs (DOOM.WAD, DOOM2.WAD, add-ons and their folders) in the
 WADs folder, and any soundfonts (.sf2) in the SoundFonts folder. The boot
-menu lists them together with the ones on the RDOOMBOOT drive.
+menu lists them together with the built-in ones (the shareware episode,
+a small soundfont) on the RDOOMBOOT drive.
+
+Everything else you make is here too, in the rdoom folder: the menu's
+settings, your saved games, the sight tables built for your WADs. To
+change a setting of rdoom.env (on RDOOMBOOT: the defaults), put the line
+in an rdoom.env of your own, here, next to this file.
 
 This drive is the rest of the SD card, made the first time the card
 started a Raspberry Pi. Writing a newer Raspberry DOOM image onto the
-same card keeps it, and the files on it.
+same card rewrites only RDOOMBOOT: this drive, and all of the above, is
+found again on the next start. (Raspberry Pi Imager on Linux can erase
+the whole card first: copy this drive off before, to be safe.)
 EOF
 		sync
 		mount -o remount,ro "$MNT"

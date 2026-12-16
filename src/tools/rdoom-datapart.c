@@ -58,7 +58,18 @@ int main(int argc, char **argv)
     if (!block)
         bytes = (uint64_t)st.st_size;       /* (an image file: for tests) */
     uint32_t start, size;
-    switch (datapart_plan(mbr, bytes / 512, &start, &size)) {
+    int r = datapart_plan(mbr, bytes / 512, 0, &start, &size);
+    if (r == DATAPART_ADD) {
+        /* a filesystem there already (the card written with a newer
+         * image): the partition as large as it is */
+        uint8_t boot[512];
+        uint64_t fs = 0;
+        if (pread(fd, boot, sizeof(boot), (off_t)start * 512) == (ssize_t)sizeof(boot))
+            fs = datapart_fs_sectors(boot);
+        if (fs)
+            r = datapart_plan(mbr, bytes / 512, fs, &start, &size);
+    }
+    switch (r) {
       case DATAPART_EXISTS:
         puts("exists");
         close(fd);
