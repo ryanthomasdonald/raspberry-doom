@@ -723,7 +723,11 @@ Experience as a native add-on; and polish.
      cards found by drive letter; the PC kept awake while building. CI
      builds it on Linux and runs sight-check.sh on windows-latest (the
      same bytes as the Pi's); releases attach rdoom-sight-windows.zip.
-     The benchmark waits for the user.
+     - **Benchmark** (the user, i9-14900K, Windows, v1.9 dev build, the
+       card's two drives found by themselves): Ancient Aliens' 32 tables
+       in **18:12** (2019 MacBook Pro: 41:40; the Pi 4: ~8 hours). The
+       whole card (10 games, from both drives) in about 23 minutes. The
+       longest single map 2:11 (MAP18).
 3. **Strafe turning** (the user, on a Pi 4, both details): moving and
    strafing while turning with the mouse shows small hiccups that
    keyboard-only movement doesn't.
