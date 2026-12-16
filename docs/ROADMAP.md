@@ -822,6 +822,13 @@ Experience as a native add-on; and polish.
       image: RDOOMBOOT is rewritten, RDOOMDATA found again. New partitions
       stop 16 MiB before the card's end (Imager on a Mac zeroes its last
       MiB); one found again is made the size of its filesystem.
+    - **Confirmed by the user** (v1.8.0-31, Pi 4, 32 GB card): a card
+      wiped to nothing (macOS Disk Utility), the image written, RDOOMDATA
+      made by the Pi; the user's data copied onto it and all found (saves,
+      sight tables...); a sight table built on the Pi (TGE's); the image
+      written again (Raspberry Pi Imager): all of it found again, the new
+      table too. Not tried on hardware: a power cut while saving (the
+      dirty check, tested on loop devices), a card under 1.1 GB, the Pi 5.
 
 **Moved to v2.x.x**: a faster REJECT builder for huge maps (finer work
 per map for many threads). Building the tables on a computer already
