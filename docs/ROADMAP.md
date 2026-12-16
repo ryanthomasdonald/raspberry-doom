@@ -718,7 +718,13 @@ Experience as a native add-on; and polish.
    the gameplay ones stay vanilla, so demos keep in sync. A double-render
    sweep of MAP01 (a view from every subsector, eight angles) then finds
    holes only from spots no player stands: Boom control sectors, closets,
-   a hidden untextured trench, inside rock sculptures.) Left out: MBF/MBF21 demos
+   a hidden untextured trench, inside rock sculptures. Its vistas are
+   slow on the Pi 4 (the user's MAP01 save: 30 fps, the drawing alone
+   17.7 ms at 320x200): 4,300 wall pieces and 495 sprites in one view,
+   all on one core, mostly the BSP walk (4.6 of 7 ms on a PC). The Pi 4
+   now runs at 1.8 GHz where its chip allows (arm_boost=1, as Raspberry
+   Pi OS does). The real cure, drawing on the idle cores, is a v1.10
+   candidate.) Left out: MBF/MBF21 demos
    (not recorded, not checked against dsda-doom), MBF's torque (corpses
    sliding off ledges), `-dogs`, the beta emulation, MBF21's ledge-block
    and voodoo-scroller switches.
