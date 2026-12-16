@@ -45,6 +45,10 @@ typedef struct {
 /* Scan the WADs folder. Returns the number of entries (sorted by label)
  * in *out (free() it), 0 if none. */
 int mods_scan(const char *dir, mod_entry **out);
+/* ...or of several folders, as one (v1.9.0: a card's RDOOMDATA and
+ * RDOOMBOOT drives, for rdoom-sight); a name in more than one: the first
+ * folder's */
+int mods_scan_dirs(const char *const *dirs, int ndirs, mod_entry **out);
 
 /* Can this PWAD's maps be played here? 0 yes; else -1 with the tag and
  * two short lines (upper case, HUD font). */

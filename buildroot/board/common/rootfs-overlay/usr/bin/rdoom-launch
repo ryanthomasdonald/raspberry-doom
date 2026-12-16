@@ -75,14 +75,13 @@ merge_folder() {	# merge_folder WADs|SoundFonts
 		done
 	done
 }
+export DOOMWADDIR=/boot/WADs
+export RDOOM_SOUNDFONT_DIR=/boot/SoundFonts
 if [ -d /data/WADs ] || [ -d /data/SoundFonts ]; then
 	merge_folder WADs
 	merge_folder SoundFonts
-	export DOOMWADDIR=/run/rdoom/WADs
-	export RDOOM_SOUNDFONT_DIR=/run/rdoom/SoundFonts
-else
-	export DOOMWADDIR=/boot/WADs
-	export RDOOM_SOUNDFONT_DIR=/boot/SoundFonts
+	DOOMWADDIR=/run/rdoom/WADs
+	RDOOM_SOUNDFONT_DIR=/run/rdoom/SoundFonts
 fi
 
 # The boot partition is mounted read-only (fstab) and made writable only

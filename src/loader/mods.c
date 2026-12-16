@@ -445,53 +445,78 @@ static int cmp_label(const void *a, const void *b)
 
 int mods_scan(const char *dir, mod_entry **out)
 {
+    return mods_scan_dirs(&dir, 1, out);
+}
+
+int mods_scan_dirs(const char *const *dirs, int ndirs, mod_entry **out)
+{
     list L = { 0 };
     *out = NULL;
-    DIR *d = opendir(dir);
-    if (!d)
-        return 0;
-    struct dirent *de;
-    while ((de = readdir(d))) {
-        /* skip hidden files, including macOS "._name.wad" companions */
-        if (de->d_name[0] == '.' || strncmp(de->d_name, "__MACOSX", 8) == 0)
+    char **seen = NULL;         /* the names found so far (the first wins) */
+    int nseen = 0, any = 0;
+    for (int di = 0; di < ndirs; di++) {
+        const char *dir = dirs[di];
+        DIR *d = opendir(dir);
+        if (!d)
             continue;
-        char p[MOD_PATH];
-        if ((size_t)snprintf(p, sizeof(p), "%s/%s", dir, de->d_name) >= sizeof(p))
-            continue;
-        struct stat st;
-        if (stat(p, &st) != 0)
-            continue;
-        if (S_ISDIR(st.st_mode)) {
-            scan_folder(&L, dir, de->d_name);
-            continue;
-        }
-        if (ends_with(de->d_name, ".wad")) {
-            wad_info w;
-            scan_info(p, &w);
-            mod_entry *e = wad_entry(&L, p, de->d_name, &w);
-            /* a patch next to it, named like it (AV.WAD + AV.DEH) */
-            char deh[MOD_PATH];
-            for (int x = 0; x < 2 && !e->iwad; x++) {
-                snprintf(deh, sizeof(deh), "%.*s%s", (int)(strlen(p) - 4), p,
-                         x ? ".bex" : ".deh");
-                for (int c = 0; c < 2; c++) {
-                    if (c)      /* and in capitals */
-                        for (char *s = deh + strlen(dir) + 1; *s; s++)
-                            *s = (char)toupper((unsigned char)*s);
-                    if (stat(deh, &st) == 0)
-                        snprintf(e->deh, sizeof(e->deh), "%s", deh);
-                }
+        any = 1;
+        struct dirent *de;
+        while ((de = readdir(d))) {
+            /* skip hidden files, including macOS "._name.wad" companions */
+            if (de->d_name[0] == '.' || strncmp(de->d_name, "__MACOSX", 8) == 0)
+                continue;
+            /* (a name an earlier folder has: that one's, as the Pi's
+             * launcher does) */
+            int dup = 0;
+            for (int k = 0; k < nseen && !dup; k++)
+                dup = strcmp(seen[k], de->d_name) == 0;
+            if (dup)
+                continue;
+            seen = realloc(seen, sizeof(char *) * (size_t)(nseen + 1));
+            seen[nseen++] = strdup(de->d_name);
+            char p[MOD_PATH];
+            if ((size_t)snprintf(p, sizeof(p), "%s/%s", dir, de->d_name) >= sizeof(p))
+                continue;
+            struct stat st;
+            if (stat(p, &st) != 0)
+                continue;
+            if (S_ISDIR(st.st_mode)) {
+                scan_folder(&L, dir, de->d_name);
+                continue;
             }
-        } else if (ends_with(de->d_name, ".zip")) {
-            mod_entry *e = add(&L);
-            snprintf(e->label, sizeof(e->label), "%.90s", de->d_name);
-            snprintf(e->key, sizeof(e->key), "%s", p);
-            snprintf(e->tag, sizeof(e->tag), "UNZIP FIRST");
-            say(e->why1, e->why2, sizeof(e->why1), "IT'S STILL ZIPPED: UNZIP IT ON A",
-                "COMPUTER AND COPY THE FILES OVER");
+            if (ends_with(de->d_name, ".wad")) {
+                wad_info w;
+                scan_info(p, &w);
+                mod_entry *e = wad_entry(&L, p, de->d_name, &w);
+                /* a patch next to it, named like it (AV.WAD + AV.DEH) */
+                char deh[MOD_PATH];
+                for (int x = 0; x < 2 && !e->iwad; x++) {
+                    snprintf(deh, sizeof(deh), "%.*s%s", (int)(strlen(p) - 4), p,
+                             x ? ".bex" : ".deh");
+                    for (int c = 0; c < 2; c++) {
+                        if (c)      /* and in capitals */
+                            for (char *s = deh + strlen(dir) + 1; *s; s++)
+                                *s = (char)toupper((unsigned char)*s);
+                        if (stat(deh, &st) == 0)
+                            snprintf(e->deh, sizeof(e->deh), "%s", deh);
+                    }
+                }
+            } else if (ends_with(de->d_name, ".zip")) {
+                mod_entry *e = add(&L);
+                snprintf(e->label, sizeof(e->label), "%.90s", de->d_name);
+                snprintf(e->key, sizeof(e->key), "%s", p);
+                snprintf(e->tag, sizeof(e->tag), "UNZIP FIRST");
+                say(e->why1, e->why2, sizeof(e->why1), "IT'S STILL ZIPPED: UNZIP IT ON A",
+                    "COMPUTER AND COPY THE FILES OVER");
+            }
         }
+        closedir(d);
     }
-    closedir(d);
+    for (int k = 0; k < nseen; k++)
+        free(seen[k]);
+    free(seen);
+    if (!any)
+        return 0;
 
     /* SIGIL + SIGIL II together: the episode-only add-ons, in episode
      * order, as one game (when there are two episodes or more). Two

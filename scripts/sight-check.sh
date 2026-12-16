@@ -45,4 +45,19 @@ if [ "$got" = 1f657a9aee4a01f735b418b600f691a678e5a0ee1b59821dccf9a26cf459244d ]
 else
 	echo "FAIL  card: $got"; echo "$out" | tail -8; fail=1
 fi
+
+# 3. (v1.9.0) the card's two drives: the add-on on RDOOMDATA (the rest of
+# the card), its IWAD on RDOOMBOOT; the same tables, in the same folder
+rm -rf "$W/card/rdoom"
+mkdir -p "$W/data/WADs"
+printf 'Raspberry DOOM: your games\n' > "$W/data/README.txt"
+mv "$W/card/WADs/boomtest.wad" "$W/data/WADs/"
+out=$(env -u RDOOM_REJECTCACHE RDOOM_SIGHT_DATA="$W/data" "$BIN" "$W/card" all 2>&1 || true)
+got=$(sum "$gd"/reject-*.bin 2>/dev/null | cut -c1-64 || echo none)
+if [ "$got" = 1f657a9aee4a01f735b418b600f691a678e5a0ee1b59821dccf9a26cf459244d ] &&
+   [ "$(head -1 "$gd/menu.txt" 2>/dev/null)" = built ] && echo "$out" | grep -q "games' drive"; then
+	echo "PASS  two drives: the add-on on RDOOMDATA, the same tables"
+else
+	echo "FAIL  two drives: $got"; echo "$out" | tail -8; fail=1
+fi
 exit $fail

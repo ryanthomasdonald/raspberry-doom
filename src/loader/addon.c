@@ -154,13 +154,19 @@ int addon_base(const char *dir, char *const *names, int n, const char *pwad,
 
     int best = -1, best_w = 99, best_r = 99;
     for (int i = 0; i < n; i++) {
-        snprintf(path, sizeof(path), "%s/%s", dir, names[i]);
+        /* (a name in dir, or a path: rdoom-sight's two drives) */
+        const char *nm = strrchr(names[i], '/');
+        nm = nm ? nm + 1 : names[i];
+        if (nm != names[i])
+            snprintf(path, sizeof(path), "%s", names[i]);
+        else
+            snprintf(path, sizeof(path), "%s/%s", dir, names[i]);
         if (wad_kind(path) != 1)
             continue;
         int t = iwad_type(path);
         for (int w = 0; w < 3; w++)
             if (want[w] != IW_NONE && t == want[w]) {
-                int r = name_rank(names[i], t);
+                int r = name_rank(nm, t);
                 if (w < best_w || (w == best_w && r < best_r)) {
                     best = i;
                     best_w = w;

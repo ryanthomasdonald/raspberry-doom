@@ -29,8 +29,9 @@
 #include <stddef.h>
 
 /* For the PWAD dir/pwad (or pwad itself if it is a path; names: the WADs
- * folder's .wad files, where the IWADs are), find the
- * IWAD to start it with. Returns 0 and the IWAD's file name in base, or
+ * folder's .wad files, where the IWADs are: names in dir, or paths), find
+ * the IWAD to start it with. Returns 0 and the IWAD's entry in names (a
+ * file name in dir, or its path) in base, or
  * -1 with two short lines for the screen (upper case, HUD font) in why1
  * and why2. */
 int addon_base(const char *dir, char *const *names, int n, const char *pwad,
