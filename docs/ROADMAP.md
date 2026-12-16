@@ -728,6 +728,8 @@ Experience as a native add-on; and polish.
        in **18:12** (2019 MacBook Pro: 41:40; the Pi 4: ~8 hours). The
        whole card (10 games, from both drives) in about 23 minutes. The
        longest single map 2:11 (MAP18).
+     - The Pi used every table it built (no game offered to build them
+       again): rdoom-sight on Windows done.
 3. **Strafe turning** (the user, on a Pi 4, both details): moving and
    strafing while turning with the mouse shows small hiccups that
    keyboard-only movement doesn't.
