@@ -470,11 +470,14 @@ static void P_LoadDeePBSP (int sslump, int nodelump, int seglump)
     data = W_CacheLumpNum (sslump, PU_STATIC);
     r.p = data;
     r.end = data + W_LumpLength (sslump);
-    numsubsectors = W_LumpLength (sslump) / 8;
+    // a subsector: a 16-bit count of segs, then the first's 32-bit index:
+    // 6 bytes (as PrBoom+ reads them; v1.7.0 took 8, and real DeePBSP
+    // maps, Eviternity II's MAP24, failed)
+    numsubsectors = W_LumpLength (sslump) / 6;
     subsectors = P_LevelAlloc (numsubsectors, sizeof(subsector_t), "subsectors");
     for (i = 0; i < numsubsectors; i++)
     {
-	subsectors[i].numlines = RD32 (&r);
+	subsectors[i].numlines = RD16 (&r) & 0xffff;
 	subsectors[i].firstline = RD32 (&r);
     }
     Z_Free (data);

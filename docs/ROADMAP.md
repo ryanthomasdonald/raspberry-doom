@@ -705,7 +705,13 @@ Experience as a native add-on; and polish.
    per-type ways, groups, rippers, line flags, death sectors, weapon
    flags and ammo per shot. Rules: the `COMPLVL` lump, else what the
    add-on uses. Saves version 6. tools/mbf's test add-on in the suite.
-   The loader's NEEDS MBF21 tag is gone. Left out: MBF/MBF21 demos
+   The loader's NEEDS MBF21 tag is gone. (Eviternity II, the user's first
+   test: four fixes, v1.9 dev: a sprite's frames may have gaps (SP06: A,
+   then E to S) as in today's ports; pictures wider than 320 (its 428-wide
+   title, 1600-wide status bar) centred and cut, not refused; DeePBSP's
+   subsectors are 6 bytes, not 8 (MAP24; the v1.7.0 test's converter had
+   the same mistake); the zone sized from the RAM, 64 to 512 MB (MAP33's
+   sight table alone is 50 MB). All 37 of its maps then load.) Left out: MBF/MBF21 demos
    (not recorded, not checked against dsda-doom), MBF's torque (corpses
    sliding off ledges), `-dogs`, the beta emulation, MBF21's ledge-block
    and voodoo-scroller switches.

@@ -37,7 +37,8 @@ def main():
     if fmt == 'deepbsp':
         segs = b''.join(struct.pack('<IIHHhH', *(lambda v: ((v[0] & 0xffff), (v[1] & 0xffff), v[2] & 0xffff, v[3] & 0xffff, v[4], v[5] & 0xffff))(struct.unpack('<hhhhhh', m['SEGS'][k:k + 12])))
                         for k in range(0, len(m['SEGS']), 12))
-        ss = b''.join(struct.pack('<II', *struct.unpack('<HH', m['SSECTORS'][k:k + 4]))
+        # (a subsector: a 16-bit count, then a 32-bit first seg: 6 bytes)
+        ss = b''.join(struct.pack('<HI', *struct.unpack('<HH', m['SSECTORS'][k:k + 4]))
                       for k in range(0, len(m['SSECTORS']), 4))
         nodes = b'xNd4\0\0\0\0'
         for k in range(0, len(m['NODES']), 28):

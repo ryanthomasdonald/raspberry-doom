@@ -695,6 +695,8 @@ void F_CastDrawer (void)
     sprframe = &sprdef->spriteframes[ caststate->frame & FF_FRAMEMASK];
     lump = sprframe->lump[0];
     flip = (boolean)sprframe->flip[0];
+    if (lump < 0)
+	return;		// RDOOM: a frame with no pictures (r_things.c)
 			
     patch = W_CacheLumpNum (lump+firstspritelump, PU_CACHE);
     if (flip)

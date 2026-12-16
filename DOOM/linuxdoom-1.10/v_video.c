@@ -216,11 +216,20 @@ static void DrawPatch (int x, int y, int scrn, patch_t* patch, boolean flip)
     int		w; 
     int		pitch = SCREENWIDTH;
 	 
+    int		col0, col1;
+
     y -= SHORT(patch->topoffset); 
     x -= SHORT(patch->leftoffset); 
-#ifdef RANGECHECK 
-    if (x<0
-	||x+SHORT(patch->width) >ORIGWIDTH
+    w = SHORT(patch->width); 
+    // RDOOM (v1.9.0): a picture wider than the screen (today's WADs'
+    // widescreen title, help and status bar pictures: Eviternity II's
+    // TITLEPIC is 428 wide, its STBAR 1600) is centred on it, its sides
+    // cut off, as today's ports show them (vanilla refused to draw them)
+    if (w > ORIGWIDTH && (x < 0 || x + w > ORIGWIDTH))
+	x = (ORIGWIDTH - w) / 2;
+    col0 = x < 0 ? -x : 0;
+    col1 = x + w > ORIGWIDTH ? ORIGWIDTH - x : w;
+    if (col0 >= col1
 	|| y<0
 	|| y+SHORT(patch->height)>ORIGHEIGHT 
 	|| (unsigned)scrn>4)
@@ -229,15 +238,13 @@ static void DrawPatch (int x, int y, int scrn, patch_t* patch, boolean flip)
       fprintf( stderr, "V_DrawPatch: bad patch (ignored)\n");
       return;
     }
-#endif 
  
     if (!scrn)
-	V_MarkRect (x, y, SHORT(patch->width), SHORT(patch->height)); 
+	V_MarkRect (x + col0, y, col1 - col0, SHORT(patch->height)); 
 
-    w = SHORT(patch->width); 
-    desttop = screens[scrn] + ((y*pitch + x) << hires);
+    desttop = screens[scrn] + ((y*pitch + x + col0) << hires);
 
-    for (col = 0 ; col<w ; col++, desttop += 1 << hires)
+    for (col = col0 ; col<col1 ; col++, desttop += 1 << hires)
     { 
 	column = (column_t *)((byte *)patch
 			      + LONG(patch->columnofs[flip ? w-1-col : col]));

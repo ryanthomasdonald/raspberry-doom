@@ -25,6 +25,9 @@ rcsid[] = "$Id: m_bbox.c,v 1.1 1997/02/03 22:45:10 b1 Exp $";
 
 
 #include <stdlib.h>
+#ifdef __linux__
+#include <sys/sysinfo.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -77,6 +80,23 @@ int  I_GetHeapSize (void)
 
 byte* I_ZoneBase (int*	size)
 {
+    // RDOOM (v1.9.0): the zone as large as today's largest maps need
+    // (Eviternity II's MAP33 alone: a 50 MB sight table): a third of the
+    // RAM, 64 to 512 MB (the Pi 4's 1 GB: about 330 MB). The zone touches
+    // RAM only as it's used. Elsewhere (rdoom-sight on a Mac or Windows):
+    // 256 MB.
+#ifdef __linux__
+    struct sysinfo	si;
+
+    if (sysinfo (&si) == 0)
+    {
+	unsigned long long	mb = (unsigned long long)si.totalram * si.mem_unit
+				     / (3ull << 20);
+	mb_used = mb < 64 ? 64 : mb > 512 ? 512 : (int)mb;
+    }
+#else
+    mb_used = 256;
+#endif
     *size = mb_used*1024*1024;
     return (byte *) malloc (*size);
 }
