@@ -307,6 +307,10 @@ P_UseSpecialLine
   dboolean		bossaction)
 {
 
+  // RDOOM: a see-through door opens from either side
+  if (line->special == SEETHRUDOOR)
+    return EV_SeeThruDoor (line, thing);
+
   // e6y
   // b.m. side test was broken in boom201
   if (side) //jff 6/1/98 fix inadvertent deletion of side test

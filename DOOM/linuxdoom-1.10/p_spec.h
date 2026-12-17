@@ -50,6 +50,14 @@ extern	int	levelTimeCount;
 #define VDOORSPEED  (FRACUNIT*2)
 #define VDOORWAIT   150
 
+// RDOOM: a see-through door (DOOM: The Gallery Experience's doors with a
+// window): a blocking two-sided line whose middle texture is the door,
+// clear where its window is. Used from either side, it stops blocking and
+// slides up out of sight. (A number below Boom's generalized types, no
+// other port's.)
+#define SEETHRUDOOR	8000
+dboolean EV_SeeThruDoor (line_t* line, mobj_t* thing);
+
 // p_plats
 
 #define PLATWAIT    3

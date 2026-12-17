@@ -47,6 +47,12 @@ typedef struct {
     /* glass: a see-through texture of the face's picture at w x h (DOOM
      * units) if the face is glass, else NULL. NULL: glass is a wall */
     const char *(*glass)(double sid, int w, int h, void *ctx);
+    /* a door's face: a texture of its picture stretched to w x h (DOOM
+     * units) if the face shows a door's picture, else NULL; where the
+     * picture is clear (a window), glass_sid's picture (-1: none) and
+     * *seethru set. (w < 1: only whether, and *seethru.) NULL: no doors'
+     * pictures */
+    const char *(*door)(double sid, int w, int h, double glass_sid, int *seethru, void *ctx);
     void *ctx;
     const char *wall_default, *flat_default;
 } tge_textures;

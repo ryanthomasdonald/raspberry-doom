@@ -336,6 +336,72 @@ static const char *glass_name(double sid, int w, int h, void *ctx)
     return tn;
 }
 
+/* a door's face: its picture stretched to w x h (as TGE's boxes stretch
+ * theirs); where it's clear (the wide doors' windows), glass_sid's
+ * picture stretched over the hole. TGE's doors are sprites' pictures
+ * ("Door...": not the pane, DoorGlass) */
+static const char *door_name(double sid, int w, int h, double glass_sid, int *seethru, void *ctx)
+{
+    (void)ctx;
+    int i = type_of(sid);
+    if (i < 0 || !pics[i].img.rgba || tge_types[i].kind != 'S'
+        || strncmp(tge_types[i].name, "Door", 4) || !strcmp(tge_types[i].name, "DoorGlass"))
+        return NULL;
+    const image *im = &pics[i].img;
+    int clear = 0;
+    for (size_t k = 0; k < (size_t)im->w * im->h; k++)
+        clear |= im->rgba[k * 4 + 3] < 128;
+    if (seethru)
+        *seethru = clear;
+    if (w < 1)
+        return "";
+    if (h < 1 || w > 2048 || h > 382)
+        return NULL;
+    /* (each face once) */
+    static struct { double sid, glass; int w, h; char name[9]; } made[64];
+    static int nmade;
+    for (int k = 0; k < nmade; k++)
+        if (made[k].sid == sid && made[k].glass == glass_sid && made[k].w == w && made[k].h == h)
+            return made[k].name;
+    if (nmade == 64)
+        return NULL;
+    char *tn = made[nmade].name, pn[9];
+    snprintf(tn, 9, "DOOR%02u", (unsigned)nmade % 100);
+    snprintf(pn, 9, "QDOOR%02u", (unsigned)nmade % 100);
+    made[nmade].sid = sid, made[nmade].glass = glass_sid, made[nmade].w = w, made[nmade].h = h;
+    nmade++;
+    uint8_t *mask, *ix = art_index_to(im->rgba, im->w, im->h, w, h, &mask);
+    int g = glass_sid >= 0 ? type_of(glass_sid) : -1;
+    if (clear && g >= 0 && pics[g].img.rgba) {
+        /* the hole's bounds, and the pane stretched over them */
+        int x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (!mask[(size_t)y * w + x]) {
+                    x0 = x < x0 ? x : x0, x1 = x > x1 ? x : x1;
+                    y0 = y < y0 ? y : y0, y1 = y > y1 ? y : y1;
+                }
+        if (x1 >= x0) {
+            int gw = x1 - x0 + 1, gh = y1 - y0 + 1;
+            uint8_t *gm, *gx = art_index_to(pics[g].img.rgba, pics[g].img.w, pics[g].img.h, gw, gh, &gm);
+            for (int y = 0; y < gh; y++)
+                for (int x = 0; x < gw; x++) {
+                    size_t d = (size_t)(y0 + y) * w + x0 + x, k = (size_t)y * gw + x;
+                    if (!mask[d] && gm[k])
+                        ix[d] = gx[k], mask[d] = 1;
+                }
+            free(gx);
+            free(gm);
+        }
+    }
+    size_t plen;
+    uint8_t *pd = art_patch(ix, clear ? mask : NULL, w, h, 0, 0, &plen);
+    free(ix);
+    free(mask);
+    add_texture(tn, pn, pd, plen, w, h, pow2_at_least(w));
+    return tn;
+}
+
 /* ---- the objects: things of DEHEXTRA's spare numbers, a sprite frame
  * each (SP00A0, SP00B0...: DEHEXTRA's spare sprites) ---- */
 
@@ -531,6 +597,7 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
         "Doom version = 19\nPatch format = 6\n\n";
     ob_put(&deh, head, sizeof(head) - 1);
     tge_textures tx = { .wall = wall_name, .flat = flat_name, .decal = decal_name, .glass = glass_name,
+                        .door = door_name,
                         .thing = thing_type };
     int iwall = -1;
     for (int i = 0; i < TGE_NTYPES; i++)

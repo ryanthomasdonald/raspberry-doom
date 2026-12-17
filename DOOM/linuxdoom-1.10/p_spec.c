@@ -2523,11 +2523,57 @@ int             levelTimeCount;
 dboolean         levelFragLimit;      // Ty 03/18/98 Added -frags support
 int             levelFragLimitCount; // Ty 03/18/98 Added -frags support
 
+//
+// RDOOM: see-through doors (SEETHRUDOOR, p_spec.h). Their state is the
+// line's blocking flag and its sides' row offsets, which saves keep: an
+// open one rises a little each tic until it's out of sight.
+//
+static line_t**	seethrudoors;
+static int	numseethrudoors;
+
+dboolean EV_SeeThruDoor (line_t* line, mobj_t* thing)
+{
+    if (!thing->player || !(line->flags & ML_BLOCKING))
+	return false;
+    line->flags &= ~ML_BLOCKING;
+    S_StartSound (&line->frontsector->soundorg, sfx_doropn);
+    return true;
+}
+
+static void P_SeeThruDoors (void)
+{
+    int		i, k;
+
+    for (i = 0; i < numseethrudoors; i++)
+    {
+	line_t*	l = seethrudoors[i];
+
+	if (l->flags & ML_BLOCKING)
+	    continue;
+	for (k = 0; k < 2; k++)
+	{
+	    side_t*	sd;
+
+	    if (l->sidenum[k] == NO_INDEX)
+		continue;
+	    sd = &sides[l->sidenum[k]];
+	    if (!sd->midtexture)
+		continue;
+	    sd->rowoffset += VDOORSPEED;
+	    if (sd->rowoffset >= textureheight[sd->midtexture])
+		sd->midtexture = 0;	// (out of sight: gone)
+	}
+    }
+}
+
 void P_UpdateSpecials (void)
 {
   anim_t*     anim;
   int         pic;
   int         i;
+
+  P_SeeThruDoors ();	// RDOOM
+
   // Downcount level timer, exit level if elapsed
   if (levelTimer == true)
   {
@@ -2619,6 +2665,18 @@ void P_SpawnSpecials (void)
 {
   sector_t*   sector;
   int         i;
+
+  // RDOOM: the see-through doors
+  numseethrudoors = 0;
+  for (i = 0; i < numlines; i++)
+    if (lines[i].special == SEETHRUDOOR)
+      numseethrudoors++;
+  seethrudoors = numseethrudoors
+    ? Z_Malloc (numseethrudoors * sizeof(*seethrudoors), PU_LEVEL, 0) : NULL;
+  numseethrudoors = 0;
+  for (i = 0; i < numlines; i++)
+    if (lines[i].special == SEETHRUDOOR)
+      seethrudoors[numseethrudoors++] = &lines[i];
 
   // See if -timer needs to be used.
   levelTimer = false;

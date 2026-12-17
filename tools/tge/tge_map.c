@@ -233,6 +233,35 @@ static const char *box_wall(const tge_textures *tx, const box_t *b, double nx, d
     return tx->wall_default;
 }
 
+/* The face of box b turned toward (nx, ny), and the order to try the
+ * others in */
+static void face_order(const box_t *b, double nx, double ny, int order[6])
+{
+    double co = cos(b->a), si = sin(b->a);
+    double u = nx * co + ny * si, v = -nx * si + ny * co;
+    int f = fabs(u) > fabs(v) ? (u > 0 ? F_RIGHT : F_LEFT) : (v > 0 ? F_BOTTOM : F_TOP);
+    int o[6] = { f, F_LEFT, F_RIGHT, F_TOP, F_BOTTOM, F_FRONT };
+    memcpy(order, o, sizeof(o));
+}
+
+/* A door's face seen from (nx, ny): its picture at the face's size, else
+ * its wall texture */
+static const char *box_door(const tge_textures *tx, const box_t *b, double nx, double ny)
+{
+    int order[6];
+    face_order(b, nx, ny, order);
+    for (int i = 0; tx->door && i < 6; i++) {
+        double sid = face_sid(b, order[i]);
+        int fw = order[i] == F_LEFT || order[i] == F_RIGHT ? (int)lrint(b->h * SCALE)
+                                                           : (int)lrint(b->w * SCALE);
+        const char *t = sid >= 0 ? tx->door(sid, fw, (int)lrint((b->z1 - b->z0) * SCALE), -1, NULL, tx->ctx)
+                                 : NULL;
+        if (t)
+            return t;
+    }
+    return box_wall(tx, b, nx, ny);
+}
+
 /* The flat of box b: its top (front) or underside (back), else any face */
 static const char *box_flat(const tge_textures *tx, const box_t *b, int top)
 {
@@ -334,13 +363,13 @@ static void line_textures(const tge_textures *tx, const grid_t *g, const int *la
     }
     const cellkey_t *F = &sec[front - 1].k, *B = &sec[back - 1].k;
     if (B->door)
-        ft[0] = WALL(door_box[B->door], nx, ny);
+        ft[0] = box_door(tx, &boxes[door_box[B->door]], nx, ny);
     else if (B->ceil < F->ceil)
         ft[0] = WALL(g->ceilbox[cb], nx, ny);
     if (B->floor > F->floor)
         ft[1] = WALL(g->floorbox[cb], nx, ny);
     if (F->door)
-        bt[0] = WALL(door_box[F->door], -nx, -ny);
+        bt[0] = box_door(tx, &boxes[door_box[F->door]], -nx, -ny);
     else if (F->ceil < B->ceil)
         bt[0] = WALL(g->ceilbox[cf], -nx, -ny);
     if (F->floor > B->floor)
@@ -580,7 +609,9 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
      *    secret wall its own */
     int ndoors = 0;
     const char *door_tag[64];
-    int door_secret[65] = { 0 }, door_box[65] = { 0 };
+    int door_secret[65] = { 0 }, door_box[65] = { 0 }, door_window[65] = { 0 };
+    double door_glass[65];
+    int *box_door_id = calloc((size_t)nb + 1, sizeof(int));
     for (int i = 0; i < nb; i++) {
         if (boxes[i].layer != L_DOORS && boxes[i].layer != L_SECRET)
             continue;
@@ -597,9 +628,25 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
             door_box[id] = i;
             door_secret[id] = boxes[i].layer == L_SECRET
                 || strstr(boxes[i].tags, "Secret") != NULL;
+            door_glass[id] = -1;
         }
-        cover(&g, &boxes[i], put_door, &id);
+        box_door_id[i] = id;
+        if (glass_sid(tx, &boxes[i]) >= 0)
+            door_glass[id] = glass_sid(tx, &boxes[i]);
     }
+    /* a door whose picture has a window (TGE's wide doors: a pane of glass
+     * in it) is a line of its own, below: DOOM's doors are solid */
+    for (int id = 1; tx && tx->door && id <= ndoors; id++) {
+        const box_t *b = &boxes[door_box[id]];
+        double sid = b->w < b->h ? (b->face[F_LEFT] >= 0 ? b->face[F_LEFT] : b->face[F_RIGHT])
+                                 : (b->face[F_TOP] >= 0 ? b->face[F_TOP] : b->face[F_BOTTOM]);
+        int seethru = 0;
+        if (sid >= 0 && tx->door(sid, 0, 0, door_glass[id], &seethru, tx->ctx) && seethru)
+            door_window[id] = 1;
+    }
+    for (int i = 0; i < nb; i++)
+        if (box_door_id[i] && !door_window[box_door_id[i]])
+            cover(&g, &boxes[i], put_door, &box_door_id[i]);
 
     /* the cells' keys */
     cellkey_t *keys = malloc(N * sizeof(cellkey_t));
@@ -995,6 +1042,11 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
     for (int i = 0; i < nb; i++) {
         const box_t *b = &boxes[i];
         double sid = b->layer == L_WALLS ? glass_sid(tx, b) : -1;
+        int wd = box_door_id[i] && door_window[box_door_id[i]] && door_box[box_door_id[i]] == i
+               ? box_door_id[i] : 0;            /* (a door with a window) */
+        if (wd)
+            sid = b->w < b->h ? (b->face[F_LEFT] >= 0 ? b->face[F_LEFT] : b->face[F_RIGHT])
+                              : (b->face[F_TOP] >= 0 ? b->face[F_TOP] : b->face[F_BOTTOM]);
         if (sid < 0)
             continue;
         double u0 = -b->ox * b->w, u1 = (1 - b->ox) * b->w;
@@ -1028,10 +1080,13 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
                 ok = k0->floor == k1->floor && k0->ceil == k1->ceil && !k0->door && !k1->door;
             }
         }
-        const char *tex = ok && s ? tx->glass(sid, (int)lrint(len * SCALE), (int)lrint(zh * SCALE), tx->ctx)
-                                  : NULL;
+        int seethru = 0;
+        const char *tex = !ok || !s ? NULL
+            : wd ? tx->door(sid, (int)lrint(len * SCALE), (int)lrint(zh * SCALE), door_glass[wd], &seethru, tx->ctx)
+                 : tx->glass(sid, (int)lrint(len * SCALE), (int)lrint(zh * SCALE), tx->ctx);
         if (!tex) {
-            fprintf(stderr, "rdoom-tge: a pane of glass at (%.0f, %.0f) not placed\n", b->x, b->y);
+            fprintf(stderr, "rdoom-tge: %s at (%.0f, %.0f) not placed\n", wd ? "a door" : "a pane of glass",
+                    b->x, b->y);
             continue;
         }
         put16(&V, (int)lrint(A[0] * SCALE));
@@ -1042,7 +1097,10 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
         put16(&LD, nverts + 1);
         nverts += 2;
         put16(&LD, 1 | 4);                  /* blocks; two-sided */
-        put16(&LD, 260);                    /* see-through (Boom) */
+        /* glass: see-through (Boom's 260); a door with a window: Raspberry
+         * DOOM's 8000 (used from either side, it slides up out of sight) */
+        put16(&LD, wd ? 8000 : 260);
+        ndoorlines += wd != 0;
         put16(&LD, 0);
         put16(&LD, nsides);
         put16(&LD, nsides + 1);
@@ -1056,7 +1114,7 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
         }
         nsides += 2;
         nlines++;
-        nglass++;
+        nglass += !wd;
     }
     out->glass = nglass;
 
@@ -1144,6 +1202,7 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
     free(g.floorbox);
     free(g.ceilbox);
     free(g.door);
+    free(box_door_id);
     free(boxes);
     return 0;
 }

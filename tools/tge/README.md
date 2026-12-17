@@ -32,7 +32,12 @@ each colour then put at the index of DOOM's nearest to it, as DOOM's code
 names some colours by index), with DOOM's graphics moved onto it; TGE's
 walls, floors and ceilings as DOOM textures and flats at one pixel per
 TGE unit (`tge_iwad.c`; flats up to 1024x1024, which Raspberry DOOM
-draws since v1.9.0); its sky. Which picture a face shows comes from the
+draws since v1.9.0); its sky; its glass as see-through blocking lines
+(Boom's translucency, so the IWAD carries a `COMPLVL` lump: `mbf21`);
+its doors with their pictures, and the wide ones, which have a window,
+as Raspberry DOOM's see-through door (line special 8000: the door a
+masked middle texture that slides up when used, from either side).
+Which picture a face shows comes from the
 level (the object type it names), looked up in `tge_files.h` (written by
 `proto/manifest.py`: names, sizes and SHA-256 of the pictures at the
 pinned commit). Without `--iwad`, a PWAD of TGE's level and music alone,

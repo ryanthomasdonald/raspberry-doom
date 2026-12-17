@@ -817,8 +817,18 @@ Experience as a native add-on; and polish.
      face, DOOM shows its pixels 1.2 times as tall, so pictures are
      fitted inside their faces and sprites made as wide as their shapes
      want (rails and the switch still stretch). The artwork cards
-     (stage 3) must show them 1.2 times as wide too. Left: texture
-     alignment on walls, objects' solidity, TGE's title and menu art.
+     (stage 3) must show them 1.2 times as wide too. Then glass and
+     doors: TGE's eight glass walls are blocking lines with its glass
+     picture see-through (Boom's 260; the IWAD gets a COMPLVL lump,
+     mbf21); every door was wallpaper (TGE's door pictures are sprites'
+     images, which the wall lookup refused), now its picture stretched to
+     its face; the wide doors have a window, so are a line of their own
+     with the door as a masked middle texture, the glass pane in its
+     window, and an engine special (8000, "see-through door": used from
+     either side it stops blocking and slides up; its state is the
+     line's flag and row offsets, which saves keep). Left: the stepped
+     look of angled walls, texture alignment on walls, objects' solidity,
+     TGE's title and menu art.
 6. Boom loose ends: demo insurance, recording Boom-format demos.
 7. Slime trails at linedef-shared points (PrBoom+'s rule, demos exact).
 8. The ThreadSanitizer report (v1.4.0), if seen again.
