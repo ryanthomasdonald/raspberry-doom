@@ -30,6 +30,7 @@ typedef struct {
     int objects, things_skipped;    /* the objects: placed, not */
     int exits;                      /* exit switches */
     int glass;                      /* see-through panes */
+    int sky_edges;                  /* open-air edges, sky beyond */
 } tge_map;
 
 /* Textures: the names for a face's Construct 3 object type (its sid), or

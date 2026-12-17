@@ -617,6 +617,10 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
     for (int i = 0; i < TGE_NTYPES; i++)
         if (!strcmp(tge_types[i].name, "Sky") && pics[i].img.rgba)
             sky = i;
+    int mountains = -1;
+    for (int i = 0; i < TGE_NTYPES; i++)
+        if (!strcmp(tge_types[i].name, "Mountains") && pics[i].img.rgba)
+            mountains = i;
     for (int i = 0; i < TGE_NTYPES; i++) {
         const image *im = &pics[i].img;
         int is_sky = i == sky;
@@ -638,6 +642,36 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
             uint8_t *sub = malloc((size_t)sw * sh * 4);
             for (int y = 0; y < sh; y++)
                 memcpy(sub + (size_t)y * sw * 4, im->rgba + (size_t)y * im->w * 4, (size_t)sw * 4);
+            if (is_sky && mountains >= 0) {
+                /* TGE's mountains: a ring of walls round the level, a copy
+                 * of their picture to each quarter turn, from about 4
+                 * degrees under the horizon to 7 over. Painted into the
+                 * sky (DOOM's: 1024 columns round, the horizon at row 100,
+                 * a row about a third of a degree): each copy 256 columns
+                 * wide, the strip of mountains (the picture's lower part)
+                 * rows 80 to 112 */
+                uint8_t *big = malloc((size_t)W * H * 4);
+                for (int y = 0; y < H; y++)     /* (the sky at W x H first) */
+                    for (int x = 0; x < W; x++)
+                        memcpy(big + ((size_t)y * W + x) * 4,
+                               sub + ((size_t)(y * sh / H) * sw + x * sw / W) * 4, 4);
+                free(sub);
+                const image *mi = &pics[mountains].img;
+                int top = mi->h, bot = 0;       /* (its opaque rows) */
+                for (int y = 0; y < mi->h; y++)
+                    for (int x = 0; x < mi->w; x++)
+                        if (mi->rgba[((size_t)y * mi->w + x) * 4 + 3] >= 128)
+                            top = y < top ? y : top, bot = y + 1 > bot ? y + 1 : bot;
+                const int r0 = 80, r1 = 112, cw = 256;
+                for (int y = r0; bot > top && y < r1 && y < H; y++)
+                    for (int x = 0; x < W; x++) {
+                        int my = top + (y - r0) * (bot - top) / (r1 - r0), mx = (x % cw) * mi->w / cw;
+                        const uint8_t *m = mi->rgba + ((size_t)my * mi->w + mx) * 4;
+                        if (m[3] >= 128)
+                            memcpy(big + ((size_t)y * W + x) * 4, m, 4);
+                    }
+                sub = big, sw = W, sh = H;
+            }
             uint8_t *ix = art_index_to(sub, sw, sh, W, H, NULL);
             free(sub);
             size_t plen;
@@ -746,9 +780,9 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
     w[nw++] = L("D_E1M1", ogg, olen);
     int rc = write_wad(out, "IWAD", w, nw);
     printf("rdoom-tge: %d textures (%d pictures on walls; %d not placed), %d flats, "
-           "%d objects (%d kinds; %d not placed), %d exit, %d panes of glass\n",
+           "%d objects (%d kinds; %d not placed), %d exit, %d panes of glass, %d sky edges\n",
            ntexout, m->decals, m->decals_skipped, nflats, m->objects, nobjs, m->things_skipped, m->exits,
-           m->glass);
+           m->glass, m->sky_edges);
     free(w);
     free(l);
     return rc;

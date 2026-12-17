@@ -315,6 +315,29 @@ static int key_eq(const cellkey_t *a, const cellkey_t *b)
  * (ft) and back side (bt): the boxes behind it, seen from each side. The
  * line runs from grid point (ax, ay) to (bx, by), between sectors front
  * and back (0: solid). tx NULL: the shareware's (stage 1). */
+/* Is there nothing at all (no floor, no wall: TGE's void) behind the
+ * boundary from cell grid (ax, ay)-(bx, by), seen from region front? */
+static int void_behind(const grid_t *g, const int *lab, int ax, int ay, int bx, int by, int front)
+{
+    double mx = (ax + bx) * 0.5, my = (ay + by) * 0.5, len = hypot(bx - ax, by - ay);
+    if (len <= 0)
+        return 0;
+    double qx = -(by - ay) / len, qy = (bx - ax) / len;
+    static const double reach[4] = { 0.5, 1.0, 1.7, 2.5 };
+    for (int r = 0; r < 4; r++)
+        for (int s = -1; s <= 1; s += 2) {
+            int i1 = (int)floor(mx + s * reach[r] * qx), j1 = (int)floor(my + s * reach[r] * qy);
+            int i2 = (int)floor(mx - s * reach[r] * qx), j2 = (int)floor(my - s * reach[r] * qy);
+            if (i1 < 0 || j1 < 0 || i1 >= g->W || j1 >= g->H)
+                return 1;               /* (off the grid: nothing there) */
+            if (i2 < 0 || j2 < 0 || i2 >= g->W || j2 >= g->H)
+                continue;
+            if (lab[j1 * g->W + i1] == 0 && lab[j2 * g->W + i2] == front)
+                return g->floor[j1 * g->W + i1] <= NEG;
+        }
+    return 0;
+}
+
 static void line_textures(const tge_textures *tx, const grid_t *g, const int *lab,
                           const box_t *boxes, const sector_info *sec, const int *door_box,
                           int ax, int ay, int bx, int by, int front, int back, int special,
@@ -775,6 +798,7 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
     memset(vm.key, 0xff, sizeof(int64_t) * vm.cap);     /* -1: empty */
     buf V = { 0 }, LD = { 0 }, SD = { 0 }, SE = { 0 }, TH = { 0 };
     int nverts = 0, nlines = 0, nsides = 0, ndoorlines = 0;
+    int borders[64], nborders = 0, nborderlines = 0;   /* (the sky's border sectors) */
     poly p = { 0 };
 
     for (int pass = 0; pass < 2; pass++)       /* from junctions, then loops */
@@ -844,6 +868,53 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
                             int flags, special = 0;
                             if (front == 0) {               /* the open side in front */
                                 v1 = v, v2 = prev, front = left, back = 0;
+                            }
+                            /* the edge of an open-air floor with nothing
+                             * past it (TGE shows its sky there): not a wall
+                             * up to the sky but a border sector of no
+                             * height, sky above, so DOOM draws sky over the
+                             * edge (E1M1's way); it still blocks */
+                            int border = 0;
+                            if (!back && tx && sec[front - 1].k.ctex == -2 && !sec[front - 1].k.door
+                                && void_behind(&g, lab, p.x[prevk], p.y[prevk], p.x[k], p.y[k], front)) {
+                                int fl = sec[front - 1].k.floor;
+                                for (int b2 = 0; b2 < nborders && !border; b2++)
+                                    if (sec[borders[b2] - 1].k.floor == fl)
+                                        border = borders[b2];
+                                if (!border && nborders < 64) {
+                                    if (nsec == seccap) {
+                                        seccap *= 2;
+                                        sec = realloc(sec, sizeof(*sec) * (size_t)seccap);
+                                    }
+                                    sec[nsec] = sec[front - 1];
+                                    sec[nsec].k.ceil = fl;
+                                    sec[nsec].k.door = 0;
+                                    sec[nsec].secret = 0;
+                                    border = borders[nborders++] = ++nsec;
+                                }
+                                back = border;
+                            }
+                            if (border) {
+                                put16(&LD, v1);
+                                put16(&LD, v2);
+                                put16(&LD, 1 | 4);          /* blocks; two-sided */
+                                put16(&LD, 0);
+                                put16(&LD, 0);
+                                put16(&LD, nsides);
+                                put16(&LD, nsides + 1);
+                                for (int q = 0; q < 2; q++) {
+                                    put16(&SD, 0);
+                                    put16(&SD, 0);
+                                    put8s(&SD, "-");
+                                    put8s(&SD, "-");
+                                    put8s(&SD, "-");
+                                    put16(&SD, (q ? back : front) - 1);
+                                }
+                                nsides += 2;
+                                nlines++;
+                                nborderlines++;
+                                prev = v, prevk = k;
+                                continue;
                             }
                             if (back) {
                                 /* a door's sides: the door behind, opened
@@ -1188,6 +1259,7 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
     out->sectors_n = nsec;
     out->vertices = nverts;
     out->doors = ndoorlines;
+    out->sky_edges = nborderlines;
 
     free(p.x);
     free(p.y);
