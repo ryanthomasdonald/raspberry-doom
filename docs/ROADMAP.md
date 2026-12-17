@@ -826,8 +826,15 @@ Experience as a native add-on; and polish.
      with the door as a masked middle texture, the glass pane in its
      window, and an engine special (8000, "see-through door": used from
      either side it stops blocking and slides up; its state is the
-     line's flag and row offsets, which saves keep). Left: the stepped
-     look of angled walls, texture alignment on walls, objects' solidity,
+     line's flag and row offsets, which saves keep; drawn between tics,
+     so it slides at 60 fps). Past the open-air edges, sky (border
+     sectors of no height, E1M1's way) with TGE's mountains painted into
+     it. The stepped edges, floors and walls alike: each chain's points
+     are put back on the edges of TGE's boxes (the crossing of two near
+     edges at a corner, else the near edge running their way) before
+     straightening, so staircases and short chains come out straight
+     (lines 2190 to 1145). Left: texture alignment (walls, floors,
+     ceilings: the Egyptian room's ceiling lights), objects' solidity,
      TGE's title and menu art.
 6. Boom loose ends: demo insurance, recording Boom-format demos.
 7. Slime trails at linedef-shared points (PrBoom+'s rule, demos exact).

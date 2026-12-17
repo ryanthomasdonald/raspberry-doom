@@ -65,7 +65,7 @@ jobs:
           sectors = len(lumps['SECTORS']) // 26
           lines = len(lumps['LINEDEFS']) // 14
           print(f'{n} lumps; E1M1: {sectors} sectors, {lines} lines')
-          assert 300 <= sectors <= 400 and 1500 <= lines <= 2500
+          assert 300 <= sectors <= 400 and 1000 <= lines <= 2500
           ogg = lumps['D_E1M1']
           assert ogg[:4] == b'OggS' and ogg[28:36] == b'OpusHead'
           gain = struct.unpack('<h', ogg[44:46])[0] / 256

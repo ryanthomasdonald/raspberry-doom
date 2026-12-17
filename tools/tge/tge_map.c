@@ -476,6 +476,7 @@ static int is_junction(const bgraph *g, int x, int y)
 
 typedef struct {
     int *x, *y;                 /* polyline points, grid coordinates */
+    double *sx, *sy;            /* ...snapped to TGE's edges (snap_chain) */
     int n, cap;
 } poly;
 
@@ -485,6 +486,8 @@ static void poly_add(poly *p, int x, int y)
         p->cap = p->cap ? p->cap * 2 : 64;
         p->x = realloc(p->x, sizeof(int) * (size_t)p->cap);
         p->y = realloc(p->y, sizeof(int) * (size_t)p->cap);
+        p->sx = realloc(p->sx, sizeof(double) * (size_t)p->cap);
+        p->sy = realloc(p->sy, sizeof(double) * (size_t)p->cap);
     }
     p->x[p->n] = x;
     p->y[p->n] = y;
@@ -496,11 +499,11 @@ static void dp(const poly *p, int i, int j, uint8_t *keep)
 {
     if (j <= i + 1)
         return;
-    double ax = p->x[i], ay = p->y[i], dx = p->x[j] - ax, dy = p->y[j] - ay;
+    double ax = p->sx[i], ay = p->sy[i], dx = p->sx[j] - ax, dy = p->sy[j] - ay;
     double len = hypot(dx, dy), best = -1;
     int bi = -1;
     for (int k = i + 1; k < j; k++) {
-        double ex = p->x[k] - ax, ey = p->y[k] - ay;
+        double ex = p->sx[k] - ax, ey = p->sy[k] - ay;
         double d = len > 0 ? fabs(dx * ey - dy * ex) / len : hypot(ex, ey);
         if (d > best)
             best = d, bi = k;
@@ -564,6 +567,141 @@ static int vmap_get(vmap *m, int64_t k, int make, int *count, buf *out, int wx, 
     put16(out, wx);
     put16(out, wy);
     return m->val[h];
+}
+
+/* ------------------------------------------------ snapping to TGE's edges
+ *
+ * The cells' boundaries step: an edge at an angle comes out as a staircase,
+ * and where the regions beside it change every few cells (rotated rims
+ * over grass, say) its chains are too short to straighten. So each chain's
+ * points are first put back on the edges of TGE's boxes they came from:
+ * a point near two edges that cross, on the crossing (a corner); else, near
+ * an edge running its way, on that edge. Collinear points then straighten
+ * away, short chains or long. */
+
+typedef struct {
+    double ax, ay, ux, uy, len;  /* grid coordinates; unit direction */
+} edge_t;
+
+typedef struct {
+    edge_t *e;
+    int ne;
+    int bw, bh, bs;              /* buckets of bs cells */
+    int *start, *list;
+} edges_t;
+
+static void edges_build(edges_t *E, const box_t *boxes, int nb, int x0, int y0, int W, int H)
+{
+    E->e = malloc(sizeof(edge_t) * (size_t)nb * 4);
+    E->ne = 0;
+    for (int i = 0; i < nb; i++) {
+        double c[4][2];
+        corners(&boxes[i], c);
+        for (int k = 0; k < 4; k++) {
+            double ax = c[k][0] - x0, ay = c[k][1] - y0, bx = c[(k + 1) & 3][0] - x0, by = c[(k + 1) & 3][1] - y0;
+            double len = hypot(bx - ax, by - ay);
+            if (len < 1)
+                continue;
+            E->e[E->ne++] = (edge_t){ ax, ay, (bx - ax) / len, (by - ay) / len, len };
+        }
+    }
+    E->bs = 8;
+    E->bw = W / E->bs + 2, E->bh = H / E->bs + 2;
+    int nbk = E->bw * E->bh;
+    int *count = calloc((size_t)nbk + 1, sizeof(int));
+    for (int pass = 0; pass < 2; pass++) {
+        if (pass) {
+            E->start = malloc(sizeof(int) * ((size_t)nbk + 1));
+            int t = 0;
+            for (int b = 0; b < nbk; b++)
+                E->start[b] = t, t += count[b], count[b] = E->start[b];
+            E->start[nbk] = t;
+            E->list = malloc(sizeof(int) * (size_t)(t ? t : 1));
+        }
+        for (int k = 0; k < E->ne; k++) {
+            const edge_t *e = &E->e[k];
+            double bx = e->ax + e->ux * e->len, by = e->ay + e->uy * e->len;
+            int i0 = (int)floor((fmin(e->ax, bx) - 3) / E->bs), i1 = (int)floor((fmax(e->ax, bx) + 3) / E->bs);
+            int j0 = (int)floor((fmin(e->ay, by) - 3) / E->bs), j1 = (int)floor((fmax(e->ay, by) + 3) / E->bs);
+            for (int j = j0 < 0 ? 0 : j0; j <= j1 && j < E->bh; j++)
+                for (int i = i0 < 0 ? 0 : i0; i <= i1 && i < E->bw; i++) {
+                    if (pass)
+                        E->list[count[j * E->bw + i]++] = k;
+                    else
+                        count[j * E->bw + i]++;
+                }
+        }
+    }
+    free(count);
+}
+
+static void edges_free(edges_t *E)
+{
+    free(E->e);
+    free(E->start);
+    free(E->list);
+}
+
+#define SNAP_NEAR   1.6         /* an edge this near a point (cells)... */
+#define SNAP_CORNER 2.0         /* ...a crossing this near */
+
+/* point (x, y) on the edges near it; (dx, dy): the chain's way there */
+static void snap_point(const edges_t *E, double x, double y, double dx, double dy,
+                       double *ox, double *oy)
+{
+    *ox = x, *oy = y;
+    int bi = (int)floor(x / E->bs), bj = (int)floor(y / E->bs);
+    if (bi < 0 || bj < 0 || bi >= E->bw || bj >= E->bh)
+        return;
+    int b = bj * E->bw + bi, near[64], nn = 0;
+    for (int q = E->start[b]; q < E->start[b + 1] && nn < 64; q++) {
+        const edge_t *e = &E->e[E->list[q]];
+        double t = (x - e->ax) * e->ux + (y - e->ay) * e->uy;
+        if (t < -SNAP_CORNER || t > e->len + SNAP_CORNER)
+            continue;
+        double d = fabs((x - e->ax) * e->uy - (y - e->ay) * e->ux);
+        if (d <= SNAP_NEAR)
+            near[nn++] = E->list[q];
+    }
+    /* a corner: two of them crossing near it */
+    double best = SNAP_CORNER, cx = 0, cy = 0;
+    for (int i = 0; i < nn; i++)
+        for (int j = i + 1; j < nn; j++) {
+            const edge_t *a = &E->e[near[i]], *c = &E->e[near[j]];
+            double den = a->ux * c->uy - a->uy * c->ux;
+            if (fabs(den) < 0.3)
+                continue;
+            double t = ((c->ax - a->ax) * c->uy - (c->ay - a->ay) * c->ux) / den;
+            double ix = a->ax + a->ux * t, iy = a->ay + a->uy * t, d = hypot(ix - x, iy - y);
+            if (d < best)
+                best = d, cx = ix, cy = iy;
+        }
+    if (best < SNAP_CORNER) {
+        *ox = cx, *oy = cy;
+        return;
+    }
+    /* else an edge its way */
+    double dl = hypot(dx, dy), bd = SNAP_NEAR + 1;
+    if (dl <= 0)
+        return;
+    for (int i = 0; i < nn; i++) {
+        const edge_t *e = &E->e[near[i]];
+        if (fabs((dx * e->ux + dy * e->uy) / dl) < 0.9)
+            continue;
+        double d = fabs((x - e->ax) * e->uy - (y - e->ay) * e->ux);
+        if (d < bd) {
+            double t = (x - e->ax) * e->ux + (y - e->ay) * e->uy;
+            bd = d, *ox = e->ax + e->ux * t, *oy = e->ay + e->uy * t;
+        }
+    }
+}
+
+static void snap_chain(const edges_t *E, poly *p)
+{
+    for (int k = 0; k < p->n; k++) {
+        int a = k - 4 < 0 ? 0 : k - 4, b = k + 4 >= p->n ? p->n - 1 : k + 4;
+        snap_point(E, p->x[k], p->y[k], p->x[b] - p->x[a], p->y[b] - p->y[a], &p->sx[k], &p->sy[k]);
+    }
 }
 
 int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
@@ -800,6 +938,8 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
     int nverts = 0, nlines = 0, nsides = 0, ndoorlines = 0;
     int borders[64], nborders = 0, nborderlines = 0;   /* (the sky's border sectors) */
     poly p = { 0 };
+    edges_t E;
+    edges_build(&E, boxes, nb, g.x0, g.y0, g.W, g.H);
 
     for (int pass = 0; pass < 2; pass++)       /* from junctions, then loops */
         for (int y = 0; y <= g.H; y++)
@@ -840,6 +980,9 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
                     double mx = p.x[0] + sx * 0.5 - sy * 0.5, my = p.y[0] + sy * 0.5 + sx * 0.5;
                     int right = L(&bg, (int)floor(mx), (int)floor(my));
                     int left = right == a ? b : a;
+                    if (p.n < 2)
+                        continue;
+                    snap_chain(&E, &p);
                     /* straighten (a loop: at its farthest point too) */
                     uint8_t *keep = calloc((size_t)p.n, 1);
                     keep[0] = keep[p.n - 1] = 1;
@@ -861,7 +1004,7 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
                         if (!keep[k])
                             continue;
                         int64_t id = (int64_t)p.y[k] * (g.W + 1) + p.x[k];
-                        int vx = (g.x0 + p.x[k]) * SCALE, vy = -(g.y0 + p.y[k]) * SCALE;
+                        int vx = (int)lrint((g.x0 + p.sx[k]) * SCALE), vy = (int)lrint(-(g.y0 + p.sy[k]) * SCALE);
                         int v = vmap_get(&vm, id, 1, &nverts, &V, vx, vy);
                         if (prev >= 0 && prev != v) {
                             int v1 = prev, v2 = v, front = right, back = left;
@@ -1263,6 +1406,9 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
 
     free(p.x);
     free(p.y);
+    free(p.sx);
+    free(p.sy);
+    edges_free(&E);
     free(vm.key);
     free(vm.val);
     free(bg.vseen);
