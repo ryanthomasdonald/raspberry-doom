@@ -836,9 +836,19 @@ Experience as a native add-on; and polish.
      (lines 2190 to 1145). Textures start where TGE's do: a square box's
      flat shifted to its corner (a copy per shift, patterned flats up to
      256 square only: the Egyptian room's ceiling lights), and each wall
-     side's x offset carried on along its face. Left: rotated boxes'
-     flats (DOOM's don't turn), walls' vertical alignment (TGE's
-     z-tiling factor), objects' solidity, TGE's title and menu art.
+     side's x offset carried on along its face. The user's saves (next
+     pass): a sawtooth where two edges run side by side (points snap by
+     their neighbours' vote now); heights at 2.1 DOOM units a TGE unit
+     (across: 2), so DOOM's 24-unit step lets the player up what TGE does
+     (nothing over 10: alcove counters and window sills no longer, drops
+     still); TGE's collision boxes as invisible solid things (31: the
+     statues', posts' and pots' footprints); each door one sector (its
+     pieces, apart, kept it shut: DOOM opens a door to the lowest ceiling
+     round it; the final door among them); open-air ceilings as low as
+     their neighbours' floors allow (no towers over roofed doorways).
+     Left: a notch or two where neighbouring edges snapped apart, rotated
+     boxes' flats (DOOM's don't turn), walls' vertical alignment (TGE's
+     z-tiling factor), TGE's title and menu art.
 6. Boom loose ends: demo insurance, recording Boom-format demos.
 7. Slime trails at linedef-shared points (PrBoom+'s rule, demos exact).
 8. The ThreadSanitizer report (v1.4.0), if seen again.

@@ -4,20 +4,27 @@
  */
 #include "tge_map.h"
 
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define SCALE       2           /* DOOM units per TGE unit */
+#define SCALE       2           /* DOOM units per TGE unit (across) */
+/* ...and up: a little more, so DOOM's 24-unit step lets the player up what
+ * TGE does and no more. TGE blocks anything over 10 units (a box blocks if
+ * its top is that far over the feet) and its floors step by 4s: 8 is 16.8
+ * here, climbed; 12 (its alcoves' counters, window sills) 25 or more, not;
+ * and down any. */
+#define SCALE_Z     2.1
 #define SKY_H       128         /* TGE height of an open sky */
 #define SIMPLIFY    1.0         /* straightening tolerance, cells */
 #define NEG         (-1e9)
 #define POS         (1e9)
 
-enum { L_FLOOR, L_WALLS, L_CEILING, L_DOORS, L_SECRET, L_OBJECTS, L_COUNT };
+enum { L_FLOOR, L_WALLS, L_CEILING, L_DOORS, L_SECRET, L_OBJECTS, L_COLLISION, L_COUNT };
 static const char *layer_names[L_COUNT] = {
-    "Floor", "Walls", "Ceiling", "Doors", "Secret", "Objects" };
+    "Floor", "Walls", "Ceiling", "Doors", "Secret", "Objects", "Collision" };
 
 enum { F_BACK, F_FRONT, F_LEFT, F_RIGHT, F_TOP, F_BOTTOM };
 
@@ -196,6 +203,29 @@ static int cmp_z0(const void *a, const void *b)
     return x->z0 < y->z0 ? -1 : x->z0 > y->z0;
 }
 
+/* Do boxes a and b overlap (seen from above)? A corner of one in the
+ * other, or their middles in each other */
+static int in_box(const box_t *b, double x, double y)
+{
+    double dx = x - b->x, dy = y - b->y, co = cos(b->a), si = sin(b->a);
+    double u = dx * co + dy * si, v = -dx * si + dy * co;
+    return u >= -b->ox * b->w - 0.5 && u <= (1 - b->ox) * b->w + 0.5
+        && v >= -b->oy * b->h - 0.5 && v <= (1 - b->oy) * b->h + 0.5;
+}
+
+static int boxes_overlap(const box_t *a, const box_t *b)
+{
+    double ca[4][2], cb[4][2];
+    corners(a, ca);
+    corners(b, cb);
+    for (int k = 0; k < 4; k++)
+        if (in_box(b, ca[k][0], ca[k][1]) || in_box(a, cb[k][0], cb[k][1]))
+            return 1;
+    double ma[2] = { (ca[0][0] + ca[2][0]) / 2, (ca[0][1] + ca[2][1]) / 2 };
+    double mb[2] = { (cb[0][0] + cb[2][0]) / 2, (cb[0][1] + cb[2][1]) / 2 };
+    return in_box(b, ma[0], ma[1]) || in_box(a, mb[0], mb[1]);
+}
+
 /* ---------------------------------------------------------- the textures */
 
 /* the object type a face of b shows (-1: none) */
@@ -278,7 +308,7 @@ static const char *box_door(const tge_textures *tx, const box_t *b, double nx, d
         double sid = face_sid(b, order[i]);
         int fw = order[i] == F_LEFT || order[i] == F_RIGHT ? (int)lrint(b->h * SCALE)
                                                            : (int)lrint(b->w * SCALE);
-        const char *t = sid >= 0 ? tx->door(sid, fw, (int)lrint((b->z1 - b->z0) * SCALE), -1, NULL, tx->ctx)
+        const char *t = sid >= 0 ? tx->door(sid, fw, (int)lrint((b->z1 - b->z0) * SCALE_Z), -1, NULL, tx->ctx)
                                  : NULL;
         if (t)
             return t;
@@ -704,11 +734,14 @@ static void edges_free(edges_t *E)
 #define SNAP_NEAR   1.6         /* an edge this near a point (cells)... */
 #define SNAP_CORNER 2.0         /* ...a crossing this near */
 
-/* point (x, y) on the edges near it; (dx, dy): the chain's way there */
+/* point (x, y) on the edges near it; (dx, dy): the chain's way there.
+ * *used: the edge it went on (-1: a corner or none). want >= 0: that edge,
+ * if it's one of the near ones running its way */
 static void snap_point(const edges_t *E, double x, double y, double dx, double dy,
-                       double *ox, double *oy)
+                       double *ox, double *oy, int want, int *used)
 {
     *ox = x, *oy = y;
+    *used = -1;
     int bi = (int)floor(x / E->bs), bj = (int)floor(y / E->bs);
     if (bi < 0 || bj < 0 || bi >= E->bw || bj >= E->bh)
         return;
@@ -739,7 +772,7 @@ static void snap_point(const edges_t *E, double x, double y, double dx, double d
         *ox = cx, *oy = cy;
         return;
     }
-    /* else an edge its way */
+    /* else an edge its way (the wanted one, if it's near) */
     double dl = hypot(dx, dy), bd = SNAP_NEAR + 1;
     if (dl <= 0)
         return;
@@ -748,19 +781,46 @@ static void snap_point(const edges_t *E, double x, double y, double dx, double d
         if (fabs((dx * e->ux + dy * e->uy) / dl) < 0.9)
             continue;
         double d = fabs((x - e->ax) * e->uy - (y - e->ay) * e->ux);
+        if (near[i] == want)
+            d = -1;
         if (d < bd) {
             double t = (x - e->ax) * e->ux + (y - e->ay) * e->uy;
-            bd = d, *ox = e->ax + e->ux * t, *oy = e->ay + e->uy * t;
+            bd = d, *ox = e->ax + e->ux * t, *oy = e->ay + e->uy * t, *used = near[i];
         }
     }
 }
 
+/* A chain's points on TGE's edges. Each first takes its nearest edge; then
+ * the edge most of its neighbours took (a run of points beside two edges
+ * a step apart, a walkway's and the water's, would otherwise hop between
+ * them: a sawtooth). */
 static void snap_chain(const edges_t *E, poly *p)
 {
+    int *first = malloc(sizeof(int) * (size_t)p->n);
     for (int k = 0; k < p->n; k++) {
         int a = k - 4 < 0 ? 0 : k - 4, b = k + 4 >= p->n ? p->n - 1 : k + 4;
-        snap_point(E, p->x[k], p->y[k], p->x[b] - p->x[a], p->y[b] - p->y[a], &p->sx[k], &p->sy[k]);
+        snap_point(E, p->x[k], p->y[k], p->x[b] - p->x[a], p->y[b] - p->y[a], &p->sx[k], &p->sy[k],
+                   -1, &first[k]);
     }
+    for (int k = 0; k < p->n; k++) {
+        if (first[k] < 0)
+            continue;                   /* (a corner, or nothing near) */
+        int a = k - 4 < 0 ? 0 : k - 4, b = k + 4 >= p->n ? p->n - 1 : k + 4;
+        int want = first[k], wn = 0;
+        for (int i = a; i <= b; i++) {
+            if (first[i] < 0)
+                continue;
+            int c = 0;
+            for (int j = a; j <= b; j++)
+                c += first[j] == first[i];
+            if (c > wn || (c == wn && first[i] < want))
+                wn = c, want = first[i];
+        }
+        int used;
+        snap_point(E, p->x[k], p->y[k], p->x[b] - p->x[a], p->y[b] - p->y[a], &p->sx[k], &p->sy[k],
+                   want, &used);
+    }
+    free(first);
 }
 
 int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
@@ -840,6 +900,12 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
             for (int k = 0; k < ndoors; k++)
                 if (door_tag[k] && !strcmp(door_tag[k], boxes[i].tags))
                     id = k + 1;
+        /* (untagged ones that overlap: one secret wall, of a straight box
+         * and a turned one, say) */
+        if (!boxes[i].tags[0])
+            for (int j = 0; j < i && !id; j++)
+                if (box_door_id[j] && !boxes[j].tags[0] && boxes_overlap(&boxes[i], &boxes[j]))
+                    id = box_door_id[j];
         if (!id) {
             if (ndoors == 64)
                 continue;
@@ -876,8 +942,8 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
         if (g.floor[i] <= NEG)
             continue;
         int sky = g.ceil[i] >= POS;
-        k->floor = (int)lrint(g.floor[i] * SCALE);
-        k->ceil = sky ? SKY_H * SCALE : (int)lrint(g.ceil[i] * SCALE);
+        k->floor = (int)lrint(g.floor[i] * SCALE_Z);
+        k->ceil = sky ? (int)lrint(SKY_H * SCALE_Z) : (int)lrint(g.ceil[i] * SCALE_Z);
         if (k->ceil - k->floor < 1) {
             memset(k, 0, sizeof(*k));
             continue;                   /* solid */
@@ -981,6 +1047,38 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
         free(size);
         free(into);
         free(edge);
+    }
+    /* a door: one sector, all its pieces (they come apart where its boxes
+     * give different flats). DOOM opens a door to the lowest ceiling round
+     * it: a piece of itself, shut, kept it shut */
+    {
+        int *into = malloc(((size_t)nsec + 1) * sizeof(int)), *first = calloc(65, sizeof(int));
+        int merged = 0;
+        into[0] = 0;
+        for (int s = 1; s <= nsec; s++) {
+            int d = sec[s - 1].k.door;
+            into[s] = s;
+            if (!d)
+                continue;
+            if (!first[d])
+                first[d] = s;
+            else
+                into[s] = first[d], merged++;
+        }
+        if (merged) {
+            int n = 0, *num = calloc((size_t)nsec + 1, sizeof(int));
+            for (int s = 1; s <= nsec; s++)
+                if (into[s] == s) {
+                    num[s] = ++n;
+                    sec[n - 1] = sec[s - 1];
+                }
+            for (size_t i = 0; i < N; i++)
+                lab[i] = num[into[lab[i]]];
+            nsec = n;
+            free(num);
+        }
+        free(into);
+        free(first);
     }
 
     /* the boundary graph's chains, straightened, as linedefs */
@@ -1273,7 +1371,7 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
                     }
                 }
                 const char *tex = s ? tx->decal(sid, (int)lrint(len * SCALE),
-                                               (int)lrint(zh * SCALE), tx->ctx) : NULL;
+                                               (int)lrint(zh * SCALE_Z), tx->ctx) : NULL;
                 if (!tex) {
                     nskipped++;
                     continue;
@@ -1304,7 +1402,7 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
                 /* its top at the face's: the middle texture hangs from
                  * the ceiling, moved by the row offset */
                 put16(&SD, 0);
-                put16(&SD, (int)lrint(b->z1 * SCALE) - sec[s - 1].k.ceil);
+                put16(&SD, (int)lrint(b->z1 * SCALE_Z) - sec[s - 1].k.ceil);
                 put8s(&SD, "-");
                 put8s(&SD, "-");
                 put8s(&SD, tex);
@@ -1374,8 +1472,8 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
         }
         int seethru = 0;
         const char *tex = !ok || !s ? NULL
-            : wd ? tx->door(sid, (int)lrint(len * SCALE), (int)lrint(zh * SCALE), door_glass[wd], &seethru, tx->ctx)
-                 : tx->glass(sid, (int)lrint(len * SCALE), (int)lrint(zh * SCALE), tx->ctx);
+            : wd ? tx->door(sid, (int)lrint(len * SCALE), (int)lrint(zh * SCALE_Z), door_glass[wd], &seethru, tx->ctx)
+                 : tx->glass(sid, (int)lrint(len * SCALE), (int)lrint(zh * SCALE_Z), tx->ctx);
         if (!tex) {
             fprintf(stderr, "rdoom-tge: %s at (%.0f, %.0f) not placed\n", wd ? "a door" : "a pane of glass",
                     b->x, b->y);
@@ -1398,7 +1496,7 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
         put16(&LD, nsides + 1);
         for (int k = 0; k < 2; k++) {
             put16(&SD, 0);
-            put16(&SD, (int)lrint(b->z1 * SCALE) - sec[s - 1].k.ceil);
+            put16(&SD, (int)lrint(b->z1 * SCALE_Z) - sec[s - 1].k.ceil);
             put8s(&SD, "-");
             put8s(&SD, "-");
             put8s(&SD, tex);
@@ -1428,8 +1526,8 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
             int gx = (int)floor(cx) - g.x0, gy = (int)floor(cy) - g.y0;
             int s = gx < 0 || gy < 0 || gx >= g.W || gy >= g.H ? 0 : lab[gy * g.W + gx];
             int type = sid >= 0 && s ? tx->thing(sid, (int)lrint(fmax(b->w, b->h) * SCALE),
-                                                 (int)lrint((b->z1 - b->z0) * SCALE),
-                                                 (int)lrint(b->z0 * SCALE) - sec[s - 1].k.floor,
+                                                 (int)lrint((b->z1 - b->z0) * SCALE_Z),
+                                                 (int)lrint(b->z0 * SCALE_Z) - sec[s - 1].k.floor,
                                                  b->what, tx->ctx) : -1;
             if (type < 0) {
                 out->things_skipped++;
@@ -1443,6 +1541,82 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
             out->objects++;
         }
         free(bb);
+    }
+
+    /* TGE's collision boxes: invisible solid squares (DOOM's things block
+     * as axis-aligned squares too), a row of them along a long box */
+    if (tx && tx->collider) {
+        box_t *cb = NULL;
+        double qx, qy;
+        int nc = load_boxes(level, "Collision", &cb, &qx, &qy);
+        for (int i = 0; i < nc; i++) {
+            const box_t *b = &cb[i];
+            if (fabs(sin(b->a)) > 1e-6)
+                continue;                   /* (all of TGE's are square to the world) */
+            double x0 = b->x - b->ox * b->w, y0 = b->y - b->oy * b->h;
+            double side = fmin(b->w, b->h), len = fmax(b->w, b->h);
+            int n = (int)ceil(len / side - 1e-6);
+            int type = tx->collider((int)lrint(side * SCALE), tx->ctx);
+            if (type < 0)
+                continue;
+            for (int k = 0; k < n; k++) {
+                double c = fmin(side / 2 + k * side, len - side / 2);
+                double cx = b->w >= b->h ? x0 + c : x0 + side / 2;
+                double cy = b->w >= b->h ? y0 + side / 2 : y0 + c;
+                int gx = (int)floor(cx) - g.x0, gy = (int)floor(cy) - g.y0;
+                if (gx < 0 || gy < 0 || gx >= g.W || gy >= g.H || !lab[gy * g.W + gx])
+                    continue;
+                put16(&TH, (int)lrint(cx * SCALE));
+                put16(&TH, (int)lrint(-cy * SCALE));
+                put16(&TH, 0);
+                put16(&TH, type);
+                put16(&TH, 7);
+                out->colliders++;
+            }
+        }
+        free(cb);
+    }
+
+    /* open-air ceilings: as low as the tops round them allow. DOOM draws a
+     * wall from a lower ceiling up to its sky neighbour's (TGE's sky is
+     * high: a tower over every roofed doorway into a courtyard); the sky
+     * itself looks the same at any height. Each a sky sector's ceiling: 2
+     * over the highest of its neighbours' floors (or a door's top), and at
+     * least 64 over its own floor */
+    if (tx) {
+        int *top = malloc(sizeof(int) * (size_t)(nsec ? nsec : 1));
+        for (int i = 0; i < nsec; i++)
+            top[i] = INT_MIN;
+        for (size_t o = 0; o + 14 <= LD.n; o += 14) {
+            int s1 = LD.d[o + 10] | LD.d[o + 11] << 8, s2 = LD.d[o + 12] | LD.d[o + 13] << 8;
+            if (s2 == 0xffff)
+                continue;
+            int a = SD.d[(size_t)s1 * 30 + 28] | SD.d[(size_t)s1 * 30 + 29] << 8;
+            int b = SD.d[(size_t)s2 * 30 + 28] | SD.d[(size_t)s2 * 30 + 29] << 8;
+            if (a == b)
+                continue;
+            for (int q = 0; q < 2; q++) {
+                int x = q ? b : a, y = q ? a : b;
+                /* (a neighbour's floor, and some: its walls' tops, cut by
+                 * the sky else, and a line shut by a floor at the sky's
+                 * height leaves a band undrawn over it; a door's top, as DOOM opens a door to the lowest
+                 * ceiling round it; not a roofed neighbour's ceiling: the
+                 * sky is drawn over it) */
+                const cellkey_t *ky = &sec[y].k;
+                int t = ky->door ? ky->ceil + 4 : ky->floor + 2;
+                if (t > top[x])
+                    top[x] = t;
+            }
+        }
+        for (int i = 0; i < nsec; i++) {
+            cellkey_t *k = &sec[i].k;
+            if (k->ctex != -2 || k->door || k->ceil <= k->floor)
+                continue;           /* (not open-air; a border: of no height) */
+            int c = top[i] > k->floor + 64 ? top[i] : k->floor + 64;
+            if (c < k->ceil)
+                k->ceil = c;
+        }
+        free(top);
     }
 
     /* the sectors */

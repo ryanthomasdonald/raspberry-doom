@@ -18,6 +18,7 @@
 #include "wadout.h"
 
 #define SCALE 2                 /* DOOM units per TGE unit (tge_map.c's) */
+#define SCALE_Z 2.1             /* ...up */
 
 /* ---- TGE's pictures ---- */
 
@@ -359,7 +360,7 @@ static const char *glass_name(double sid, int w, int h, void *ctx)
     snprintf(pn, 9, "QGLASS%02d", n);
     n++;
     const image *im = &pics[i].img;
-    int tw = im->w * SCALE, th = im->h * SCALE;
+    int tw = im->w * SCALE, th = (int)lrint(im->h * SCALE_Z);
     uint8_t *m0, *t0 = art_index_to(im->rgba, im->w, im->h, tw, th, &m0);
     uint8_t *ix = malloc((size_t)w * h), *mask = malloc((size_t)w * h);
     for (int y = 0; y < h; y++)
@@ -508,6 +509,32 @@ static int thing_type(double sid, int w, int h, int dz, const char *what, void *
     return OBJ_ID + k;
 }
 
+/* TGE's collision boxes (the objects' footprints, solid where the art
+ * isn't: statues, posts, pots): an invisible solid thing, its square
+ * w wide (DOOM units). (Its frame: the first object's, never drawn.) */
+static int collider_type(int w, void *ctx)
+{
+    (void)ctx;
+    for (int k = 0; k < nobjs; k++)
+        if (objs[k].sid == -2 && objs[k].w == w)
+            return OBJ_ID + k;
+    if (nobjs == MAXOBJ || !nobjs || w < 2)
+        return -1;
+    int k = nobjs++;
+    objs[k] = (objkind){ -2, w, 0, 0, 0 };
+    char t[256];
+    snprintf(t, sizeof(t),
+             "Thing %d (collision %d)\n"
+             "ID # = %d\n"
+             "Initial frame = %d\n"
+             "Width = %d\n"
+             "Height = %d\n"
+             "Bits = SOLID+NOSECTOR\n\n",
+             151 + k, w, OBJ_ID + k, 1089, (w / 2) << 16, 128 << 16);
+    ob_put(&deh, t, strlen(t));
+    return OBJ_ID + k;
+}
+
 /* ---- the IWAD ---- */
 
 int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen,
@@ -639,7 +666,7 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
         "Doom version = 19\nPatch format = 6\n\n";
     ob_put(&deh, head, sizeof(head) - 1);
     tge_textures tx = { .wall = wall_name, .flat = flat_name, .decal = decal_name, .glass = glass_name, .flat_at = flat_at,
-                        .door = door_name,
+                        .door = door_name, .collider = collider_type,
                         .thing = thing_type };
     int iwall = -1;
     for (int i = 0; i < TGE_NTYPES; i++)
@@ -677,8 +704,8 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
                 W = 512, H = 240;
             } else {
                 if (sw * SCALE > 1024) sw = 1024 / SCALE;
-                if (sh * SCALE > 256) sh = 256 / SCALE;
-                W = pow2_at_least(sw * SCALE), H = sh * SCALE;
+                if (sh * SCALE_Z > 256) sh = (int)(256 / SCALE_Z);
+                W = pow2_at_least(sw * SCALE), H = (int)lrint(sh * SCALE_Z);
             }
             /* (the part of the picture used: its top-left sw x sh) */
             uint8_t *sub = malloc((size_t)sw * sh * 4);
@@ -831,9 +858,10 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
     w[nw++] = L("D_E1M1", ogg, olen);
     int rc = write_wad(out, "IWAD", w, nw);
     printf("rdoom-tge: %d textures (%d pictures on walls; %d not placed), %d flats, "
-           "%d objects (%d kinds; %d not placed), %d exit, %d panes of glass, %d sky edges\n",
+           "%d objects (%d kinds; %d not placed), %d exit, %d panes of glass, %d sky edges, "
+           "%d solid footprints\n",
            ntexout, m->decals, m->decals_skipped, nflats, m->objects, nobjs, m->things_skipped, m->exits,
-           m->glass, m->sky_edges);
+           m->glass, m->sky_edges, m->colliders);
     free(w);
     free(l);
     return rc;

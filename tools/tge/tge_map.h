@@ -31,6 +31,7 @@ typedef struct {
     int exits;                      /* exit switches */
     int glass;                      /* see-through panes */
     int sky_edges;                  /* open-air edges, sky beyond */
+    int colliders;                  /* solid footprints */
 } tge_map;
 
 /* Textures: the names for a face's Construct 3 object type (its sid), or
@@ -57,6 +58,9 @@ typedef struct {
      * *seethru set. (w < 1: only whether, and *seethru.) NULL: no doors'
      * pictures */
     const char *(*door)(double sid, int w, int h, double glass_sid, int *seethru, void *ctx);
+    /* a collision box (TGE's objects' footprints): the thing number of an
+     * invisible solid square w wide (DOOM units), or -1. NULL: none */
+    int (*collider)(int w, void *ctx);
     void *ctx;
     const char *wall_default, *flat_default;
 } tge_textures;
