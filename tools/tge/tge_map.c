@@ -218,12 +218,14 @@ static double glass_sid(const tge_textures *tx, const box_t *b)
 /* The wall texture of box b seen from direction (nx, ny) (grid/TGE
  * coordinates, pointing from the box to the viewer): its face turned that
  * way, else another side face it has. */
-static const char *box_wall(const tge_textures *tx, const box_t *b, double nx, double ny)
+static const char *box_wall_face(const tge_textures *tx, const box_t *b, double nx, double ny, int *face)
 {
     double co = cos(b->a), si = sin(b->a);
     double u = nx * co + ny * si, v = -nx * si + ny * co;
     int f = fabs(u) > fabs(v) ? (u > 0 ? F_RIGHT : F_LEFT) : (v > 0 ? F_BOTTOM : F_TOP);
     int order[6] = { f, F_LEFT, F_RIGHT, F_TOP, F_BOTTOM, F_FRONT };
+    if (face)
+        *face = f;
     for (int i = 0; i < 6; i++) {
         double sid = face_sid(b, order[i]);
         const char *t = sid >= 0 ? tx->wall(sid, tx->ctx) : NULL;
@@ -231,6 +233,28 @@ static const char *box_wall(const tge_textures *tx, const box_t *b, double nx, d
             return t;
     }
     return tx->wall_default;
+}
+
+static const char *box_wall(const tge_textures *tx, const box_t *b, double nx, double ny)
+{
+    return box_wall_face(tx, b, nx, ny, NULL);
+}
+
+/* Where along its face a wall's picture is at TGE point (x, y), going
+ * (dx, dy): TGE's faces start their pictures at the face's start (its
+ * box's corner); DOOM starts a line's at its first vertex, plus the side's
+ * x offset. The offset that carries the picture on across the lines a face
+ * was traced into (DOOM units). */
+static int face_offset(const box_t *b, int face, double x, double y, double dx, double dy)
+{
+    double co = cos(b->a), si = sin(b->a), ax, ay, start;
+    if (face == F_LEFT || face == F_RIGHT)
+        ax = -si, ay = co, start = -b->oy * b->h;      /* (along the box's y) */
+    else
+        ax = co, ay = si, start = -b->ox * b->w;       /* (along its x) */
+    double t = (x - b->x) * ax + (y - b->y) * ay - start;
+    long off = lrint((dx * ax + dy * ay >= 0 ? t : -t) * SCALE);
+    return (int)(((off % 1024) + 1024) % 1024);
 }
 
 /* The face of box b turned toward (nx, ny), and the order to try the
@@ -343,13 +367,28 @@ static int void_behind(const grid_t *g, const int *lab, int ax, int ay, int bx, 
     return 0;
 }
 
+/* box's wall texture seen from (nx, ny) (the default with no box); the
+ * first one a side takes is its anchor (box, face), for its x offset */
+static const char *wall_at(const tge_textures *tx, const box_t *boxes, int box, double nx, double ny,
+                           int anchor[2])
+{
+    if (box < 0)
+        return tx->wall_default;
+    int f;
+    const char *t = box_wall_face(tx, &boxes[box], nx, ny, &f);
+    if (anchor[0] < 0)
+        anchor[0] = box, anchor[1] = f;
+    return t;
+}
+
 static void line_textures(const tge_textures *tx, const grid_t *g, const int *lab,
                           const box_t *boxes, const sector_info *sec, const int *door_box,
                           int ax, int ay, int bx, int by, int front, int back, int special,
-                          const char *ft[3], const char *bt[3])
+                          const char *ft[3], const char *bt[3], int anchor[2][2])
 {
     for (int i = 0; i < 3; i++)
         ft[i] = bt[i] = "-";
+    anchor[0][0] = anchor[1][0] = -1;
     if (!tx) {
         if (back) {
             ft[0] = special ? "BIGDOOR2" : "STARTAN3";      /* (the door's face) */
@@ -383,7 +422,8 @@ static void line_textures(const tge_textures *tx, const grid_t *g, const int *la
             ft[2] = tx->wall_default;
         return;
     }
-#define WALL(box, sx, sy) ((box) >= 0 ? box_wall(tx, &boxes[box], (sx), (sy)) : tx->wall_default)
+    /* (each side's picture's box and face: the first it takes) */
+#define WALL(box, sx, sy) wall_at(tx, boxes, (box), (sx), (sy), anchor[(sx) == nx && (sy) == ny ? 0 : 1])
     if (!back) {
         int b = g->floorbox[cb] >= 0 && g->floor[cb] > NEG ? g->floorbox[cb] : g->ceilbox[cb];
         ft[2] = WALL(b, nx, ny);
@@ -1089,10 +1129,26 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
                             put16(&LD, nsides);
                             /* the textures: upper, lower, middle, per side */
                             const char *ft[3], *bt[3];
+                            int anchor[2][2];
                             line_textures(tx, &g, lab, boxes, sec, door_box,
                                           p.x[prevk], p.y[prevk], p.x[k], p.y[k],
-                                          front, back, special, ft, bt);
-                            put16(&SD, 0);
+                                          front, back, special, ft, bt, anchor);
+                            /* the sides' x offsets: their pictures carried
+                             * on along their faces (the line's ends in TGE's
+                             * units, from where they were put) */
+                            int off[2] = { 0, 0 };
+                            {
+                                const uint8_t *q1 = V.d + (size_t)v1 * 4, *q2 = V.d + (size_t)v2 * 4;
+                                double x1 = (int16_t)(q1[0] | q1[1] << 8) / (double)SCALE,
+                                       y1 = -(int16_t)(q1[2] | q1[3] << 8) / (double)SCALE,
+                                       x2 = (int16_t)(q2[0] | q2[1] << 8) / (double)SCALE,
+                                       y2 = -(int16_t)(q2[2] | q2[3] << 8) / (double)SCALE;
+                                if (anchor[0][0] >= 0 && !special)
+                                    off[0] = face_offset(&boxes[anchor[0][0]], anchor[0][1], x1, y1, x2 - x1, y2 - y1);
+                                if (anchor[1][0] >= 0 && !special)
+                                    off[1] = face_offset(&boxes[anchor[1][0]], anchor[1][1], x2, y2, x1 - x2, y1 - y2);
+                            }
+                            put16(&SD, off[0]);
                             put16(&SD, 0);
                             if (back) {
                                 put16(&LD, nsides + 1);
@@ -1100,7 +1156,7 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
                                 put8s(&SD, ft[1]);
                                 put8s(&SD, "-");
                                 put16(&SD, front - 1);
-                                put16(&SD, 0);
+                                put16(&SD, off[1]);
                                 put16(&SD, 0);
                                 put8s(&SD, bt[0]);
                                 put8s(&SD, bt[1]);
