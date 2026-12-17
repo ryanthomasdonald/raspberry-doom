@@ -29,6 +29,7 @@ typedef struct {
     int decals, decals_skipped;     /* the art on the walls: placed, not */
     int objects, things_skipped;    /* the objects: placed, not */
     int exits;                      /* exit switches */
+    int glass;                      /* see-through panes */
 } tge_map;
 
 /* Textures: the names for a face's Construct 3 object type (its sid), or
@@ -43,6 +44,9 @@ typedef struct {
      * floor (DOOM units); what: TGE's word for it ("cheese"...; "" for
      * decoration). -1: none. NULL: no objects */
     int (*thing)(double sid, int w, int h, int dz, const char *what, void *ctx);
+    /* glass: a see-through texture of the face's picture at w x h (DOOM
+     * units) if the face is glass, else NULL. NULL: glass is a wall */
+    const char *(*glass)(double sid, int w, int h, void *ctx);
     void *ctx;
     const char *wall_default, *flat_default;
 } tge_textures;

@@ -294,6 +294,48 @@ static const char *decal_name(double sid, int w, int h, void *ctx)
     return tn;
 }
 
+/* TGE's glass (its panes and glass doors): a texture of the picture
+ * tiled at 2x over w x h, see-through where it's clear. (w < 1: only
+ * whether the face is glass.) */
+static const char *glass_name(double sid, int w, int h, void *ctx)
+{
+    (void)ctx;
+    int i = type_of(sid);
+    if (i < 0 || !pics[i].img.rgba
+        || (strcmp(tge_types[i].name, "Glass") && strcmp(tge_types[i].name, "DoorGlass")))
+        return NULL;
+    if (w < 1)
+        return "";
+    if (h < 1 || w > 2048 || h > 382)
+        return NULL;
+    static char names[100][9];
+    static int n;
+    if (n == 100)
+        return NULL;
+    char *tn = names[n], pn[9];
+    snprintf(tn, 9, "GLASS%02d", n);
+    snprintf(pn, 9, "QGLASS%02d", n);
+    n++;
+    const image *im = &pics[i].img;
+    int tw = im->w * SCALE, th = im->h * SCALE;
+    uint8_t *m0, *t0 = art_index_to(im->rgba, im->w, im->h, tw, th, &m0);
+    uint8_t *ix = malloc((size_t)w * h), *mask = malloc((size_t)w * h);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            size_t k = (size_t)(y % th) * tw + x % tw;
+            ix[(size_t)y * w + x] = t0[k];
+            mask[(size_t)y * w + x] = m0[k];
+        }
+    free(t0);
+    free(m0);
+    size_t plen;
+    uint8_t *pd = art_patch(ix, mask, w, h, 0, 0, &plen);
+    free(ix);
+    free(mask);
+    add_texture(tn, pn, pd, plen, w, h, pow2_at_least(w));
+    return tn;
+}
+
 /* ---- the objects: things of DEHEXTRA's spare numbers, a sprite frame
  * each (SP00A0, SP00B0...: DEHEXTRA's spare sprites) ---- */
 
@@ -488,7 +530,7 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
         "# DOOM: The Gallery Experience's objects (rdoom-tge)\n"
         "Doom version = 19\nPatch format = 6\n\n";
     ob_put(&deh, head, sizeof(head) - 1);
-    tge_textures tx = { .wall = wall_name, .flat = flat_name, .decal = decal_name,
+    tge_textures tx = { .wall = wall_name, .flat = flat_name, .decal = decal_name, .glass = glass_name,
                         .thing = thing_type };
     int iwall = -1;
     for (int i = 0; i < TGE_NTYPES; i++)
@@ -617,6 +659,10 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
              "    endgame = true\n"
              "}\n", iwall >= 0 ? pics[iwall].flat : "FLOOR4_8");
     w[nw++] = L("UMAPINFO", umapinfo, strlen(umapinfo));
+    /* the rules: MBF21's (Boom's see-through glass, and what the gallery
+     * may use next); DOOM looks only at add-ons' maps for them */
+    static const char complvl[] = "mbf21";
+    w[nw++] = L("COMPLVL", (uint8_t *)complvl, strlen(complvl));
     for (int k = 0; k < npatches; k++)
         w[nw++] = patches[k];
     w[nw++] = L("E1M1", NULL, 0);
@@ -633,8 +679,9 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
     w[nw++] = L("D_E1M1", ogg, olen);
     int rc = write_wad(out, "IWAD", w, nw);
     printf("rdoom-tge: %d textures (%d pictures on walls; %d not placed), %d flats, "
-           "%d objects (%d kinds; %d not placed), %d exit\n",
-           ntexout, m->decals, m->decals_skipped, nflats, m->objects, nobjs, m->things_skipped, m->exits);
+           "%d objects (%d kinds; %d not placed), %d exit, %d panes of glass\n",
+           ntexout, m->decals, m->decals_skipped, nflats, m->objects, nobjs, m->things_skipped, m->exits,
+           m->glass);
     free(w);
     free(l);
     return rc;

@@ -204,6 +204,17 @@ static double face_sid(const box_t *b, int f)
     return b->face[f];
 }
 
+/* a box's glass face (TGE's see-through panes): its sid, or -1 */
+static double glass_sid(const tge_textures *tx, const box_t *b)
+{
+    if (!tx || !tx->glass)
+        return -1;
+    for (int f = 0; f < 6; f++)
+        if (b->face[f] >= 0 && tx->glass(b->face[f], 0, 0, tx->ctx))
+            return b->face[f];
+    return -1;
+}
+
 /* The wall texture of box b seen from direction (nx, ny) (grid/TGE
  * coordinates, pointing from the box to the viewer): its face turned that
  * way, else another side face it has. */
@@ -553,8 +564,8 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
     box_t **walls = malloc(sizeof(box_t *) * (size_t)nb);
     int nw = 0;
     for (int i = 0; i < nb; i++)
-        if (boxes[i].layer == L_WALLS)
-            walls[nw++] = &boxes[i];
+        if (boxes[i].layer == L_WALLS && glass_sid(tx, &boxes[i]) < 0)
+            walls[nw++] = &boxes[i];     /* (glass: a line of its own, below) */
     qsort(walls, (size_t)nw, sizeof(*walls), cmp_z0);
     for (int k = 0; k < nw; k++) {
         int i = (int)(walls[k] - boxes);
@@ -974,6 +985,80 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
     }
     out->decals = ndecals;
     out->decals_skipped = nskipped;
+
+    /* the glass (walls with a glass face; the doors' little windows move
+     * with their doors, so stay part of them): a line down the middle of the
+     * pane, in the sector around it, that blocks; the pane's picture its
+     * middle texture on both sides, at the pane's height, see-through
+     * (Boom's 260) */
+    int nglass = 0;
+    for (int i = 0; i < nb; i++) {
+        const box_t *b = &boxes[i];
+        double sid = b->layer == L_WALLS ? glass_sid(tx, b) : -1;
+        if (sid < 0)
+            continue;
+        double u0 = -b->ox * b->w, u1 = (1 - b->ox) * b->w;
+        double w0 = -b->oy * b->h, w1 = (1 - b->oy) * b->h;
+        double a[2], e[2];
+        if (b->w >= b->h)
+            a[0] = u0, e[0] = u1, a[1] = e[1] = (w0 + w1) / 2;
+        else
+            a[1] = w0, e[1] = w1, a[0] = e[0] = (u0 + u1) / 2;
+        double co = cos(b->a), si = sin(b->a);
+        double A[2] = { b->x + a[0] * co - a[1] * si, b->y + a[0] * si + a[1] * co };
+        double E[2] = { b->x + e[0] * co - e[1] * si, b->y + e[0] * si + e[1] * co };
+        double len = hypot(E[0] - A[0], E[1] - A[1]), zh = b->z1 - b->z0;
+        if (len < 1 || zh < 1)
+            continue;
+        double n[2] = { -(E[1] - A[1]) / len, (E[0] - A[0]) / len };
+        /* the sector: the same on both sides, all along it */
+        int s = 0, ok = 1;
+        for (int k = 0; k < 6 && ok; k++) {
+            double f2 = k % 3 == 0 ? 0.02 : k % 3 == 1 ? 0.5 : 0.98, side = k < 3 ? 1.5 : -1.5;
+            double x = A[0] + (E[0] - A[0]) * f2 + n[0] * side;
+            double y = A[1] + (E[1] - A[1]) * f2 + n[1] * side;
+            int cx = (int)floor(x) - g.x0, cy = (int)floor(y) - g.y0;
+            int got = cx < 0 || cy < 0 || cx >= g.W || cy >= g.H ? 0 : lab[cy * g.W + cx];
+            if (!got)
+                ok = 0;
+            else if (!s)
+                s = got;
+            else if (got != s) {
+                const cellkey_t *k0 = &sec[s - 1].k, *k1 = &sec[got - 1].k;
+                ok = k0->floor == k1->floor && k0->ceil == k1->ceil && !k0->door && !k1->door;
+            }
+        }
+        const char *tex = ok && s ? tx->glass(sid, (int)lrint(len * SCALE), (int)lrint(zh * SCALE), tx->ctx)
+                                  : NULL;
+        if (!tex) {
+            fprintf(stderr, "rdoom-tge: a pane of glass at (%.0f, %.0f) not placed\n", b->x, b->y);
+            continue;
+        }
+        put16(&V, (int)lrint(A[0] * SCALE));
+        put16(&V, (int)lrint(-A[1] * SCALE));
+        put16(&V, (int)lrint(E[0] * SCALE));
+        put16(&V, (int)lrint(-E[1] * SCALE));
+        put16(&LD, nverts);
+        put16(&LD, nverts + 1);
+        nverts += 2;
+        put16(&LD, 1 | 4);                  /* blocks; two-sided */
+        put16(&LD, 260);                    /* see-through (Boom) */
+        put16(&LD, 0);
+        put16(&LD, nsides);
+        put16(&LD, nsides + 1);
+        for (int k = 0; k < 2; k++) {
+            put16(&SD, 0);
+            put16(&SD, (int)lrint(b->z1 * SCALE) - sec[s - 1].k.ceil);
+            put8s(&SD, "-");
+            put8s(&SD, "-");
+            put8s(&SD, tex);
+            put16(&SD, s - 1);
+        }
+        nsides += 2;
+        nlines++;
+        nglass++;
+    }
+    out->glass = nglass;
 
     /* the objects (the "Billboard" boxes: a picture always turned to the
      * viewer, as DOOM's sprites are): things, on the floor of the sector
