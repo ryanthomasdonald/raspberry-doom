@@ -833,9 +833,12 @@ Experience as a native add-on; and polish.
      are put back on the edges of TGE's boxes (the crossing of two near
      edges at a corner, else the near edge running their way) before
      straightening, so staircases and short chains come out straight
-     (lines 2190 to 1145). Left: texture alignment (walls, floors,
-     ceilings: the Egyptian room's ceiling lights), objects' solidity,
-     TGE's title and menu art.
+     (lines 2190 to 1145). Textures start where TGE's do: a square box's
+     flat shifted to its corner (a copy per shift, patterned flats up to
+     256 square only: the Egyptian room's ceiling lights), and each wall
+     side's x offset carried on along its face. Left: rotated boxes'
+     flats (DOOM's don't turn), walls' vertical alignment (TGE's
+     z-tiling factor), objects' solidity, TGE's title and menu art.
 6. Boom loose ends: demo insurance, recording Boom-format demos.
 7. Slime trails at linedef-shared points (PrBoom+'s rule, demos exact).
 8. The ThreadSanitizer report (v1.4.0), if seen again.

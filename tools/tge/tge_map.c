@@ -598,6 +598,13 @@ typedef struct {
     size_t cap;
 } vmap;
 
+/* ...and DOOM position -> index: two grid points snapped to one spot are
+ * one vertex (else a line of no length between them, which DOOM's node
+ * builder can't take) */
+#define POSCAP (1 << 18)
+static int64_t *pos_key;
+static int *pos_val;
+
 static int vmap_get(vmap *m, int64_t k, int make, int *count, buf *out, int wx, int wy)
 {
     size_t h = (size_t)(k * 0x9e3779b97f4a7c15ull) & (m->cap - 1);
@@ -607,8 +614,15 @@ static int vmap_get(vmap *m, int64_t k, int make, int *count, buf *out, int wx, 
         return m->val[h];
     if (!make)
         return -1;
+    int64_t pk = ((int64_t)(uint16_t)wx << 16) | (uint16_t)wy;
+    size_t q = (size_t)(pk * 0x9e3779b97f4a7c15ull) & (POSCAP - 1);
+    while (pos_key[q] != -1 && pos_key[q] != pk)
+        q = (q + 1) & (POSCAP - 1);
     m->key[h] = k;
-    m->val[h] = (*count)++;
+    if (pos_key[q] == pk)
+        return m->val[h] = pos_val[q];
+    pos_key[q] = pk;
+    pos_val[q] = m->val[h] = (*count)++;
     put16(out, wx);
     put16(out, wy);
     return m->val[h];
@@ -983,6 +997,9 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
     int nverts = 0, nlines = 0, nsides = 0, ndoorlines = 0;
     int borders[64], nborders = 0, nborderlines = 0;   /* (the sky's border sectors) */
     poly p = { 0 };
+    pos_key = malloc(sizeof(int64_t) * POSCAP);
+    pos_val = malloc(sizeof(int) * POSCAP);
+    memset(pos_key, 0xff, sizeof(int64_t) * POSCAP);
     edges_t E;
     edges_build(&E, boxes, nb, g.x0, g.y0, g.W, g.H);
 
@@ -1470,6 +1487,8 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
     free(p.sx);
     free(p.sy);
     edges_free(&E);
+    free(pos_key);
+    free(pos_val);
     free(vm.key);
     free(vm.val);
     free(bg.vseen);
