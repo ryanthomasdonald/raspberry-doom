@@ -2531,6 +2531,13 @@ int             levelFragLimitCount; // Ty 03/18/98 Added -frags support
 static line_t**	seethrudoors;
 static int	numseethrudoors;
 
+// (for r_interp.c: drawn between tics like scrolling walls)
+line_t** P_SeeThruDoors_List (int* n)
+{
+    *n = numseethrudoors;
+    return seethrudoors;
+}
+
 dboolean EV_SeeThruDoor (line_t* line, mobj_t* thing)
 {
     if (!thing->player || !(line->flags & ML_BLOCKING))

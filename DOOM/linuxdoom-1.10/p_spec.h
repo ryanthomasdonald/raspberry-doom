@@ -57,6 +57,7 @@ extern	int	levelTimeCount;
 // other port's.)
 #define SEETHRUDOOR	8000
 dboolean EV_SeeThruDoor (line_t* line, mobj_t* thing);
+line_t** P_SeeThruDoors_List (int* n);
 
 // p_plats
 

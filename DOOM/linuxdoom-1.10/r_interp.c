@@ -248,6 +248,19 @@ void R_InterpSnapshot (void)
     scrollserial++;
     numscrolled = 0;
 
+    // see-through doors on their way up (p_spec.c): their sides, as
+    // scrolling walls
+    {
+	int	n, k, j;
+	line_t**	l = P_SeeThruDoors_List (&n);
+
+	for (k = 0 ; k < n ; k++)
+	    if (!(l[k]->flags & ML_BLOCKING))
+		for (j = 0 ; j < 2 ; j++)
+		    if (l[k]->sidenum[j] != -1 && sides[l[k]->sidenum[j]].midtexture)
+			AddScrolled (sc_side, l[k]->sidenum[j]);
+    }
+
     for (th = thinkercap.next ; th != &thinkercap ; th = th->next)
     {
 	if (th->function.acp1 == (actionf_p1) T_Scroll)
