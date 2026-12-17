@@ -269,7 +269,12 @@ static const char *box_flat(const tge_textures *tx, const box_t *b, int top)
                      F_LEFT, F_RIGHT, F_TOP, F_BOTTOM };
     for (int i = 0; i < 6; i++) {
         double sid = face_sid(b, order[i]);
-        const char *t = sid >= 0 ? tx->flat(sid, tx->ctx) : NULL;
+        /* (its picture from the box's corner, when the box is square to
+         * the world: DOOM's flats don't turn) */
+        const char *t = sid < 0 ? NULL
+            : tx->flat_at && fabs(sin(b->a)) < 1e-6 && cos(b->a) > 0
+            ? tx->flat_at(sid, b->x - b->ox * b->w, b->y - b->oy * b->h, tx->ctx)
+            : tx->flat(sid, tx->ctx);
         if (t)
             return t;
     }

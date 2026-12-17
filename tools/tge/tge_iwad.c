@@ -57,6 +57,48 @@ static const char *flat_name(double sid, void *ctx)
     return pics[i].flat;
 }
 
+/* the size of type i's flat: square, a power of two (64 to 1024), at 2x */
+static int flat_size(int i)
+{
+    const image *im = &pics[i].img;
+    int S = 1;
+    while (S < (im->w > im->h ? im->w : im->h) * SCALE)
+        S <<= 1;
+    return S < 64 ? 64 : S > 1024 ? 1024 : S;
+}
+
+/* A flat whose picture starts at TGE's (ax, ay), as TGE's box faces start
+ * theirs at the box's corner (DOOM's flats all start at 0, 0): the flat
+ * shifted, a copy per shift (made with the rest, below) */
+static struct { int type, dx, dy; char name[9]; } shifted[256];
+static int nshifted;
+
+static const char *flat_at(double sid, double ax, double ay, void *ctx)
+{
+    const char *base = flat_name(sid, ctx);
+    if (!base)
+        return NULL;
+    int i = type_of(sid), S = flat_size(i);
+    /* (only the patterned ones, up to 256 square: the big ones are TGE's
+     * plain grounds, where nothing shows the shift, at up to a megabyte
+     * a copy) */
+    if (S > 256)
+        return base;
+    /* (DOOM's flats: column x, row -y; ours are 2 DOOM units a TGE unit,
+     * y down) */
+    int dx = (int)(((long)lrint(ax * SCALE) % S + S) % S), dy = (int)(((long)lrint(ay * SCALE) % S + S) % S);
+    if (!dx && !dy)
+        return base;
+    for (int k = 0; k < nshifted; k++)
+        if (shifted[k].type == i && shifted[k].dx == dx && shifted[k].dy == dy)
+            return shifted[k].name;
+    if (nshifted == 256)
+        return base;
+    shifted[nshifted].type = i, shifted[nshifted].dx = dx, shifted[nshifted].dy = dy;
+    snprintf(shifted[nshifted].name, 9, "FTGE%03u", (unsigned)nshifted % 1000);
+    return shifted[nshifted++].name;
+}
+
 /* ---- names: 8 characters, not one DOOM's lumps or textures have ---- */
 
 static char (*taken)[9];
@@ -596,7 +638,7 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
         "# DOOM: The Gallery Experience's objects (rdoom-tge)\n"
         "Doom version = 19\nPatch format = 6\n\n";
     ob_put(&deh, head, sizeof(head) - 1);
-    tge_textures tx = { .wall = wall_name, .flat = flat_name, .decal = decal_name, .glass = glass_name,
+    tge_textures tx = { .wall = wall_name, .flat = flat_name, .decal = decal_name, .glass = glass_name, .flat_at = flat_at,
                         .door = door_name,
                         .thing = thing_type };
     int iwall = -1;
@@ -611,7 +653,7 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
     /* 6. the textures and flats it uses, and the sky */
     obuf T = { 0 }, P = { 0 };
     int npat = npat_base;
-    lump *flats = malloc(sizeof(lump) * TGE_NTYPES);
+    lump *flats = malloc(sizeof(lump) * (TGE_NTYPES + 256));
     int nflats = 0;
     int sky = -1;
     for (int i = 0; i < TGE_NTYPES; i++)
@@ -682,10 +724,19 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
         }
         if (pics[i].used_flat && !is_sky) {
             /* a flat: square, a power of two (64 to 1024), at 2x */
-            int S = pow2_at_least((im->w > im->h ? im->w : im->h) * SCALE);
-            S = S < 64 ? 64 : S > 1024 ? 1024 : S;
+            int S = flat_size(i);
             uint8_t *fx = art_index_to(im->rgba, im->w, im->h, S, S, NULL);
             flats[nflats++] = L(pics[i].flat, fx, (size_t)S * S);
+            /* ...and its shifted copies */
+            for (int k = 0; k < nshifted; k++) {
+                if (shifted[k].type != i)
+                    continue;
+                uint8_t *sx = malloc((size_t)S * S);
+                for (int y = 0; y < S; y++)
+                    for (int x = 0; x < S; x++)
+                        sx[(size_t)((y + shifted[k].dy) % S) * S + (x + shifted[k].dx) % S] = fx[(size_t)y * S + x];
+                flats[nflats++] = L(shifted[k].name, sx, (size_t)S * S);
+            }
         }
     }
     /* TEXTURE1: DOOM's (less its SKY1), then ours */

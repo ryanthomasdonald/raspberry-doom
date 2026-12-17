@@ -38,6 +38,9 @@ typedef struct {
 typedef struct {
     const char *(*wall)(double sid, void *ctx);
     const char *(*flat)(double sid, void *ctx);
+    /* ...a flat whose picture starts at TGE's (ax, ay) (a box's corner),
+     * else NULL; NULL: flats start where DOOM's do */
+    const char *(*flat_at)(double sid, double ax, double ay, void *ctx);
     /* the art on a wall: a texture of the face's picture at w x h (DOOM
      * units), or NULL; NULL: no art */
     const char *(*decal)(double sid, int w, int h, void *ctx);
