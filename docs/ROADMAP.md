@@ -844,9 +844,15 @@ Experience as a native add-on; and polish.
      still); TGE's collision boxes as invisible solid things (31: the
      statues', posts' and pots' footprints); each door one sector (its
      pieces, apart, kept it shut: DOOM opens a door to the lowest ceiling
-     round it; the final door among them); open-air ceilings as low as
-     their neighbours' floors allow (no towers over roofed doorways).
-     Left: a notch or two where neighbouring edges snapped apart, rotated
+     round it; the final door among them). Tried and taken out: open-air
+     ceilings brought down to their neighbours' floors (to lose the tower
+     over the courtyard's roofed doorway): DOOM cuts what's seen past a
+     sky sector at its ceiling, so the views out of windows went flat.
+     Then: a chain snaps only to the edges of boxes that shape what
+     differs either side of it (a floor's edge was drawn to a ceiling
+     box's crossing it: the graves' stage); windowed doors block until
+     the player fits under them (8001 while rising). Left: the tower over
+     the courtyard's doorway, rotated
      boxes' flats (DOOM's don't turn), walls' vertical alignment (TGE's
      z-tiling factor), TGE's title and menu art.
 6. Boom loose ends: demo insurance, recording Boom-format demos.

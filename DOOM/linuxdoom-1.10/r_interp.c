@@ -255,7 +255,7 @@ void R_InterpSnapshot (void)
 	line_t**	l = P_SeeThruDoors_List (&n);
 
 	for (k = 0 ; k < n ; k++)
-	    if (!(l[k]->flags & ML_BLOCKING))
+	    if (P_SeeThruDoorMoving (l[k]))
 		for (j = 0 ; j < 2 ; j++)
 		    if (l[k]->sidenum[j] != -1 && sides[l[k]->sidenum[j]].midtexture)
 			AddScrolled (sc_side, l[k]->sidenum[j]);

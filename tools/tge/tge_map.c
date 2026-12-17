@@ -4,7 +4,6 @@
  */
 #include "tge_map.h"
 
-#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -670,7 +669,12 @@ static int vmap_get(vmap *m, int64_t k, int make, int *count, buf *out, int wx, 
 
 typedef struct {
     double ax, ay, ux, uy, len;  /* grid coordinates; unit direction */
+    int cls;                     /* what its box shapes: 1 floors, 2 ceilings */
 } edge_t;
+
+/* the edges a chain may snap to: those of boxes shaping what differs either
+ * side of it (a floor's edge isn't drawn to a ceiling box crossing it) */
+static int snap_mask = 3;
 
 typedef struct {
     edge_t *e;
@@ -691,7 +695,9 @@ static void edges_build(edges_t *E, const box_t *boxes, int nb, int x0, int y0, 
             double len = hypot(bx - ax, by - ay);
             if (len < 1)
                 continue;
-            E->e[E->ne++] = (edge_t){ ax, ay, (bx - ax) / len, (by - ay) / len, len };
+            int L = boxes[i].layer;
+            int cls = L == L_FLOOR || L == L_OBJECTS ? 1 : L == L_CEILING ? 2 : 3;
+            E->e[E->ne++] = (edge_t){ ax, ay, (bx - ax) / len, (by - ay) / len, len, cls };
         }
     }
     E->bs = 8;
@@ -748,6 +754,8 @@ static void snap_point(const edges_t *E, double x, double y, double dx, double d
     int b = bj * E->bw + bi, near[64], nn = 0;
     for (int q = E->start[b]; q < E->start[b + 1] && nn < 64; q++) {
         const edge_t *e = &E->e[E->list[q]];
+        if (!(e->cls & snap_mask))
+            continue;
         double t = (x - e->ax) * e->ux + (y - e->ay) * e->uy;
         if (t < -SNAP_CORNER || t > e->len + SNAP_CORNER)
             continue;
@@ -1142,6 +1150,14 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
                     int left = right == a ? b : a;
                     if (p.n < 2)
                         continue;
+                    /* (what differs either side: floors, ceilings or both) */
+                    snap_mask = 3;
+                    if (right && left && !sec[right - 1].k.door && !sec[left - 1].k.door) {
+                        const cellkey_t *kr = &sec[right - 1].k, *kl = &sec[left - 1].k;
+                        int m = (kr->floor != kl->floor || kr->ftex != kl->ftex ? 1 : 0)
+                              | (kr->ceil != kl->ceil || kr->ctex != kl->ctex ? 2 : 0);
+                        snap_mask = m ? m : 3;
+                    }
                     snap_chain(&E, &p);
                     /* straighten (a loop: at its farthest point too) */
                     uint8_t *keep = calloc((size_t)p.n, 1);
@@ -1575,48 +1591,6 @@ int tge_build_map(const jnode *level, const tge_textures *tx, tge_map *out)
             }
         }
         free(cb);
-    }
-
-    /* open-air ceilings: as low as the tops round them allow. DOOM draws a
-     * wall from a lower ceiling up to its sky neighbour's (TGE's sky is
-     * high: a tower over every roofed doorway into a courtyard); the sky
-     * itself looks the same at any height. Each a sky sector's ceiling: 2
-     * over the highest of its neighbours' floors (or a door's top), and at
-     * least 64 over its own floor */
-    if (tx) {
-        int *top = malloc(sizeof(int) * (size_t)(nsec ? nsec : 1));
-        for (int i = 0; i < nsec; i++)
-            top[i] = INT_MIN;
-        for (size_t o = 0; o + 14 <= LD.n; o += 14) {
-            int s1 = LD.d[o + 10] | LD.d[o + 11] << 8, s2 = LD.d[o + 12] | LD.d[o + 13] << 8;
-            if (s2 == 0xffff)
-                continue;
-            int a = SD.d[(size_t)s1 * 30 + 28] | SD.d[(size_t)s1 * 30 + 29] << 8;
-            int b = SD.d[(size_t)s2 * 30 + 28] | SD.d[(size_t)s2 * 30 + 29] << 8;
-            if (a == b)
-                continue;
-            for (int q = 0; q < 2; q++) {
-                int x = q ? b : a, y = q ? a : b;
-                /* (a neighbour's floor, and some: its walls' tops, cut by
-                 * the sky else, and a line shut by a floor at the sky's
-                 * height leaves a band undrawn over it; a door's top, as DOOM opens a door to the lowest
-                 * ceiling round it; not a roofed neighbour's ceiling: the
-                 * sky is drawn over it) */
-                const cellkey_t *ky = &sec[y].k;
-                int t = ky->door ? ky->ceil + 4 : ky->floor + 2;
-                if (t > top[x])
-                    top[x] = t;
-            }
-        }
-        for (int i = 0; i < nsec; i++) {
-            cellkey_t *k = &sec[i].k;
-            if (k->ctex != -2 || k->door || k->ceil <= k->floor)
-                continue;           /* (not open-air; a border: of no height) */
-            int c = top[i] > k->floor + 64 ? top[i] : k->floor + 64;
-            if (c < k->ceil)
-                k->ceil = c;
-        }
-        free(top);
     }
 
     /* the sectors */

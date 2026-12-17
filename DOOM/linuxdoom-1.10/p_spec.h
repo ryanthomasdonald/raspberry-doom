@@ -52,12 +52,14 @@ extern	int	levelTimeCount;
 
 // RDOOM: a see-through door (DOOM: The Gallery Experience's doors with a
 // window): a blocking two-sided line whose middle texture is the door,
-// clear where its window is. Used from either side, it stops blocking and
-// slides up out of sight. (A number below Boom's generalized types, no
-// other port's.)
+// clear where its window is. Used from either side, it slides up out of
+// sight, and stops blocking once the player fits under it. (Numbers below
+// Boom's generalized types, no other port's.)
 #define SEETHRUDOOR	8000
+#define SEETHRUDOOR_OPENING	8001	// (used: rising)
 dboolean EV_SeeThruDoor (line_t* line, mobj_t* thing);
 line_t** P_SeeThruDoors_List (int* n);
+dboolean P_SeeThruDoorMoving (const line_t* l);
 
 // p_plats
 
