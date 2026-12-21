@@ -683,7 +683,7 @@ title screen), which dips into the 50s in its big fights at High detail
 sketch of that release, the last before multiplayer; to be discussed as
 v1.8.0 nears release).
 
-## v1.9.0: MBF, MBF21, music and the Gallery
+## v1.9.0: MBF, MBF21, music and the whole card
 
 **Goal** (the user's plan, after v1.8.0): the last release before LAN
 play. MBF and MBF21 add-ons play; music in MP3 and OGG; DOOM: The Gallery
@@ -906,7 +906,18 @@ Experience as a native add-on; and polish.
       sight tables...); a sight table built on the Pi (TGE's); the image
       written again (Raspberry Pi Imager): all of it found again, the new
       table too. Not tried on hardware: a power cut while saving (the
-      dirty check, tested on loop devices), a card under 1.1 GB, the Pi 5.
+      dirty check, tested on loop devices), a card under 1.1 GB.
+    - **Confirmed on the Pi 5** (the user, v1.8.0-54, 64 GB card): the
+      image written, RDOOMDATA made; the Pi 4 card's data (WADs, saves,
+      sight tables) copied over and all found and used.
+
+**The Pi 5, measured** (the user, v1.8.0-54, 1920x1200, High detail, 2.5x3
+blended): Eviternity II's "FPS dip" save holds a locked 60 both direct
+(render 7.4 ms, scale 4.9 ms, worst frame 17.9 ms, 43 °C) and buffered
+(render 8.4 ms, scale 6.2 ms, worst 16.7 ms, 46 °C), the CPU at 2.4 GHz,
+373 of 3,991 MB used. Ancient Aliens' demos, unbuffered: render at most
+3.9 ms. Screen melts smooth in every video setting. Most of v1.3-v1.9's
+speed work was for the Pi 4.
 
 **Moved to v2.x.x**: a faster REJECT builder for huge maps (finer work
 per map for many threads). Building the tables on a computer already
@@ -987,6 +998,12 @@ committed).
   RDOOMDATA (v1.9.0), writing the image from a computer already keeps it.
 
 ## Settled
+
+- **The performance goal is the Pi 4** (the user's call, v1.9.0): a
+  locked 60 FPS on a Pi 4 at 1.5 GHz (the user's board doesn't take
+  `arm_boost`'s 1.8). What holds there holds on the Pi 5 with room to
+  spare (see v1.9.0's measurements), so the Pi 5 gets a smoke test per
+  release rather than deep testing.
 
 - Boot time: fast enough, no further work.
 - Reverb amount: checked on the Pi at several levels; 50% stays the
