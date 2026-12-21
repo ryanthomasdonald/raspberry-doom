@@ -818,7 +818,8 @@ int tge_iwad(const zip_t *z, const jnode *level, const uint8_t *ogg, size_t olen
                 w[nw++] = flats[k];
         if (lump_is(&l[i], "S_END"))
             for (int k = 0; k < nobjs; k++)
-                w[nw++] = sprites[k];
+                if (objs[k].sid != -2)      /* (colliders have no sprite) */
+                    w[nw++] = sprites[k];
         w[nw++] = l[i];
     }
     w[nw++] = L("DEHACKED", deh.d, deh.n);
