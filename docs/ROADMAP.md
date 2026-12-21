@@ -973,7 +973,12 @@ no Asyncify.
    already chosen is kept): song by song it and the SC-55 v1.2b differ
    either way (-7 to +10 LU over Ultimate DOOM's 32 songs), but its
    loudest passages ran 3.6 dB above the SC-55's; the user's call, after
-   hearing Ultimate DOOM with the SC-55 in the browser: no SharedArrayBuffer, so an AudioWorklet can't call ra_mix
+   hearing Ultimate DOOM with the SC-55 in the browser. And its reverb:
+   the SC-55 builds a 50% send into nearly every instrument, TimGM6mb ~9%,
+   so it sounded much drier; for it CC 91 now reaches 150% (a default
+   modulator: ~56% at CC 40, like the SC-55). Loudest passages after
+   both: -8.8 LUFS against the SC-55's -8.7. For the Pi in v2.0.0 once
+   the user approves it by ear in the browser: no SharedArrayBuffer, so an AudioWorklet can't call ra_mix
    itself: the frame mixes a little ahead and posts blocks to it (some
    50-80 ms of latency). Started by the first click. Music: OPL (an OPL
    emulator and the WAD's GENMIDI: tiny, the DOS game's sound) by

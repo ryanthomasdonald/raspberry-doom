@@ -26,4 +26,25 @@ static inline int sf_default_level(const char *name)
     return name && strcasecmp(name, SF_BUNDLED) == 0 ? SF_BUNDLED_LEVEL_DB : 0;
 }
 
+/*
+ * Reverb: how much a channel's reverb control (CC 91) sends to the
+ * reverb, in tenths of a percent at CC 127 (FluidSynth's default
+ * modulator: 200, i.e. 20%). The SC-55 v1.2b builds a 50% send into
+ * nearly every instrument (as a Sound Canvas sounds), TimGM6mb about 9%
+ * on average, so it sounds much drier under the same reverb. For it the
+ * control reaches 150%: at the usual CC 91 of 40 (music.c's GS reset)
+ * that's 47% on top of its own 9%, close to the SC-55's 56%. A default
+ * modulator, not a per-channel offset: it survives every "reset all
+ * controllers", and songs that set their own CC 91 still scale. Only
+ * music.c uses this (no setting).
+ */
+#define SF_REVERB_CC_DEFAULT 200
+#define SF_BUNDLED_REVERB_CC 1500
+
+static inline int sf_reverb_cc_amount(const char *name)
+{
+    return name && strcasecmp(name, SF_BUNDLED) == 0 ? SF_BUNDLED_REVERB_CC
+                                                     : SF_REVERB_CC_DEFAULT;
+}
+
 #endif
