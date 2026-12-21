@@ -953,7 +953,9 @@ no Asyncify.
    web backend; RDOOM_NONBLOCKING=1 for tests here) makes TryRunTics and
    the melt return rather than wait in classic mode. Demos in sync both
    ways, classic and smooth.
-2. **The web backend**: video as an 8-bit WebGL2 texture and the palette
+2. **The web backend** (first milestone **done**, `web-v1.0.0-mvp`: the
+   shareware in a browser at 60 FPS, keyboard and mouse; the user tried
+   it on their own computer): video as an 8-bit WebGL2 texture and the palette
    a 256x1 one, a shader looking up and scaling (the scaler's 4:3 stretch
    too); keys by KeyboardEvent.code turned into evdev codes (the key
    tables as they are), the mouse by Pointer Lock; data fetched into
@@ -961,7 +963,9 @@ no Asyncify.
    from sysinfo); no present thread, sight tables built ahead (in the
    package), never in the browser. First milestone: the shareware,
    silent.
-3. **Sound**: no SharedArrayBuffer, so an AudioWorklet can't call ra_mix
+3. **Sound** (effects **done**: `audio_web.c`, the Pi's mixer fed to an
+   AudioWorklet 60 ms ahead, at 44.1 kHz; music next, the user's call
+   to go in stages): no SharedArrayBuffer, so an AudioWorklet can't call ra_mix
    itself: the frame mixes a little ahead and posts blocks to it (some
    50-80 ms of latency). Started by the first click. Music: OPL (an OPL
    emulator and the WAD's GENMIDI: tiny, the DOS game's sound) by
