@@ -83,31 +83,23 @@ EM_JS(int, web_gl_init, (int w, int h), {
     gl.uniform1i(gl.getUniformLocation(prog, 'img'), 0);
     gl.uniform1i(gl.getUniformLocation(prog, 'pal'), 1);
     gl.bindVertexArray(gl.createVertexArray());
-    var g = { gl: gl, w: w, h: h, pal: new Uint8Array(1024), devW: 0, devH: 0 };
+    var g = { gl: gl, w: w, h: h, pal: new Uint8Array(1024), devW: 0, devH: 0, tick: 0 };
     Module['rdoomGL'] = g;
-    /* The canvas's size in real screen pixels. A page may magnify it with
-     * CSS zoom or transforms, which clientWidth doesn't count: the
-     * observer's device-pixel box is exact (Chrome, Firefox); elsewhere
-     * the rendered box times the pixel ratio. */
+    /* The canvas's size in real screen pixels: its box on screen times the
+     * pixel ratio. A page may magnify it with CSS zoom (the portfolio
+     * site does), which clientWidth leaves out and which Chromium's
+     * device-pixel observer box gets wrong (no pixel ratio under zoom);
+     * the on-screen box has both. Kept fresh by an observer for resizes,
+     * and checked every 64 frames (a zoom change needn't resize it). */
+    g.measure = function () {
+        var rc = canvas.getBoundingClientRect();
+        var dpr = window.devicePixelRatio || 1;
+        g.devW = Math.round(rc.width * dpr);
+        g.devH = Math.round(rc.height * dpr);
+    };
     if (window.ResizeObserver) {
-        g.observer = new ResizeObserver(function (entries) {
-            var e = entries[entries.length - 1];
-            var b = e.devicePixelContentBoxSize && e.devicePixelContentBoxSize[0];
-            if (b) {
-                g.devW = b.inlineSize;
-                g.devH = b.blockSize;
-            } else {
-                var rc = canvas.getBoundingClientRect();
-                var dpr = window.devicePixelRatio || 1;
-                g.devW = Math.round(rc.width * dpr);
-                g.devH = Math.round(rc.height * dpr);
-            }
-        });
-        try {
-            g.observer.observe(canvas, { box: 'device-pixel-content-box' });
-        } catch (e) {
-            g.observer.observe(canvas);
-        }
+        g.observer = new ResizeObserver(function () { g.measure(); });
+        g.observer.observe(canvas);
     }
     return 0;
 });
@@ -131,15 +123,11 @@ EM_JS(void, web_gl_present, (const uint8_t *src), {
     var gl = g.gl;
     var canvas = gl.canvas;
     /* the canvas's own pixels follow its size on the page */
-    var cw = g.devW, ch = g.devH;
-    if (!cw || !ch) {
-        var rc = canvas.getBoundingClientRect();
-        var dpr = window.devicePixelRatio || 1;
-        cw = Math.round(rc.width * dpr);
-        ch = Math.round(rc.height * dpr);
-    }
-    cw = Math.max(1, cw);
-    ch = Math.max(1, ch);
+    /* (a zoom or pixel-ratio change doesn't always resize the box: also
+     * check now and then) */
+    if (!g.devW || (++g.tick & 63) === 0)
+        g.measure();
+    var cw = Math.max(1, g.devW), ch = Math.max(1, g.devH);
     if (canvas.width !== cw || canvas.height !== ch) {
         canvas.width = cw;
         canvas.height = ch;
