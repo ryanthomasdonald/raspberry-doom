@@ -24,6 +24,7 @@
 static const char
 rcsid[] = "$Id: p_mobj.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 
+#include <stdlib.h>
 #include "i_system.h"
 #include "z_zone.h"
 #include "m_random.h"
@@ -176,7 +177,36 @@ void P_XYMovement (mobj_t* mo)
 	}
 	{
 	    // blocked move
-	    if (mo->player)
+	    // RDOOM: MBF's bouncers bounce off walls; so do things
+	    // sliding on ice (killough 8/11/98, 10/98)
+	    if (mbf_features && !(mo->flags & MF_MISSILE)
+		&& ((mo->flags & MF_BOUNCES)
+		    || (!player && blockline && variable_friction
+			&& mo->z <= mo->floorz && mo->friction > ORIG_FRICTION)))
+	    {
+		if (blockline)
+		{
+		    fixed_t r = ((blockline->dx >> FRACBITS) * mo->momx
+				 + (blockline->dy >> FRACBITS) * mo->momy)
+			/ ((blockline->dx >> FRACBITS) * (blockline->dx >> FRACBITS)
+			   + (blockline->dy >> FRACBITS) * (blockline->dy >> FRACBITS));
+		    fixed_t bx = FixedMul (r, blockline->dx);
+		    fixed_t by = FixedMul (r, blockline->dy);
+
+		    // reflect momentum away from the wall, slower under
+		    // gravity
+		    mo->momx = bx * 2 - mo->momx;
+		    mo->momy = by * 2 - mo->momy;
+		    if (!(mo->flags & MF_NOGRAVITY))
+		    {
+			mo->momx = (mo->momx + bx) / 2;
+			mo->momy = (mo->momy + by) / 2;
+		    }
+		}
+		else
+		    mo->momx = mo->momy = 0;
+	    }
+	    else if (mo->player)
 	    {	// try to slide along it
 		P_SlideMove (mo);
 	    }
@@ -317,6 +347,83 @@ void P_ZMovement (mobj_t* mo)
 {
     fixed_t	dist;
     fixed_t	delta;
+
+    // RDOOM: MBF's bouncers (killough 7/11/98, 8/9/98: the beta's BFG
+    // balls, grenades, mines) bounce off floors and ceilings
+    if (mbf_features && (mo->flags & MF_BOUNCES) && mo->momz)
+    {
+	mo->z += mo->momz;
+	if (mo->z <= mo->floorz)		// bounce off floors
+	{
+	    mo->z = mo->floorz;
+	    if (mo->momz < 0)
+	    {
+		mo->momz = -mo->momz;
+		if (!(mo->flags & MF_NOGRAVITY))	// bounce back with decay
+		{
+		    mo->momz = mo->flags & MF_FLOAT
+			? mo->flags & MF_DROPOFF
+			  ? FixedMul (mo->momz, (fixed_t) (FRACUNIT * .85))
+			  : FixedMul (mo->momz, (fixed_t) (FRACUNIT * .70))
+			: FixedMul (mo->momz, (fixed_t) (FRACUNIT * .45));
+		    // at rest below a certain speed
+		    if (abs (mo->momz) <= mo->info->mass * (GRAVITY * 4 / 256))
+			mo->momz = 0;
+		}
+		// touchy things explode on impact (killough 11/98)
+		if ((mo->flags & MF_TOUCHY) && (mo->intflags & MIF_ARMED)
+		    && mo->health > 0)
+		    P_DamageMobj (mo, NULL, NULL, mo->health);
+		else if ((mo->flags & MF_FLOAT) && P_Sentient (mo))
+		    goto floater;
+		return;
+	    }
+	}
+	else if (mo->z >= mo->ceilingz - mo->height)	// bounce off ceilings
+	{
+	    mo->z = mo->ceilingz - mo->height;
+	    if (mo->momz > 0)
+	    {
+		if (mo->subsector->sector->ceilingpic != skyflatnum)
+		    mo->momz = -mo->momz;	// always off a non-sky ceiling
+		else if (mo->flags & MF_MISSILE)
+		{
+		    P_RemoveMobj (mo);		// missiles don't bounce off skies
+		    return;
+		}
+		else if (mo->flags & MF_NOGRAVITY)
+		    mo->momz = -mo->momz;	// unless under gravity
+		if ((mo->flags & MF_FLOAT) && P_Sentient (mo))
+		    goto floater;
+		return;
+	    }
+	}
+	else
+	{
+	    if (!(mo->flags & MF_NOGRAVITY))	// free fall under gravity
+		mo->momz -= mo->info->mass * (GRAVITY / 256);
+	    if ((mo->flags & MF_FLOAT) && P_Sentient (mo))
+		goto floater;
+	    return;
+	}
+
+	// came to a stop
+	mo->momz = 0;
+	if (mo->flags & MF_MISSILE)
+	{
+	    if (ceilingline && ceilingline->backsector
+		&& ceilingline->backsector->ceilingpic == skyflatnum
+		&& mo->z > ceilingline->backsector->ceilingheight)
+	    {
+		P_RemoveMobj (mo);		// don't explode on skies
+		return;
+	    }
+	    P_ExplodeMissile (mo);
+	}
+	if ((mo->flags & MF_FLOAT) && P_Sentient (mo))
+	    goto floater;
+	return;
+    }
     
     // check for smooth step up
     if (mo->player && mo->z < mo->floorz)
@@ -327,9 +434,10 @@ void P_ZMovement (mobj_t* mo)
 	    = (VIEWHEIGHT - mo->player->viewheight)>>3;
     }
     
-    // adjust height
+        // adjust height
     mo->z += mo->momz;
-	
+
+  floater:
     if ( mo->flags & MF_FLOAT
 	 && mo->target)
     {
@@ -373,8 +481,13 @@ void P_ZMovement (mobj_t* mo)
 	
 	if (mo->momz < 0)
 	{
+	    // RDOOM: MBF's touchy things explode on impact (killough 11/98)
+	    if (mbf_features && (mo->flags & MF_TOUCHY)
+		&& (mo->intflags & MIF_ARMED) && mo->health > 0)
+		P_DamageMobj (mo, NULL, NULL, mo->health);
+	    else
 	    if (mo->player
-		&& mo->momz < -GRAVITY*8)	
+		&& mo->momz < -GRAVITY*8)		
 	    {
 		// Squat down.
 		// Decrease viewheight for a moment
@@ -393,6 +506,14 @@ void P_ZMovement (mobj_t* mo)
 	    P_ExplodeMissile (mo);
 	    return;
 	}
+    }
+        else if (mbf21 && (mo->flags2 & MF2_LOGRAV))
+    {
+	// RDOOM: MBF21's low gravity, an eighth
+	if (mo->momz == 0)
+	    mo->momz = -(GRAVITY >> 3) * 2;
+	else
+	    mo->momz -= GRAVITY >> 3;
     }
     else if (! (mo->flags & MF_NOGRAVITY) )
     {
@@ -511,6 +632,21 @@ void P_MobjThinker (mobj_t* mobj)
 	if (mobj->thinker.function.acv == (actionf_v) (-1))
 	    return;		// mobj was removed
     }
+        // RDOOM: MBF's: a touchy thing at rest is armed (killough 11/98)
+    else if (mbf_features && !(mobj->momx | mobj->momy) && !P_Sentient (mobj))
+	mobj->intflags |= MIF_ARMED;
+
+    // RDOOM: MBF21's monster-killing sectors
+    if (mbf21 && (mobj->subsector->sector->special & KILL_MONSTERS_MASK)
+	&& mobj->z == mobj->floorz && !mobj->player
+	&& (mobj->flags & MF_SHOOTABLE) && !(mobj->flags & MF_FLOAT))
+    {
+	P_DamageMobj (mobj, NULL, NULL, 10000);
+	if (mobj->thinker.function.acv == (actionf_v) (-1))
+	    return;		// removed
+    }
+
+
 
     
     // cycle through states,
@@ -574,7 +710,14 @@ P_SpawnMobj
     mobj->y = y;
     mobj->radius = info->radius;
     mobj->height = info->height;
-    mobj->flags = info->flags;
+        mobj->flags = info->flags;
+    mobj->flags2 = info->flags2;	// RDOOM: MBF21
+    // RDOOM: no friends, bouncers or touchy things before MBF (killough
+    // 8/23/98); in MBF players are always friends
+    if (!mbf_features)
+	mobj->flags &= ~(MF_BOUNCES | MF_FRIEND | MF_TOUCHY);
+    else if (type == MT_PLAYER)
+	mobj->flags |= MF_FRIEND;
     mobj->health = info->spawnhealth;
 
     if (gameskill != sk_nightmare)
@@ -595,7 +738,8 @@ P_SpawnMobj
     // set subsector and/or block links
     P_SetThingPosition (mobj);
 	
-    mobj->floorz = mobj->subsector->sector->floorheight;
+        mobj->floorz = mobj->subsector->sector->floorheight;
+    mobj->dropoffz = mobj->floorz;	// RDOOM: MBF's
     mobj->ceilingz = mobj->subsector->sector->ceilingheight;
 
     if (z == ONFLOORZ)
@@ -702,11 +846,13 @@ void P_RespawnSpecials (void)
     S_StartSound (mo, sfx_itmbk);
 
     // find which type to spawn
-    for (i=0 ; i< NUMMOBJTYPES ; i++)
+    for (i=0 ; i< num_mobj_types ; i++)
     {
-	if (mthing->type == mobjinfo[i].doomednum)
+	if (mthing->type == mobjinfo[i].doomednum && mobjinfo[i].doomednum != -1)
 	    break;
     }
+    if (i == num_mobj_types)	// RDOOM: (vanilla ran off the table)
+	return;
     
     // spawn it
     if (mobjinfo[i].flags & MF_SPAWNCEILING)
@@ -799,6 +945,7 @@ void P_SpawnPlayer (mapthing_t* mthing)
 //
 void P_SpawnMapThing (mapthing_t* mthing)
 {
+    boolean	mapfriend = false;	// RDOOM: MBF's friend flag (128)
     int			i;
     int			bit;
     mobj_t*		mobj;
@@ -840,6 +987,7 @@ void P_SpawnMapThing (mapthing_t* mthing)
     // RDOOM: Boom's flags (killough 11/98, PrBoom+): not in deathmatch
     // (32), not in co-op (64). Under the original rules, or when the
     // reserved bit 256 is set (an editor's junk), those bits mean nothing.
+        // (RDOOM: MBF's friend flag, 128, likewise: mapfriend below)
     {
 	int options = mthing->options;
 
@@ -849,6 +997,7 @@ void P_SpawnMapThing (mapthing_t* mthing)
 	    return;
 	if ((options & 64) && netgame && !deathmatch)
 	    return;
+	mapfriend = mbf_features && (options & 128);
     }
 		
     if (gameskill == sk_baby)
@@ -867,14 +1016,15 @@ void P_SpawnMapThing (mapthing_t* mthing)
 	return;
 
     // find which type to spawn
-    for (i=0 ; i< NUMMOBJTYPES ; i++)
-	if (mthing->type == mobjinfo[i].doomednum)
+    // (RDOOM: the table patches grew; -1 is "no editor number")
+    for (i=0 ; i< num_mobj_types ; i++)
+	if (mthing->type == mobjinfo[i].doomednum && mobjinfo[i].doomednum != -1)
 	    break;
 	
     // RDOOM: an unknown type (another port's: a ZDoom music changer,
     // an editor's camera...) is skipped with a note, as Boom ports do;
     // vanilla stopped the game
-    if (i==NUMMOBJTYPES)
+    if (i==num_mobj_types)
     {
 	static int	warned;
 
@@ -905,12 +1055,16 @@ void P_SpawnMapThing (mapthing_t* mthing)
     else
 	z = ONFLOORZ;
     
-    mobj = P_SpawnMobj (x,y,z, i);
+        mobj = P_SpawnMobj (x,y,z, i);
     mobj->spawnpoint = *mthing;
 
     if (mobj->tics > 0)
 	mobj->tics = 1 + (P_Random () % mobj->tics);
-    if (mobj->flags & MF_COUNTKILL)
+    // RDOOM: MBF's friends: placed as friends (killough 10/98); not
+    // counted as kills (7/20/98)
+    if (mapfriend)
+	mobj->flags |= MF_FRIEND;
+    if ((mobj->flags & MF_COUNTKILL) && !(mobj->flags & MF_FRIEND))
 	totalkills++;
     if (mobj->flags & MF_COUNTITEM)
 	totalitems++;
@@ -1063,7 +1217,7 @@ P_SpawnMissile
 // P_SpawnPlayerMissile
 // Tries to aim at a nearby monster
 //
-void
+mobj_t*	// RDOOM: returned (MBF21's A_WeaponProjectile adjusts it)
 P_SpawnPlayerMissile
 ( mobj_t*	source,
   mobjtype_t	type )
@@ -1116,5 +1270,6 @@ P_SpawnPlayerMissile
     th->momz = FixedMul( th->info->speed, slope);
 
     P_CheckMissileSpawn (th);
+    return th;
 }
 

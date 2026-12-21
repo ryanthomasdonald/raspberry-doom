@@ -3,6 +3,7 @@
  * code the game uses (mus.c + music.c + the mixer), on a PC.
  *
  *   musrender doom1.wad D_E1M1 60 e1m1.wav [volume 0..120]
+ *   musrender sigil2mp3.wad D_E6M1 0 - 120   the whole song once, no file
  *
  * The soundfont is chosen exactly as on the device (RDOOM_SOUNDFONT,
  * RDOOM_SOUNDFONT_DIR, default ./SoundFonts here). Handy for comparing
@@ -68,11 +69,13 @@ int main(int argc, char **argv)
     if (rm_init() != 0)
         return 1;
     rm_set_volume(argc > 5 ? atoi(argv[5]) : 120);
-    if (rm_play(song, len, 1) != 0)
+    /* 0 seconds: the whole song, once */
+    int whole = atof(argv[3]) <= 0;
+    if (rm_play(song, len, !whole) != 0)
         return 1;
 
-    uint32_t frames = (uint32_t)(atof(argv[3]) * RA_OUT_RATE);
-    FILE *f = fopen(argv[4], "wb");
+    uint32_t frames = whole ? 0xffffffffu : (uint32_t)(atof(argv[3]) * RA_OUT_RATE);
+    FILE *f = strcmp(argv[4], "-") ? fopen(argv[4], "wb") : fopen("/dev/null", "wb");
     if (!f)
         return 1;
     fwrite("RIFF", 1, 4, f); put32(f, 36 + frames * 4);
@@ -84,7 +87,10 @@ int main(int argc, char **argv)
     static int16_t buf[1024 * 2];
     int peak = 0, clipped = 0;
     double sum = 0;
-    for (uint32_t done = 0; done < frames; ) {
+    uint32_t done;
+    for (done = 0; done < frames; ) {
+        if (whole && !rm_playing())
+            break;
         int n = frames - done > 1024 ? 1024 : (int)(frames - done);
         ra_mix(buf, n);
         for (int i = 0; i < 2 * n; i++) {
@@ -98,8 +104,14 @@ int main(int argc, char **argv)
         }
         done += (uint32_t)n;
     }
+    frames = done;
+    /* (the header's sizes, now that the length is known) */
+    fseek(f, 4, SEEK_SET);
+    put32(f, 36 + frames * 4);
+    fseek(f, 40, SEEK_SET);
+    put32(f, frames * 4);
     fclose(f);
-    double rms = sqrt(sum / (2.0 * frames));
+    double rms = sqrt(sum / (2.0 * (frames ? frames : 1)));
     printf("%s: %.0f s, peak %d (%.1f dBFS), rms %.0f (%.1f dBFS), "
            "%d clipped samples\n", argv[2], frames / (double)RA_OUT_RATE,
            peak, 20 * log10(peak / 32768.0 + 1e-9), rms,

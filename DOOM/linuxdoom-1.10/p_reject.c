@@ -1059,7 +1059,8 @@ static void MakeDirs (const char* path)
     char	dir[1024];
     char*	p;
 
-    snprintf (dir, sizeof(dir), "%s", path);
+    if (snprintf (dir, sizeof(dir), "%s", path) >= (int)sizeof(dir))
+	return;		// (too long a path: its save fails and says so)
     p = strrchr (dir, '/');
     if (!p)
 	return;

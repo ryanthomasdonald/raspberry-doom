@@ -17,6 +17,7 @@
 //-----------------------------------------------------------------------------
 
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "z_zone.h"
 #include "i_system.h"
@@ -40,7 +41,7 @@ typedef struct
     int		rate;
 } sfxdata_t;
 
-static sfxdata_t	sfxdata[NUMSFX];
+static sfxdata_t*	sfxdata;	// RDOOM: num_sfx entries (patches add sounds)
 
 //
 // A DOOM sound lump (DMX format 3): u16 format = 3, u16 sample rate,
@@ -82,12 +83,22 @@ void I_InitSound (void)
     int		lump;
     char	name[9];
 
-    for (i = 1; i < NUMSFX; i++)
+    sfxdata = calloc (num_sfx, sizeof(*sfxdata));
+    if (!sfxdata)
+	I_Error ("I_InitSound: out of memory");
+    for (i = 1; i < num_sfx; i++)
     {
 	if (S_sfx[i].link)
 	    continue;
+	// RDOOM: a sound past the game's own (MBF's dog, a patch's new
+	// one) without its lump is silent; the game's own fall back to
+	// the pistol, as before
+	if (!S_sfx[i].name)
+	    continue;
 	snprintf (name, sizeof(name), "ds%s", S_sfx[i].name);
 	lump = W_CheckNumForName (name);
+	if (lump < 0 && i >= sfx_dgsit)
+	    continue;
 	if (lump < 0)
 	    lump = W_GetNumForName ("dspistol");
 	S_sfx[i].lumpnum = lump;
@@ -95,7 +106,7 @@ void I_InitSound (void)
 	if (!DecodeSfx (lump, &sfxdata[i]))
 	    fprintf (stderr, "I_InitSound: can't decode %s\n", name);
     }
-    for (i = 1; i < NUMSFX; i++)
+    for (i = 1; i < num_sfx; i++)
 	if (S_sfx[i].link)
 	{
 	    S_sfx[i].data = S_sfx[i].link->data;
@@ -126,6 +137,8 @@ void I_ShutdownSound (void)
 int I_GetSfxLumpNum (sfxinfo_t* sfx)
 {
     char namebuf[9];
+    if (!sfx->name)
+	return -1;		// RDOOM: a patch's unnamed new sound
     snprintf (namebuf, sizeof(namebuf), "ds%s", sfx->name);
     return W_CheckNumForName (namebuf);
 }
@@ -149,7 +162,7 @@ int I_StartSound (int id, int vol, int sep, int pitch, int priority)
 
     (void)pitch;	// v1.9 played every sound at its normal pitch
     (void)priority;	// channel priorities are handled in s_sound.c
-    if (!audio_ok || id <= 0 || id >= NUMSFX)
+    if (!audio_ok || id <= 0 || id >= num_sfx || !sfxdata)
 	return 0;
     s = &sfxdata[id];
     if (!s->samples)

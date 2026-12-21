@@ -124,7 +124,7 @@ int mods_check(const char *path, char *tag, size_t tag_n, char *why1,
                char *why2, size_t why_n)
 {
     wad_lump *l;
-    int n, glnodes = 0, zdoom = 0, mbf21 = 0;
+        int n, glnodes = 0, zdoom = 0;
     if (wad_read_dir(path, &l, &n) == 0) {
         free(l);
         snprintf(tag, tag_n, "%s", "");
@@ -132,22 +132,9 @@ int mods_check(const char *path, char *tag, size_t tag_n, char *why1,
         return -1;
     }
     for (int i = 0; i < n && !zdoom; i++) {
-        /* COMPLVL: the port features the WAD asks for (v1.7.0: Boom's are
-         * here, MBF21's not yet) */
-        if (strcasecmp(l[i].name, "COMPLVL") == 0 && l[i].size > 0) {
-            wad_lump h = l[i];
-            if (h.size > 32)
-                h.size = 32;
-            uint8_t *b = read_lump(path, &h);
-            if (b) {
-                char s[33] = "";
-                memcpy(s, b, h.size);
-                s[h.size] = 0;
-                if (strstr(s, "mbf21") || strstr(s, "MBF21"))
-                    mbf21 = 1;
-            }
-            free(b);
-        }
+                /* (COMPLVL, the rules a WAD asks for: all of them play since
+         * v1.9.0, MBF21 the last; DOOM reads it) */
+
         if (!is_marker(l, i, n))
             continue;
         if (strcasecmp(l[i + 1].name, "TEXTMAP") == 0) {
@@ -160,14 +147,9 @@ int mods_check(const char *path, char *tag, size_t tag_n, char *why1,
                 zdoom = 1;                      /* Hexen format */
                 break;
             }
-            /* no nodes at all (NODES and SSECTORS empty; extended nodes
-             * live in NODES): left for ZDoom to build at load (Void) */
-            if (strcasecmp(s, "SSECTORS") == 0 && l[j].size == 0
-                && j + 1 < n && strcasecmp(l[j + 1].name, "NODES") == 0
-                && l[j + 1].size == 0) {
-                zdoom = 1;
-                break;
-            }
+            /* (no nodes at all, left for the port to build at load:
+             * DOOM builds them too since v1.9.0, p_nanobsp.c) */
+
             if (strcasecmp(s, "NODES") == 0 && l[j].size >= 4) {
                 /* v1.7.0 reads extended nodes (XNOD/ZNOD, DeePBSP), not
                  * GL nodes alone (ZDoom's XGLN...) */
@@ -187,12 +169,7 @@ int mods_check(const char *path, char *tag, size_t tag_n, char *why1,
             "WHICH THIS DOOM CAN'T PLAY");
         return -1;
     }
-    if (mbf21) {
-        snprintf(tag, tag_n, "NEEDS MBF21");
-        say(why1, why2, why_n, "ITS MAPS NEED MBF21 FEATURES,",
-            "WHICH THIS DOOM DOESN'T HAVE YET");
-        return -1;
-    }
+    
     tag[0] = 0;
     why1[0] = why2[0] = 0;
     return 0;
@@ -434,6 +411,33 @@ static int episode_addon(const char *path, char *name, size_t n)
     return w.min_episode;
 }
 
+/* The kind of an add-on's music (its first D_ lump): "MP3", "OGG",
+ * "MIDI", or "" */
+static void music_kind(const char *path, char *out, size_t n)
+{
+    out[0] = 0;
+    wad_lump *l;
+    int nl;
+    if (!wad_read_dir(path, &l, &nl))
+        return;
+    FILE *f = fopen(path, "rb");
+    for (int i = 0; f && i < nl && !out[0]; i++) {
+        uint8_t b[4];
+        if (strncasecmp(l[i].name, "D_", 2) || l[i].size < 4
+            || fseek(f, (long)l[i].pos, SEEK_SET) || fread(b, 1, 4, f) != 4)
+            continue;
+        if (!memcmp(b, "ID3", 3) || (b[0] == 0xff && (b[1] & 0xe0) == 0xe0))
+            snprintf(out, n, "MP3");
+        else if (!memcmp(b, "OggS", 4))
+            snprintf(out, n, "OGG");
+        else if (!memcmp(b, "MUS\x1a", 4) || !memcmp(b, "MThd", 4))
+            snprintf(out, n, "MIDI");
+    }
+    if (f)
+        fclose(f);
+    free(l);
+}
+
 static int cmp_label(const void *a, const void *b)
 {
     return strcasecmp(((const mod_entry *)a)->label, ((const mod_entry *)b)->label);
@@ -441,56 +445,85 @@ static int cmp_label(const void *a, const void *b)
 
 int mods_scan(const char *dir, mod_entry **out)
 {
+    return mods_scan_dirs(&dir, 1, 0, out);
+}
+
+int mods_scan_dirs(const char *const *dirs, int ndirs, unsigned flat, mod_entry **out)
+{
     list L = { 0 };
     *out = NULL;
-    DIR *d = opendir(dir);
-    if (!d)
-        return 0;
-    struct dirent *de;
-    while ((de = readdir(d))) {
-        /* skip hidden files, including macOS "._name.wad" companions */
-        if (de->d_name[0] == '.' || strncmp(de->d_name, "__MACOSX", 8) == 0)
+    char **seen = NULL;         /* the names found so far (the first wins) */
+    int nseen = 0, any = 0;
+    for (int di = 0; di < ndirs; di++) {
+        const char *dir = dirs[di];
+        DIR *d = opendir(dir);
+        if (!d)
             continue;
-        char p[MOD_PATH];
-        if ((size_t)snprintf(p, sizeof(p), "%s/%s", dir, de->d_name) >= sizeof(p))
-            continue;
-        struct stat st;
-        if (stat(p, &st) != 0)
-            continue;
-        if (S_ISDIR(st.st_mode)) {
-            scan_folder(&L, dir, de->d_name);
-            continue;
-        }
-        if (ends_with(de->d_name, ".wad")) {
-            wad_info w;
-            scan_info(p, &w);
-            mod_entry *e = wad_entry(&L, p, de->d_name, &w);
-            /* a patch next to it, named like it (AV.WAD + AV.DEH) */
-            char deh[MOD_PATH];
-            for (int x = 0; x < 2 && !e->iwad; x++) {
-                snprintf(deh, sizeof(deh), "%.*s%s", (int)(strlen(p) - 4), p,
-                         x ? ".bex" : ".deh");
-                for (int c = 0; c < 2; c++) {
-                    if (c)      /* and in capitals */
-                        for (char *s = deh + strlen(dir) + 1; *s; s++)
-                            *s = (char)toupper((unsigned char)*s);
-                    if (stat(deh, &st) == 0)
-                        snprintf(e->deh, sizeof(e->deh), "%s", deh);
-                }
+        any = 1;
+        struct dirent *de;
+        while ((de = readdir(d))) {
+            /* skip hidden files, including macOS "._name.wad" companions */
+            if (de->d_name[0] == '.' || strncmp(de->d_name, "__MACOSX", 8) == 0)
+                continue;
+            /* (a name an earlier folder has: that one's, as the Pi's
+             * launcher does) */
+            int dup = 0;
+            for (int k = 0; k < nseen && !dup; k++)
+                dup = strcmp(seen[k], de->d_name) == 0;
+            if (dup)
+                continue;
+            seen = realloc(seen, sizeof(char *) * (size_t)(nseen + 1));
+            seen[nseen++] = strdup(de->d_name);
+            char p[MOD_PATH];
+            if ((size_t)snprintf(p, sizeof(p), "%s/%s", dir, de->d_name) >= sizeof(p))
+                continue;
+            struct stat st;
+            if (stat(p, &st) != 0)
+                continue;
+            if (((flat >> di) & 1) && (!S_ISREG(st.st_mode) || !ends_with(de->d_name, ".wad")))
+                continue;
+            if (S_ISDIR(st.st_mode)) {
+                scan_folder(&L, dir, de->d_name);
+                continue;
             }
-        } else if (ends_with(de->d_name, ".zip")) {
-            mod_entry *e = add(&L);
-            snprintf(e->label, sizeof(e->label), "%.90s", de->d_name);
-            snprintf(e->key, sizeof(e->key), "%s", p);
-            snprintf(e->tag, sizeof(e->tag), "UNZIP FIRST");
-            say(e->why1, e->why2, sizeof(e->why1), "IT'S STILL ZIPPED: UNZIP IT ON A",
-                "COMPUTER AND COPY THE FILES OVER");
+            if (ends_with(de->d_name, ".wad")) {
+                wad_info w;
+                scan_info(p, &w);
+                mod_entry *e = wad_entry(&L, p, de->d_name, &w);
+                /* a patch next to it, named like it (AV.WAD + AV.DEH) */
+                char deh[MOD_PATH];
+                for (int x = 0; x < 2 && !e->iwad; x++) {
+                    snprintf(deh, sizeof(deh), "%.*s%s", (int)(strlen(p) - 4), p,
+                             x ? ".bex" : ".deh");
+                    for (int c = 0; c < 2; c++) {
+                        if (c)      /* and in capitals */
+                            for (char *s = deh + strlen(dir) + 1; *s; s++)
+                                *s = (char)toupper((unsigned char)*s);
+                        if (stat(deh, &st) == 0)
+                            snprintf(e->deh, sizeof(e->deh), "%s", deh);
+                    }
+                }
+            } else if (ends_with(de->d_name, ".zip")) {
+                mod_entry *e = add(&L);
+                snprintf(e->label, sizeof(e->label), "%.90s", de->d_name);
+                snprintf(e->key, sizeof(e->key), "%s", p);
+                snprintf(e->tag, sizeof(e->tag), "UNZIP FIRST");
+                say(e->why1, e->why2, sizeof(e->why1), "IT'S STILL ZIPPED: UNZIP IT ON A",
+                    "COMPUTER AND COPY THE FILES OVER");
+            }
         }
+        closedir(d);
     }
-    closedir(d);
+    for (int k = 0; k < nseen; k++)
+        free(seen[k]);
+    free(seen);
+    if (!any)
+        return 0;
 
     /* SIGIL + SIGIL II together: the episode-only add-ons, in episode
-     * order, as one game (when there are two or more) */
+     * order, as one game (when there are two episodes or more). Two
+     * editions of one episode (SIGIL II's MIDI and MP3 ones): a game with
+     * each, told apart by their music (or their file names) */
     {
         int idx[8], ep[8], k = 0;
         char names[8][40];
@@ -498,34 +531,68 @@ int mods_scan(const char *dir, mod_entry **out)
             if (!L.e[i].iwad && !L.e[i].why1[0] &&
                 (ep[k] = episode_addon(L.e[i].path, names[k], sizeof(names[k]))))
                 idx[k++] = i;
-        for (int a = 0; a < k; a++)             /* by episode */
+        for (int a = 0; a < k; a++)             /* by episode, then file */
             for (int b = a + 1; b < k; b++)
-                if (ep[b] < ep[a]) {
+                if (ep[b] < ep[a] || (ep[b] == ep[a]
+                                      && strcasecmp(L.e[idx[b]].path, L.e[idx[a]].path) < 0)) {
                     int t = ep[a]; ep[a] = ep[b]; ep[b] = t;
                     t = idx[a]; idx[a] = idx[b]; idx[b] = t;
                     char tn[40];
                     memcpy(tn, names[a], 40); memcpy(names[a], names[b], 40);
                     memcpy(names[b], tn, 40);
                 }
-        int distinct = k > 1;
-        for (int a = 1; a < k; a++)
-            distinct &= ep[a] != ep[a - 1];
-        if (distinct) {
-            char label[96] = "DOOM";
-            for (int a = 0; a < k; a++) {
+        /* the episodes: where each one's editions start, and how many */
+        int g0[8], gn[8], ng = 0;
+        for (int a = 0; a < k; a++) {
+            if (a && ep[a] == ep[a - 1])
+                gn[ng - 1]++;
+            else
+                g0[ng] = a, gn[ng++] = 1;
+        }
+        /* an edition's word: its music's kind, if the editions differ in
+         * it; else its file name */
+        char word[8][40];
+        for (int g = 0; g < ng; g++) {
+            int same = 1;
+            for (int a = g0[g]; a < g0[g] + gn[g]; a++) {
+                music_kind(L.e[idx[a]].path, word[a], sizeof(word[a]));
+                same &= !strcmp(word[a], word[g0[g]]) && word[a][0];
+            }
+            for (int a = g0[g]; gn[g] > 1 && a < g0[g] + gn[g]; a++)
+                if (same || !word[a][0])
+                    stem(word[a], sizeof(word[a]), L.e[idx[a]].path);
+        }
+        /* one game per choice of editions (at most 4) */
+        int pick[8] = { 0 }, games = 0;
+        while (ng > 1 && games < 4) {
+            char label[96] = "DOOM", which[64] = "";
+            mod_entry parts[8];
+            int np = 0;
+            for (int g = 0; g < ng; g++) {
+                int a = g0[g] + pick[g];
                 size_t l = strlen(label);
                 snprintf(label + l, sizeof(label) - l, " + %.30s", names[a]);
+                if (gn[g] > 1) {
+                    l = strlen(which);
+                    snprintf(which + l, sizeof(which) - l, "%s%.30s", l ? ", " : "", word[a]);
+                }
+                parts[np++] = L.e[idx[a]];
+            }
+            if (which[0]) {
+                size_t l = strlen(label);
+                snprintf(label + l, sizeof(label) - l, " (%s)", which);
             }
             /* each part with its own fix WADs, in episode order; the
              * first part's patch (one -deh per game) */
-            mod_entry parts[8];
-            for (int a = 0; a < k; a++)
-                parts[a] = L.e[idx[a]];
             mod_entry *e = add(&L);             /* (may move L.e) */
             snprintf(e->label, sizeof(e->label), "%s", label);
             snprintf(e->path, sizeof(e->path), "%s", parts[0].path);
-            snprintf(e->key, sizeof(e->key), "together:%.480s", parts[0].path);
-            for (int a = 0; a < k; a++) {
+            if (which[0])       /* (each its own; one edition: as before) */
+                snprintf(e->key, sizeof(e->key), "together:%.240s+%.240s", parts[0].path,
+                         parts[np - 1].path);
+            else
+                snprintf(e->key, sizeof(e->key), "together:%.480s", parts[0].path);
+            for (int a = 0; a < np; a++) {
                 if (a && e->nextra < MOD_MAXEXTRA)
                     snprintf(e->extra[e->nextra++], MOD_PATH, "%s", parts[a].path);
                 for (int x = 0; x < parts[a].nextra && e->nextra < MOD_MAXEXTRA; x++)
@@ -533,6 +600,13 @@ int mods_scan(const char *dir, mod_entry **out)
                 if (!e->deh[0] && parts[a].deh[0])
                     snprintf(e->deh, sizeof(e->deh), "%s", parts[a].deh);
             }
+            games++;
+            /* the next choice */
+            int g = ng - 1;
+            while (g >= 0 && ++pick[g] == gn[g])
+                pick[g--] = 0;
+            if (g < 0)
+                break;
         }
     }
 

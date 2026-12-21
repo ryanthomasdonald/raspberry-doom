@@ -8,6 +8,7 @@ config BR2_PACKAGE_RDOOM_DOOM
 	select BR2_PACKAGE_ALSA_LIB_MIXER
 	select BR2_PACKAGE_FLUIDSYNTH
 	select BR2_PACKAGE_ZLIB # ZDoom compressed nodes (ZNOD)
+	select BR2_PACKAGE_OPUSFILE # Ogg Opus music (v1.9.0)
 	help
 	  The DOOM engine (id Software linuxdoom-1.10, made 64-bit
 	  clean) running directly on DRM/KMS and evdev through the

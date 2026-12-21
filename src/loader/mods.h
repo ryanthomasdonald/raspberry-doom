@@ -14,9 +14,9 @@
  *
  * Entries that can't run say why (greyed, with a short tag):
  *   ZDOOM ONLY     Hexen-format or UDMF maps, or GL nodes only
- *                  (ZDoom/GZDoom)
- *   NEEDS MBF21    a COMPLVL lump asking for MBF21 (not yet here)
- * (Boom maps and extended nodes play since v1.7.0: no tag.)
+ *                  (ZDoom/GZDoom; maps without nodes play since v1.9.0)
+  * (Boom maps and extended nodes play since v1.7.0, MBF and MBF21 add-ons
+ * since v1.9.0: no tag.)
  *   UNZIP FIRST    a .zip (unzip it on a computer)
  *   UNPACK FIRST   only a self-extracting .exe, .rar or .7z inside
  * Two or more add-ons that only add episodes to The Ultimate Doom (SIGIL,
@@ -45,6 +45,11 @@ typedef struct {
 /* Scan the WADs folder. Returns the number of entries (sorted by label)
  * in *out (free() it), 0 if none. */
 int mods_scan(const char *dir, mod_entry **out);
+/* ...or of several folders, as one (v1.9.0: a card's RDOOMDATA and
+ * RDOOMBOOT drives, for rdoom-sight); a name in more than one: the first
+ * folder's. flat: bit k set, only the .wad files right in dirs[k] (no
+ * folders, zips: RDOOMBOOT's root, as the Pi's launcher lists it) */
+int mods_scan_dirs(const char *const *dirs, int ndirs, unsigned flat, mod_entry **out);
 
 /* Can this PWAD's maps be played here? 0 yes; else -1 with the tag and
  * two short lines (upper case, HUD font). */

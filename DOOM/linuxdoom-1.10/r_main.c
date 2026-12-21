@@ -40,6 +40,8 @@ static const char rcsid[] = "$Id: r_main.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 
 #include "r_local.h"
 #include "r_sky.h"
+#include "i_system.h"	// RDOOM: I_GetTimeUSPublic (test hook)
+#include "doomstat.h"
 
 
 
@@ -292,13 +294,27 @@ R_PointOnSegSide
 
 
 
-angle_t
-R_PointToAngle
+// RDOOM (v1.9.0): the slope as SlopeDiv's, in 64 bits. SlopeDiv's num<<3
+// overflows past 8192 units away, and the angles to farther points came
+// out wrong: the renderer then took whole parts of a large map (Eviternity
+// II's vistas, 20000 units) for off the screen, and drew nothing there
+// (hall of mirrors). Identical below 8192 units.
+static int SlopeDivWide (unsigned num, unsigned den)
+{
+    unsigned long long	ans;
+
+    if (den < 512)
+	return SLOPERANGE;
+    ans = ((unsigned long long)num << 3) / (den >> 8);
+    return ans <= SLOPERANGE ? (int)ans : SLOPERANGE;
+}
+
+static angle_t
+PointToAngle
 ( fixed_t	x,
-  fixed_t	y )
+  fixed_t	y,
+  int (*slopediv) (unsigned, unsigned) )
 {	
-    x -= viewx;
-    y -= viewy;
     
     if ( (!x) && (!y) )
 	return 0;
@@ -313,12 +329,12 @@ R_PointToAngle
 	    if (x>y)
 	    {
 		// octant 0
-		return tantoangle[ SlopeDiv(y,x)];
+		return tantoangle[ slopediv(y,x)];
 	    }
 	    else
 	    {
 		// octant 1
-		return ANG90-1-tantoangle[ SlopeDiv(x,y)];
+		return ANG90-1-tantoangle[ slopediv(x,y)];
 	    }
 	}
 	else
@@ -329,12 +345,12 @@ R_PointToAngle
 	    if (x>y)
 	    {
 		// octant 8
-		return -tantoangle[SlopeDiv(y,x)];
+		return -tantoangle[slopediv(y,x)];
 	    }
 	    else
 	    {
 		// octant 7
-		return ANG270+tantoangle[ SlopeDiv(x,y)];
+		return ANG270+tantoangle[ slopediv(x,y)];
 	    }
 	}
     }
@@ -349,12 +365,12 @@ R_PointToAngle
 	    if (x>y)
 	    {
 		// octant 3
-		return ANG180-1-tantoangle[ SlopeDiv(y,x)];
+		return ANG180-1-tantoangle[ slopediv(y,x)];
 	    }
 	    else
 	    {
 		// octant 2
-		return ANG90+ tantoangle[ SlopeDiv(x,y)];
+		return ANG90+ tantoangle[ slopediv(x,y)];
 	    }
 	}
 	else
@@ -365,18 +381,27 @@ R_PointToAngle
 	    if (x>y)
 	    {
 		// octant 4
-		return ANG180+tantoangle[ SlopeDiv(y,x)];
+		return ANG180+tantoangle[ slopediv(y,x)];
 	    }
 	    else
 	    {
 		 // octant 5
-		return ANG270-1-tantoangle[ SlopeDiv(x,y)];
+		return ANG270-1-tantoangle[ slopediv(x,y)];
 	    }
 	}
     }
     return 0;
 }
 
+
+// The renderer's: from the view, without SlopeDiv's overflow
+angle_t
+R_PointToAngle
+( fixed_t	x,
+  fixed_t	y )
+{
+    return PointToAngle (x - viewx, y - viewy, SlopeDivWide);
+}
 
 angle_t
 R_PointToAngle2
@@ -385,10 +410,12 @@ R_PointToAngle2
   fixed_t	x2,
   fixed_t	y2 )
 {	
+    // RDOOM: the game's (monsters' aim, facing): vanilla's SlopeDiv,
+    // overflow and all, so demos play as they were recorded
     viewx = x1;
     viewy = y1;
     
-    return R_PointToAngle (x2, y2);
+    return PointToAngle (x2 - viewx, y2 - viewy, SlopeDiv);
 }
 
 
@@ -878,6 +905,18 @@ void R_SetupFrame (player_t* player)
     extralight = player->extralight;
 
     viewz = player->viewz;
+
+    // RDOOM: test hook (RDOOM_VIEWLOG=1): the view of every frame drawn,
+    // for measuring how smoothly it moves (time in microseconds)
+    {
+	static int	log = -1;
+
+	if (log < 0)
+	    log = getenv ("RDOOM_VIEWLOG") != NULL;
+	if (log)
+	    printf ("VIEW %lld %d %d %d %u\n", I_GetTimeUSPublic (), gametic,
+		    viewx, viewy, viewangle);
+    }
     
     viewsin = finesine[viewangle>>ANGLETOFINESHIFT];
     viewcos = finecosine[viewangle>>ANGLETOFINESHIFT];

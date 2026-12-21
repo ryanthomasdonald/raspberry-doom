@@ -42,6 +42,7 @@ rcsid[] = "$Id: p_pspr.c,v 1.5 1997/02/03 22:45:12 b1 Exp $";
 #include "sounds.h"
 
 #include "p_pspr.h"
+#include "p_mbf.h"	// RDOOM
 
 #define LOWERSPEED		FRACUNIT*6
 #define RAISESPEED		FRACUNIT*6
@@ -160,6 +161,22 @@ void P_BringUpWeapon (player_t* player)
 // Returns true if there is enough ammo to shoot.
 // If not, selects the next weapon to use.
 //
+// RDOOM: a shot's ammo: what DOOM's code says, or MBF21's per-shot
+// amount when a patch set it (Woof!'s P_SubtractAmmo)
+void P_SubtractAmmo (player_t* player, int vanilla_amount)
+{
+    ammotype_t	type = weaponinfo[player->readyweapon].ammo;
+    int		amount = vanilla_amount;
+
+    if (mbf21 && type == am_noammo)
+	return;
+    if (mbf21 && (weaponinfo[player->readyweapon].intflags & WIF_ENABLEAPS))
+	amount = weaponinfo[player->readyweapon].ammopershot;
+    player->ammo[type] -= amount;
+    if (mbf21 && player->ammo[type] < 0)
+	player->ammo[type] = 0;
+}
+
 boolean P_CheckAmmo (player_t* player)
 {
     ammotype_t		ammo;
@@ -167,8 +184,11 @@ boolean P_CheckAmmo (player_t* player)
 
     ammo = weaponinfo[player->readyweapon].ammo;
 
-    // Minimal amount for one shot varies.
-    if (player->readyweapon == wp_bfg)
+        // Minimal amount for one shot varies.
+    // (RDOOM: MBF21's per-shot amounts)
+    if (mbf21)
+	count = P_AmmoPerShot (player->readyweapon);
+    else if (player->readyweapon == wp_bfg)
 	count = deh_bfg_cells_per_shot;	// RDOOM: DEHACKED (40)
     else if (player->readyweapon == wp_supershotgun)
 	count = 2;	// Double barrel.
@@ -278,8 +298,10 @@ void P_FireWeapon (player_t* player)
 	
     P_SetMobjState (player->mo, S_PLAY_ATK1);
     newstate = weaponinfo[player->readyweapon].atkstate;
-    P_SetPsprite (player, ps_weapon, newstate);
-    P_NoiseAlert (player->mo, player->mo);
+        P_SetPsprite (player, ps_weapon, newstate);
+    // RDOOM: MBF21's silent weapons don't wake monsters
+    if (!(mbf21 && (weaponinfo[player->readyweapon].flags & WPF_SILENT)))
+	P_NoiseAlert (player->mo, player->mo);
 }
 
 
@@ -340,9 +362,9 @@ A_WeaponReady
     //  the missile launcher and bfg do not auto fire
     if (player->cmd.buttons & BT_ATTACK)
     {
+	// (RDOOM: MBF21's flag: the launcher and the BFG unless a patch says)
 	if ( !player->attackdown
-	     || (player->readyweapon != wp_missile
-		 && player->readyweapon != wp_bfg) )
+	     || !(weaponinfo[player->readyweapon].flags & WPF_NOAUTOFIRE) )
 	{
 	    player->attackdown = true;
 	    P_FireWeapon (player);		
@@ -579,7 +601,7 @@ A_FireMissile
 ( player_t*	player,
   pspdef_t*	psp ) 
 {
-    player->ammo[weaponinfo[player->readyweapon].ammo]--;
+    P_SubtractAmmo (player, 1);
     P_SpawnPlayerMissile (player->mo, MT_ROCKET);
 }
 
@@ -592,7 +614,7 @@ A_FireBFG
 ( player_t*	player,
   pspdef_t*	psp ) 
 {
-    player->ammo[weaponinfo[player->readyweapon].ammo] -= deh_bfg_cells_per_shot;
+    P_SubtractAmmo (player, deh_bfg_cells_per_shot);
     P_SpawnPlayerMissile (player->mo, MT_BFG);
 }
 
@@ -606,7 +628,7 @@ A_FirePlasma
 ( player_t*	player,
   pspdef_t*	psp ) 
 {
-    player->ammo[weaponinfo[player->readyweapon].ammo]--;
+    P_SubtractAmmo (player, 1);
 
     P_SetPsprite (player,
 		  ps_flash,
@@ -679,7 +701,7 @@ A_FirePistol
     S_StartSound (player->mo, sfx_pistol);
 
     P_SetMobjState (player->mo, S_PLAY_ATK2);
-    player->ammo[weaponinfo[player->readyweapon].ammo]--;
+    P_SubtractAmmo (player, 1);
 
     P_SetPsprite (player,
 		  ps_flash,
@@ -704,7 +726,7 @@ A_FireShotgun
     S_StartSound (player->mo, sfx_shotgn);
     P_SetMobjState (player->mo, S_PLAY_ATK2);
 
-    player->ammo[weaponinfo[player->readyweapon].ammo]--;
+    P_SubtractAmmo (player, 1);
 
     P_SetPsprite (player,
 		  ps_flash,
@@ -735,7 +757,7 @@ A_FireShotgun2
     S_StartSound (player->mo, sfx_dshtgn);
     P_SetMobjState (player->mo, S_PLAY_ATK2);
 
-    player->ammo[weaponinfo[player->readyweapon].ammo]-=2;
+    P_SubtractAmmo (player, 2);
 
     P_SetPsprite (player,
 		  ps_flash,
@@ -771,7 +793,7 @@ A_FireCGun
 	return;
 		
     P_SetMobjState (player->mo, S_PLAY_ATK2);
-    player->ammo[weaponinfo[player->readyweapon].ammo]--;
+    P_SubtractAmmo (player, 1);
 
     P_SetPsprite (player,
 		  ps_flash,

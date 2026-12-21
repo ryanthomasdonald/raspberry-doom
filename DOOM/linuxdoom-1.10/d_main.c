@@ -97,6 +97,8 @@ void P_DetectBoom (void);	// RDOOM: p_boom.c	// RDOOM
 //  calls I_GetTime, I_StartFrame, and I_StartTic
 //
 void D_DoomLoop (void);
+void D_DoomLoopInit (void);
+void D_DoomStep (void);
 
 
 char*		wadfiles[MAXWADFILES];
@@ -196,6 +198,9 @@ void D_ProcessEvents (void)
 
 // wipegamestate can be set to -1 to force a wipe on the next draw
 gamestate_t     wipegamestate = GS_DEMOSCREEN;
+// RDOOM: a screen melt under way (D_Display starts it, D_WipeFrame draws it)
+static boolean	wipeactive;
+static int	wipestart;
 extern  boolean setsizeneeded;
 extern  int             showMessages;
 void R_ExecuteSetViewSize (void);
@@ -231,11 +236,7 @@ void D_Display (void)
     static  boolean		fullscreen = false;
     static  gamestate_t		oldgamestate = -1;
     static  int			borderdrawcount;
-    int				nowtime;
-    int				tics;
-    int				wipestart;
     int				y;
-    boolean			done;
     boolean			wipe;
     boolean			redrawsbar;
 
@@ -280,7 +281,7 @@ void D_Display (void)
 
 	if (uncapped && !singletics && gamestate == GS_LEVEL && !paused
 	    && !(!netgame && menuactive && !demoplayback))
-	    frac = I_GetFracTic ();
+	    frac = D_FracTic ();
 	// RDOOM: and the view turns with the mouse in every frame, not just
 	// once a tic (r_interp.c). Not in demos: their turns come from the
 	// demo (and recording rounds the turn to what a demo can hold).
@@ -386,40 +387,56 @@ void D_Display (void)
 	return;
     }
     
-    // wipe update
+    // wipe update: the melt goes on over the next frames (D_WipeFrame,
+    // called by D_DoomStep instead of running tics until it's done)
     wipe_EndScreen(0, 0, SCREENWIDTH, SCREENHEIGHT);
 
+    wipeactive = true;
     wipestart = I_GetTime () - 1;
+}
 
+//
+// RDOOM: one frame of the screen melt; true when it's done. (The melt was
+// a loop of its own inside D_Display; as one frame a call, the loop can be
+// driven from outside: a browser's frame callback, say.) Uncapped, the
+// melt is drawn every frame, part of the way to its next step; classic,
+// once a tic as before (sleeping, not spinning, while waiting for it,
+// unless d_nonblocking: then a call with no tic due draws nothing).
+//
+boolean d_nonblocking;
+
+static boolean D_WipeFrame (void)
+{
+    int		nowtime;
+    int		tics;
+    boolean	done;
+
+    if (uncapped)
+	I_StartFrame ();		// (waits for the last frame to show)
     do
     {
-	// RDOOM: uncapped, the melt is drawn every frame, part of the way
-	// to its next step; classic, once a tic as before (sleeping, not
-	// spinning, while waiting for it).
-	if (uncapped)
-	    I_StartFrame ();		// (waits for the last frame to show)
-	do
+	nowtime = I_GetTime ();
+	tics = nowtime - wipestart;
+	if (!tics && !uncapped)
 	{
-	    nowtime = I_GetTime ();
-	    tics = nowtime - wipestart;
-	    if (!tics && !uncapped)
-		I_Sleep ();
-	} while (!tics && !uncapped);
-	done = false;
-	if (tics)
-	{
-	    wipestart = nowtime;
-	    done = wipe_ScreenWipe(wipe_Melt
-				   , 0, 0, SCREENWIDTH, SCREENHEIGHT, tics);
+	    if (d_nonblocking)
+		return false;
+	    I_Sleep ();
 	}
-	if (uncapped && !done)
-	    wipe_MeltFrame (SCREENWIDTH, SCREENHEIGHT, I_GetFracTic ());
-	I_UpdateNoBlit ();
-	M_Drawer ();                            // menu is drawn even on top of wipes
-	I_FinishUpdate ();                      // page flip or blit buffer
-    } while (!done);
-
-    D_ResyncTicClock ();	// RDOOM: no catch-up jump after the melt
+    } while (!tics && !uncapped);
+    done = false;
+    if (tics)
+    {
+	wipestart = nowtime;
+	done = wipe_ScreenWipe(wipe_Melt
+			       , 0, 0, SCREENWIDTH, SCREENHEIGHT, tics);
+    }
+    if (uncapped && !done)
+	wipe_MeltFrame (SCREENWIDTH, SCREENHEIGHT, I_GetFracTic ());
+    I_UpdateNoBlit ();
+    M_Drawer ();                            // menu is drawn even on top of wipes
+    I_FinishUpdate ();                      // page flip or blit buffer
+    return done;
 }
 
 
@@ -429,7 +446,12 @@ void D_Display (void)
 //
 extern  boolean         demorecording;
 
-void D_DoomLoop (void)
+//
+// RDOOM: the loop as one frame a call (D_DoomStep), so it can be driven
+// from outside (a browser's frame callback); D_DoomLoop calls it for ever.
+// D_DoomLoopInit first.
+//
+void D_DoomLoopInit (void)
 {
     if (demorecording)
 	G_BeginRecording ();
@@ -443,60 +465,78 @@ void D_DoomLoop (void)
     }
 	
     I_InitGraphics ();
+}
 
-    while (1)
+void D_DoomStep (void)
+{
+    // a melt under way: its next frame, and no tics until it's done
+    if (wipeactive)
     {
-	// frame syncronous IO operations
-	I_StartFrame ();                
+	if (D_WipeFrame ())
+	{
+	    wipeactive = false;
+	    D_ResyncTicClock ();	// RDOOM: no catch-up jump after the melt
+	}
+	return;
+    }
+
+    // frame syncronous IO operations
+    I_StartFrame ();                
 	
-	// process one or more tics
-	if (singletics)
+    // process one or more tics
+    if (singletics)
+    {
+	I_StartTic ();
+	D_ProcessEvents ();
+	G_BuildTiccmd (&netcmds[consoleplayer][maketic%BACKUPTICS]);
+	if (advancedemo)
+	    D_DoAdvanceDemo ();
+	M_Ticker ();
+	G_Ticker ();
+	gametic++;
+	maketic++;
+    }
+    else
+    {
+	double t0 = rst_now ();
+	TryRunTics (); // will run at least one tic
+	// RDOOM: uncapped, read the input every frame (not just when a
+	// tic is due), so the view can turn with the mouse every frame
+	// and keys and menus respond at once; ticcmds are built from it
+	// when their time comes, as before.
+	if (uncapped)
 	{
 	    I_StartTic ();
 	    D_ProcessEvents ();
-	    G_BuildTiccmd (&netcmds[consoleplayer][maketic%BACKUPTICS]);
-	    if (advancedemo)
-		D_DoAdvanceDemo ();
-	    M_Ticker ();
-	    G_Ticker ();
-	    gametic++;
-	    maketic++;
 	}
-	else
-	{
-	    double t0 = rst_now ();
-	    TryRunTics (); // will run at least one tic
-	    // RDOOM: uncapped, read the input every frame (not just when a
-	    // tic is due), so the view can turn with the mouse every frame
-	    // and keys and menus respond at once; ticcmds are built from it
-	    // when their time comes, as before.
-	    if (uncapped)
-	    {
-		I_StartTic ();
-		D_ProcessEvents ();
-	    }
-	    rst_add_logic (rst_now () - t0);	// RDOOM: stats
-	}
+	rst_add_logic (rst_now () - t0);	// RDOOM: stats
+    }
 		
-	S_UpdateSounds (players[consoleplayer].mo);// move positional sounds
+    S_UpdateSounds (players[consoleplayer].mo);// move positional sounds
 
-	// Update display, next frame, with current state.
-	{
-	    double t0 = rst_now ();
-	    D_Display ();
-	    rst_add_display (rst_now () - t0);	// RDOOM: stats
-	}
+    // Update display, next frame, with current state.
+    {
+	double t0 = rst_now ();
+	D_Display ();
+	rst_add_display (rst_now () - t0);	// RDOOM: stats
+    }
 
 #ifndef SNDSERV
-	// Sound mixing for the buffer is snychronous.
-	I_UpdateSound();
+    // Sound mixing for the buffer is snychronous.
+    I_UpdateSound();
 #endif	
-	// Synchronous sound output is explicitly called.
+    // Synchronous sound output is explicitly called.
 #ifndef SNDINTR
-	// Update sound output.
-	I_SubmitSound();
+    // Update sound output.
+    I_SubmitSound();
 #endif
-    }
+}
+
+void D_DoomLoop (void)
+{
+    D_DoomLoopInit ();
+    while (1)
+	D_DoomStep ();
 }
 
 
@@ -1015,8 +1055,9 @@ static void D_SetSaveDir (void)
     if (defaultfile && defaultfile[0] != '/' && getcwd (dir, sizeof(dir)))
     {
 	static char	absdefault[1024];
-	snprintf (absdefault, sizeof(absdefault), "%s/%s", dir, defaultfile);
-	defaultfile = absdefault;
+	if (snprintf (absdefault, sizeof(absdefault), "%s/%s", dir, defaultfile)
+	    < (int)sizeof(absdefault))
+	    defaultfile = absdefault;
     }
 
     D_GameName (name, sizeof(name));

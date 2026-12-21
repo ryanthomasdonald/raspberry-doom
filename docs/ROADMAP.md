@@ -683,32 +683,305 @@ title screen), which dips into the 50s in its big fights at High detail
 sketch of that release, the last before multiplayer; to be discussed as
 v1.8.0 nears release).
 
-### Planned for v1.9.0 (so far)
+## v1.9.0: MBF, MBF21, music and the whole card
 
-- MBF and MBF21 support (the user's sketch, to be discussed).
-- **rdoom-sight for Windows.** v1.8.0's builds run on macOS and Linux
-  (and under WSL); a native Windows .exe: the tool's POSIX parts (the
-  child DOOM it starts through fork/exec and a pipe, finding the card
-  under drive letters instead of /Volumes) get Windows versions
-  (CreateProcess, or the build run in-process), built with mingw-w64
-  in the same CI workflow (windows-latest) and checked by
-  scripts/sight-check.sh for the same bytes as the Pi's. Then a true
-  benchmark on the user's desktop (i9-14900K: 8 performance and 16
-  efficiency cores, 32 threads): Ancient Aliens' 32 tables against the
-  2019 MacBook Pro's 41:40 (8 cores, 16 threads) and the Pi 4's ~8 hours,
-  to see how the builder scales with threads (and whether per-map work
-  needs splitting finer for 32 of them).
+**Goal** (the user's plan, after v1.8.0): the last release before LAN
+play. MBF and MBF21 add-ons play; music in MP3 and OGG; DOOM: The Gallery
+Experience as a native add-on; and polish.
+
+1. **MBF and MBF21.** MBF's code pointers, friendly monsters and helper
+   dogs, its DEHACKED extensions and thing flags; MBF21's thing and
+   weapon flags, new code pointers and its DEHACKED fields (`COMPLVL`
+   lump: today such WADs show NEEDS MBF21). Rules chosen per game as
+   Boom's are (P_DetectBoom); demos checked against dsda-doom. Then a
+   community WAD that uses them, to play-test (candidates: Eviternity
+   and Valiant for MBF, Eviternity II for MBF21: confirmed by their
+   `COMPLVL` lumps once the user has them).
+
+   **Done** (engine, untested on the Pi): the tables grow (DEHEXTRA,
+   DSDHacked); MBF's flags, code pointers, friends and helper dog (MBF's
+   own AI, played under MBF's rules only), bouncers, touchy things,
+   OPTIONS; MBF21's fields, arguments, 28 code pointers, flags as DOOM's
+   per-type ways, groups, rippers, line flags, death sectors, weapon
+   flags and ammo per shot. Rules: the `COMPLVL` lump, else what the
+   add-on uses. Saves version 6. tools/mbf's test add-on in the suite.
+   The loader's NEEDS MBF21 tag is gone. (Eviternity II, the user's first
+   test: four fixes, v1.9 dev: a sprite's frames may have gaps (SP06: A,
+   then E to S) as in today's ports; pictures wider than 320 (its 428-wide
+   title, 1600-wide status bar) centred and cut, not refused; DeePBSP's
+   subsectors are 6 bytes, not 8 (MAP24; the v1.7.0 test's converter had
+   the same mistake); the zone sized from the RAM, 64 to 512 MB (MAP33's
+   sight table alone is 50 MB). All 37 of its maps then load. Then a
+   hall-of-mirrors on far-off scenery in MAP01: vanilla's SlopeDiv
+   overflows past 8192 units, so R_CheckBBox and R_AddLine took parts of
+   the map for off-screen; the renderer's angles now divide in 64 bits,
+   the gameplay ones stay vanilla, so demos keep in sync. A double-render
+   sweep of MAP01 (a view from every subsector, eight angles) then finds
+   holes only from spots no player stands: Boom control sectors, closets,
+   a hidden untextured trench, inside rock sculptures. Its vistas are
+   slow on the Pi 4 (the user's MAP01 save: 30 fps, the drawing alone
+   17.7 ms at 320x200): 4,300 wall pieces and 495 sprites in one view,
+   all on one core, mostly the BSP walk (4.6 of 7 ms on a PC). The Pi 4
+   now runs at 1.8 GHz where its chip allows (arm_boost=1, as Raspberry
+   Pi OS does). The real cure, drawing on the idle cores, is a v1.10
+   candidate.) Left out: MBF/MBF21 demos
+   (not recorded, not checked against dsda-doom), MBF's torque (corpses
+   sliding off ledges), `-dogs`, the beta emulation, MBF21's ledge-block
+   and voodoo-scroller switches.
+2. **rdoom-sight for Windows.** A native .exe: the tool's POSIX parts
+   (the child DOOM it starts through fork/exec and a pipe, finding the
+   card under drive letters instead of /Volumes) get Windows versions,
+   built with mingw-w64 in the same CI workflow and checked by
+   scripts/sight-check.sh for the same bytes as the Pi's. Then a true
+   benchmark on the user's desktop (i9-14900K, 32 threads): Ancient
+   Aliens' 32 tables against the 2019 MacBook Pro's 41:40 and the Pi
+   4's ~8 hours.
+   - **Done**: `make windows` (mingw-w64, static, posix threads); a
+     small compatibility layer (src/platform/w32compat) for the engine's
+     few POSIX calls; the child DOOM through CreateProcess and a pipe;
+     cards found by drive letter; the PC kept awake while building. CI
+     builds it on Linux and runs sight-check.sh on windows-latest (the
+     same bytes as the Pi's); releases attach rdoom-sight-windows.zip.
+     - **Benchmark** (the user, i9-14900K, Windows, v1.9 dev build, the
+       card's two drives found by themselves): Ancient Aliens' 32 tables
+       in **18:12** (2019 MacBook Pro: 41:40; the Pi 4: ~8 hours). The
+       whole card (10 games, from both drives) in about 23 minutes. The
+       longest single map 2:11 (MAP18).
+     - The Pi used every table it built (no game offered to build them
+       again): rdoom-sight on Windows done.
+3. **Strafe turning** (the user, on a Pi 4, both details): moving and
+   strafing while turning with the mouse shows small hiccups that
+   keyboard-only movement doesn't.
+   - **Done** (measured on the host with RDOOM_FAKEINPUT/RDOOM_VIEWLOG):
+     the tic fraction is measured from the tic on screen (a frame could
+     go back almost a tic); a height jump no longer stops a thing's
+     movement across from being smoothed; the mouse is shared out between
+     tics by time (a steady turn came as -472, -472, -232... per tic, now
+     -400 +-8); the console player's path is drawn as a curve through the
+     tics' positions. The path's bend from frame to frame: 1.11 -> 0.07
+     degrees at ~100 deg/s of turning, 2.83 -> 0.15 at ~250.
+   - **Still seen on the Pi** (the user, v1.8.0-3 test image: E1M3's toxic
+     horseshoe, strafe-turning around the brown corner by the blue door):
+     the whole frame jumps, only while the mouse turns, more with faster
+     turns. On hold (not game-breaking). Most likely frame timing on the
+     device (a frame shown a refresh late, or two in quick succession,
+     which only turning makes visible): the host's simulated display is
+     perfectly regular. To check when next playing: WORST in the verbose
+     panel at the moment of a hiccup (about 33 ms = a missed refresh), and
+     the same spot with buffered scaling off. Then measure presentation
+     times on the device (the flip's timestamps, per frame).
+4. **MP3 and OGG music** (minimp3, stb_vorbis: public domain), through
+   the same mixer as MUS. SIGIL II's MP3 edition (Buckethead) then plays.
+   - **Done** (the user: SIGIL II's MP3s play and sound right), at -7 dB
+     by default (the user's call: 1 dB of headroom more than first
+     tried). Ogg Opus too (libopusfile), for TGE's music.
+5. **Parked (the user's call, after its geometry passes): for after
+   v2.0.0.** The builder (tools/tge) and its engine support stay in the
+   tree, unannounced; what's left is listed at the end of this item.
+   **DOOM: The Gallery Experience** (SCUM DOG, GPL-3, a Construct 3
+   game set in a remodelled E1M1), as a native add-on in the WADs list
+   (not hidden: a fun thing on the side). Nothing of it is in this
+   repository or the images: a **builder** (a desktop tool like
+   rdoom-sight, macOS/Linux/Windows) fetches the game's repository at a
+   pinned, checksummed version, takes DOOM's own graphics from the IWAD
+   on the card, converts everything and writes the add-on to the card.
+   Its features that Boom and MBF21 can't express are a "gallery mode"
+   in our engine (our code), switched on by the WAD:
+   - artwork cards (title, artist, date) when looking at a painting;
+   - pickups with their messages (cash, wine, beer, hors d'oeuvres);
+   - drinking and its effect, the gift shop, secrets, medals, the
+     results screen, hand skins.
+   The paintings keep their colours with the WAD's own palette.
+   In stages, each tested before the next: geometry and music first;
+   then the art (paintings, pickups, sprites at the right aspect); then
+   the gallery mode. All of it in v1.9.0.
+   - **Stage 1 done** (tools/tge, rdoom-tge in C): fetches TGE at a
+     pinned commit with curl and checks each file it reads (SHA-256);
+     the level (Construct 3 boxes) rasterized and traced into a DOOM map
+     (343 sectors, 1940 lines, doors); its music re-wrapped from WebM to
+     Ogg Opus (not re-encoded) with its header gain raised (TGE mixes
+     quietly); `--iwad doom1.wad` makes a standalone IWAD with the
+     shareware's basics. DOOM builds the nodes when a map has none
+     (NanoBSP, MIT, since v1.9.0). CI fetches and builds it, and keeps
+     nothing. Waiting on the user's first look on the Pi.
+   - **Stage 2 mostly done**: a palette made for TGE's art (DOOM's
+     graphics moved onto it); walls, floors, ceilings and sky from the
+     faces TGE's level names; flats up to 1024x1024 (an engine change);
+     the paintings, prints, maps and signs as see-through lines on the
+     walls at their faces' sizes (35 of 36); the statues, merch and
+     pickups as things with sprites (DEHEXTRA, a DEHACKED lump in the
+     IWAD); the switch out as an exit; UMAPINFO names the level. After
+     the user's first walk round (dev image): TGE's 41 mirrored boxes
+     (a negative width or height) had covered no cells, so walls went
+     missing and pictures hung in the air: now read as their unmirrored
+     twins (all 36 pictures placed); one-to-eight-cell slivers (a third
+     of the sectors, the wonky bits) joined to their neighbours; the art
+     at its own shape: TGE (square pixels) stretched each picture to its
+     face, DOOM shows its pixels 1.2 times as tall, so pictures are
+     fitted inside their faces and sprites made as wide as their shapes
+     want (rails and the switch still stretch). The artwork cards
+     (stage 3) must show them 1.2 times as wide too. Then glass and
+     doors: TGE's eight glass walls are blocking lines with its glass
+     picture see-through (Boom's 260; the IWAD gets a COMPLVL lump,
+     mbf21); every door was wallpaper (TGE's door pictures are sprites'
+     images, which the wall lookup refused), now its picture stretched to
+     its face; the wide doors have a window, so are a line of their own
+     with the door as a masked middle texture, the glass pane in its
+     window, and an engine special (8000, "see-through door": used from
+     either side it stops blocking and slides up; its state is the
+     line's flag and row offsets, which saves keep; drawn between tics,
+     so it slides at 60 fps). Past the open-air edges, sky (border
+     sectors of no height, E1M1's way) with TGE's mountains painted into
+     it. The stepped edges, floors and walls alike: each chain's points
+     are put back on the edges of TGE's boxes (the crossing of two near
+     edges at a corner, else the near edge running their way) before
+     straightening, so staircases and short chains come out straight
+     (lines 2190 to 1145). Textures start where TGE's do: a square box's
+     flat shifted to its corner (a copy per shift, patterned flats up to
+     256 square only: the Egyptian room's ceiling lights), and each wall
+     side's x offset carried on along its face. The user's saves (next
+     pass): a sawtooth where two edges run side by side (points snap by
+     their neighbours' vote now); heights at 2.1 DOOM units a TGE unit
+     (across: 2), so DOOM's 24-unit step lets the player up what TGE does
+     (nothing over 10: alcove counters and window sills no longer, drops
+     still); TGE's collision boxes as invisible solid things (31: the
+     statues', posts' and pots' footprints); each door one sector (its
+     pieces, apart, kept it shut: DOOM opens a door to the lowest ceiling
+     round it; the final door among them). Tried and taken out: open-air
+     ceilings brought down to their neighbours' floors (to lose the tower
+     over the courtyard's roofed doorway): DOOM cuts what's seen past a
+     sky sector at its ceiling, so the views out of windows went flat.
+     Then: a chain snaps only to the edges of boxes that shape what
+     differs either side of it (a floor's edge was drawn to a ceiling
+     box's crossing it: the graves' stage); windowed doors block until
+     the player fits under them (8001 while rising). Left: the tower over
+     the courtyard's doorway, rotated
+     boxes' flats (DOOM's don't turn), walls' vertical alignment (TGE's
+     z-tiling factor), TGE's title and menu art.
+6. Moved to the v1.x patches (the user's call, to ship v1.9.0 and go on
+   to v2.0.0): Boom loose ends (demo insurance, recording Boom-format
+   demos); slime trails at linedef-shared points; the ThreadSanitizer
+   report (v1.4.0), if seen again.
+9. Small items: the credit band over other IWADs' title art; the two
+   `-Wformat-truncation` warnings; the README restructure (practical and
+   fun first, the v1.8.0 screenshots); the "build tables?" page's hint
+   over the dimmed badge.
+   - **Done**: the README: what it is, screenshots (the release notes'
+     own, linked: none in the repository), highlights, quick start, then
+     playing, hardware and, last, under the hood; and RDOOMDATA where
+     the boot partition was still named for the user's files.
+   - **Done**: the `-Wformat-truncation` warnings (five with today's
+     GCC): paths that don't fit are skipped rather than cut short, and
+     text cut on purpose says so. The credit band: cleared only on a
+     title that has one (the shareware's: its first and last rows dark);
+     on others the line goes over the art with a shadow. The "build
+     tables?" hint: a long hint moves left, clear of the badge.
+   - Also: maps without BSP nodes count as needing a sight table in the
+     menu (DOOM builds their nodes, then their table, since v1.9.0).
+10. **The whole card** (the user: a 32 GB card showed ~500 MB). The
+    image's RDOOMBOOT is 512 MiB; the rest of the card was unused.
+    - **Done**: on the first start, the rest of the card becomes a third
+      partition, RDOOMDATA (FAT32, from 1 GiB to the card's end, any
+      size up to the MBR's 2 TiB), with WADs/ and SoundFonts/ folders
+      that the menu lists with RDOOMBOOT's. Re-writing the image onto the
+      same card keeps it and its files. Tested on loop devices (first
+      start, later starts, a re-written card keeping its files, both
+      kinds of dirty flag) and cards of 2 GB to 4 TB (test_datapart).
+      To try on the user's 32 GB (Pi 4) and 64 GB (Pi 5) cards.
+    - The user: RDOOMDATA made as expected on the 32 GB card; its WADs,
+      sight tables and saves found and used. A re-flash from Raspberry Pi
+      Imager left it be (found again on the next start).
+    - rdoom-sight finds the card's RDOOMDATA too, and writes there.
+    - **All of the user's on RDOOMDATA** (the user's call): WADs,
+      soundfonts, the menu's settings, saves, sight tables, the last game
+      played, an rdoom.env of their own; RDOOMBOOT keeps only the system
+      and the first game's needs (doom1.wad and the small soundfont, in its
+      root; no WADs/ or SoundFonts/ folders). Upgrading = writing the newer
+      image: RDOOMBOOT is rewritten, RDOOMDATA found again. New partitions
+      stop 16 MiB before the card's end (Imager on a Mac zeroes its last
+      MiB); one found again is made the size of its filesystem.
+    - **Confirmed by the user** (v1.8.0-31, Pi 4, 32 GB card): a card
+      wiped to nothing (macOS Disk Utility), the image written, RDOOMDATA
+      made by the Pi; the user's data copied onto it and all found (saves,
+      sight tables...); a sight table built on the Pi (TGE's); the image
+      written again (Raspberry Pi Imager): all of it found again, the new
+      table too. Not tried on hardware: a power cut while saving (the
+      dirty check, tested on loop devices), a card under 1.1 GB.
+    - **Confirmed on the Pi 5** (the user, v1.8.0-54, 64 GB card): the
+      image written, RDOOMDATA made; the Pi 4 card's data (WADs, saves,
+      sight tables) copied over and all found and used.
+
+**The Pi 5, measured** (the user, v1.8.0-54, 1920x1200, High detail, 2.5x3
+blended): Eviternity II's "FPS dip" save holds a locked 60 both direct
+(render 7.4 ms, scale 4.9 ms, worst frame 17.9 ms, 43 °C) and buffered
+(render 8.4 ms, scale 6.2 ms, worst 16.7 ms, 46 °C), the CPU at 2.4 GHz,
+373 of 3,991 MB used. Ancient Aliens' demos, unbuffered: render at most
+3.9 ms. Screen melts smooth in every video setting. Most of v1.3-v1.9's
+speed work was for the Pi 4.
+
+**Moved to v2.x.x**: a faster REJECT builder for huge maps (finer work
+per map for many threads). Building the tables on a computer already
+made it fast enough (the user's call, after v1.8.0).
 
 ---
 
 ## v1.x.y patches (whenever convenient)
 
-- The menu's credit band covers 9 rows of another IWAD's title art when
-  `doom1.wad` has been deleted: draw the band only on titles that have
-  one, or shift it.
-- The two `-Wformat-truncation` warnings (`d_main.c`, `art.c`).
-- Restructure the repo README: practical and fun first (what it is,
-  screenshots, quick start, features), technical later.
+- Boom loose ends: demo insurance, recording Boom-format demos.
+- Slime trails at linedef-shared points (PrBoom+'s rule, demos exact).
+- The ThreadSanitizer report (v1.4.0), if seen again.
+
+## The web build (a track of its own, alongside v2.0.0)
+
+**Goal** (the user, for their portfolio site, ryanthomasdonald/
+win95-portfolio-site, its ROADMAP's Phase 3): this engine in the browser
+as a versioned web package (`game.mjs`, `game.wasm`, `manifest.json` and
+the redistributable data files), built here, released per version; the
+site only downloads and hosts it. It replaces the site's js-dos windows.
+The six episodes (Ultimate DOOM and both Sigils): only the shareware's
+can be in the package; a visitor's own doom.wad and Sigils are picked
+from their computer, kept in the browser (IndexedDB), never uploaded.
+
+**How**: Emscripten; a "web" backend for src/platform beside the
+DRM/ALSA/evdev ones, the engine as it is; no SDL, no emulator, no
+threads (SharedArrayBuffer needs headers the site's host can't give),
+no Asyncify.
+1. **The loop one frame a call. Done**: D_DoomLoopInit, then D_DoomStep
+   from the browser's frame callback (emscripten_set_main_loop; the Pi
+   calls it for ever in D_DoomLoop). The screen melt is a state the step
+   draws a frame of, not a loop of its own; `d_nonblocking` (set by the
+   web backend; RDOOM_NONBLOCKING=1 for tests here) makes TryRunTics and
+   the melt return rather than wait in classic mode. Demos in sync both
+   ways, classic and smooth.
+2. **The web backend**: video as an 8-bit WebGL2 texture and the palette
+   a 256x1 one, a shader looking up and scaling (the scaler's 4:3 stretch
+   too); keys by KeyboardEvent.code turned into evdev codes (the key
+   tables as they are), the mouse by Pointer Lock; data fetched into
+   MEMFS, saves and settings in IndexedDB; the zone a fixed size (not
+   from sysinfo); no present thread, sight tables built ahead (in the
+   package), never in the browser. First milestone: the shareware,
+   silent.
+3. **Sound**: no SharedArrayBuffer, so an AudioWorklet can't call ra_mix
+   itself: the frame mixes a little ahead and posts blocks to it (some
+   50-80 ms of latency). Started by the first click. Music: OPL (an OPL
+   emulator and the WAD's GENMIDI: tiny, the DOS game's sound) by
+   default; soundfonts too (the user: get them working regardless): a
+   glib-free FluidSynth or a lighter SF2 player, the soundfont an
+   optional download (TimGM6mb ~6 MB). MP3/OGG as on the Pi.
+4. **The site's contract**: exports for load (with download progress),
+   pause/resume, resize (the site keeps the aspect; whole-pixel scales),
+   stop (CPU, audio and memory freed); manifest.json (version, native
+   resolution, aspect, files with sizes and checksums); the WAD picker;
+   a CI job building the package (emsdk) and a profiling build with
+   symbols. Flags to start from: -O3 -flto -sMODULARIZE -sEXPORT_ES6
+   -sALLOW_MEMORY_GROWTH (a fixed INITIAL_MEMORY once sizes are known),
+   -msimd128 to try.
+5. Later: a Web Worker with an OffscreenCanvas; heavy add-ons in the
+   browser against the Pi.
+
+**To decide**: the music download budget (OPL only, or a soundfont
+too); whether the package carries Freedoom (releases only, never
+committed).
 
 ## After v2.0.0
 
@@ -716,8 +989,21 @@ v1.8.0 nears release).
 - Two keys per action (rebinding).
 - Multiplayer improvements: player names, network options (always on,
   static addresses), and whatever v2.0.0's use shows.
+- Updates from the card itself (the user liked it, v1.9.0): a newer
+  image copied onto RDOOMDATA, and the Pi installs it, no computer
+  needed. Safely only with two system slots and the Pi bootloader's
+  tryboot (a tiny boot selector, system A, system B, RDOOMDATA: the
+  MBR's four partitions), the new system tried once before it's kept. A
+  new card layout (one last full re-flash). Since all of the user's is on
+  RDOOMDATA (v1.9.0), writing the image from a computer already keeps it.
 
 ## Settled
+
+- **The performance goal is the Pi 4** (the user's call, v1.9.0): a
+  locked 60 FPS on a Pi 4 at 1.5 GHz (the user's board doesn't take
+  `arm_boost`'s 1.8). What holds there holds on the Pi 5 with room to
+  spare (see v1.9.0's measurements), so the Pi 5 gets a smoke test per
+  release rather than deep testing.
 
 - Boot time: fast enough, no further work.
 - Reverb amount: checked on the Pi at several levels; 50% stays the

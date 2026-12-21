@@ -168,6 +168,115 @@ typedef enum
     SPR_TLMP,
     SPR_TLP2,
     SPR_TNT1,		// RDOOM: Boom's invisible sprite (no pictures)
+    // RDOOM: MBF's (killough 7/98): the helper dog, the beta's plasma
+    // fireballs, sceptre and bible; then a blood splat no game draws
+    SPR_DOGS,
+    SPR_PLS1,
+    SPR_PLS2,
+    SPR_BON3,
+    SPR_BON4,
+    SPR_BLD2,
+    // DEHEXTRA's 100 spare sprite names, SP00 to SP99, for patches
+    SPR_SP00,
+    SPR_SP01,
+    SPR_SP02,
+    SPR_SP03,
+    SPR_SP04,
+    SPR_SP05,
+    SPR_SP06,
+    SPR_SP07,
+    SPR_SP08,
+    SPR_SP09,
+    SPR_SP10,
+    SPR_SP11,
+    SPR_SP12,
+    SPR_SP13,
+    SPR_SP14,
+    SPR_SP15,
+    SPR_SP16,
+    SPR_SP17,
+    SPR_SP18,
+    SPR_SP19,
+    SPR_SP20,
+    SPR_SP21,
+    SPR_SP22,
+    SPR_SP23,
+    SPR_SP24,
+    SPR_SP25,
+    SPR_SP26,
+    SPR_SP27,
+    SPR_SP28,
+    SPR_SP29,
+    SPR_SP30,
+    SPR_SP31,
+    SPR_SP32,
+    SPR_SP33,
+    SPR_SP34,
+    SPR_SP35,
+    SPR_SP36,
+    SPR_SP37,
+    SPR_SP38,
+    SPR_SP39,
+    SPR_SP40,
+    SPR_SP41,
+    SPR_SP42,
+    SPR_SP43,
+    SPR_SP44,
+    SPR_SP45,
+    SPR_SP46,
+    SPR_SP47,
+    SPR_SP48,
+    SPR_SP49,
+    SPR_SP50,
+    SPR_SP51,
+    SPR_SP52,
+    SPR_SP53,
+    SPR_SP54,
+    SPR_SP55,
+    SPR_SP56,
+    SPR_SP57,
+    SPR_SP58,
+    SPR_SP59,
+    SPR_SP60,
+    SPR_SP61,
+    SPR_SP62,
+    SPR_SP63,
+    SPR_SP64,
+    SPR_SP65,
+    SPR_SP66,
+    SPR_SP67,
+    SPR_SP68,
+    SPR_SP69,
+    SPR_SP70,
+    SPR_SP71,
+    SPR_SP72,
+    SPR_SP73,
+    SPR_SP74,
+    SPR_SP75,
+    SPR_SP76,
+    SPR_SP77,
+    SPR_SP78,
+    SPR_SP79,
+    SPR_SP80,
+    SPR_SP81,
+    SPR_SP82,
+    SPR_SP83,
+    SPR_SP84,
+    SPR_SP85,
+    SPR_SP86,
+    SPR_SP87,
+    SPR_SP88,
+    SPR_SP89,
+    SPR_SP90,
+    SPR_SP91,
+    SPR_SP92,
+    SPR_SP93,
+    SPR_SP94,
+    SPR_SP95,
+    SPR_SP96,
+    SPR_SP97,
+    SPR_SP98,
+    SPR_SP99,
     NUMSPRITES
 
 } spritenum_t;
@@ -1142,9 +1251,81 @@ typedef enum
     S_TECH2LAMP3,
     S_TECH2LAMP4,
     S_TNT1,		// RDOOM: Boom's invisible state
+    // RDOOM: MBF's (killough 1998): numbered as MBF numbers them, for
+    // the patches that use them
+    S_GRENADE,
+    S_DETONATE,
+    S_DETONATE2,
+    S_DETONATE3,
+    S_DOGS_STND,
+    S_DOGS_STND2,
+    S_DOGS_RUN1,
+    S_DOGS_RUN2,
+    S_DOGS_RUN3,
+    S_DOGS_RUN4,
+    S_DOGS_RUN5,
+    S_DOGS_RUN6,
+    S_DOGS_RUN7,
+    S_DOGS_RUN8,
+    S_DOGS_ATK1,
+    S_DOGS_ATK2,
+    S_DOGS_ATK3,
+    S_DOGS_PAIN,
+    S_DOGS_PAIN2,
+    S_DOGS_DIE1,
+    S_DOGS_DIE2,
+    S_DOGS_DIE3,
+    S_DOGS_DIE4,
+    S_DOGS_DIE5,
+    S_DOGS_DIE6,
+    S_DOGS_RAISE1,
+    S_DOGS_RAISE2,
+    S_DOGS_RAISE3,
+    S_DOGS_RAISE4,
+    S_DOGS_RAISE5,
+    S_DOGS_RAISE6,
+    S_OLDBFG1,
+    S_OLDBFG42 = S_OLDBFG1+41,
+    S_OLDBFG43,
+    S_PLS1BALL,
+    S_PLS1BALL2,
+    S_PLS1EXP,
+    S_PLS1EXP2,
+    S_PLS1EXP3,
+    S_PLS1EXP4,
+    S_PLS1EXP5,
+    S_PLS2BALL,
+    S_PLS2BALL2,
+    S_PLS2BALLX1,
+    S_PLS2BALLX2,
+    S_PLS2BALLX3,
+    S_BON3,
+    S_BON4,
+    S_BSKUL_STND,
+    S_BSKUL_RUN1,
+    S_BSKUL_RUN2,
+    S_BSKUL_RUN3,
+    S_BSKUL_RUN4,
+    S_BSKUL_ATK1,
+    S_BSKUL_ATK2,
+    S_BSKUL_ATK3,
+    S_BSKUL_PAIN1,
+    S_BSKUL_PAIN2,
+    S_BSKUL_PAIN3,
+    S_BSKUL_DIE1,
+    S_BSKUL_DIE2,
+    S_BSKUL_DIE3,
+    S_BSKUL_DIE4,
+    S_BSKUL_DIE5,
+    S_BSKUL_DIE6,
+    S_BSKUL_DIE7,
+    S_BSKUL_DIE8,
+    S_MUSHROOM,
     NUMSTATES
 } statenum_t;
 
+
+#define MAXSTATEARGS	8
 
 typedef struct
 {
@@ -1155,14 +1336,27 @@ typedef struct
   actionf_t			action;
   statenum_t			nextstate;
   long			misc1, misc2;
+  // RDOOM: MBF21's (v1.9.0): a code pointer's arguments, and flags
+  int			args[MAXSTATEARGS];
+  int			flags;
 } state_t;
 
-extern state_t	states[NUMSTATES];
-extern char *sprnames[NUMSPRITES+1];
+#define STATEF_SKILL5FAST	1	// MBF21: tics halved on Nightmare
+
+// RDOOM: the tables patches change and add to (v1.9.0: DEHEXTRA and
+// DSDHacked add entries past the game's own): built from the original_
+// ones by INFO_Init, grown by the INFO_* calls below (deh.c)
+extern state_t*		states;
+extern int		num_states;
+extern char**		sprnames;	// NULL-terminated
+extern int		num_sprites;
+extern state_t		original_states[NUMSTATES];
+extern char*		original_sprnames[NUMSPRITES+1];
 
 
 
 typedef enum {
+    MT_NULL = -1,	// RDOOM: none (DEHEXTRA's "Dropped item" = 0)
     MT_PLAYER,
     MT_POSSESSED,
     MT_SHOTGUY,
@@ -1302,6 +1496,15 @@ typedef enum {
     MT_MISC86,
     MT_PUSH,		// RDOOM: Boom's point pusher (5001)
     MT_PULL,		//  and puller (5002)
+    // RDOOM: MBF's: the helper dog (888), the beta's plasma fireballs,
+    // sceptre (2016) and bible (2017); a MUSINFO slot (PrBoom+'s; not
+    // spawned here: p_musinfo.c)
+    MT_DOGS,
+    MT_PLASMA1,
+    MT_PLASMA2,
+    MT_SCEPTRE,
+    MT_BIBLE,
+    MT_MUSICSOURCE,
     NUMMOBJTYPES
 
 } mobjtype_t;
@@ -1332,9 +1535,40 @@ typedef struct
     int	flags;
     int	raisestate;
 
+    // RDOOM: DEHEXTRA's (v1.9.0): what it drops when killed (MT_NULL: none)
+    int	droppeditem;
+    // RDOOM: MBF21's: more flags (MF2_), the groups that don't hurt each
+    // other, Nightmare's speed, melee range and the sound of ripping
+    int	flags2;
+    int	infighting_group;
+    int	projectile_group;
+    int	splash_group;
+    int	ripsound;
+    int	altspeed;
+    int	meleerange;
+
 } mobjinfo_t;
 
-extern mobjinfo_t mobjinfo[NUMMOBJTYPES];
+// MBF21's groups and defaults
+#define IG_DEFAULT	0
+#define IG_END		1	// a patch's group N is N + IG_END
+#define PG_GROUPLESS	(-1)
+#define PG_DEFAULT	0
+#define PG_BARON	1
+#define PG_END		2
+#define SG_DEFAULT	0
+#define SG_END		1
+#define NO_ALTSPEED	(-1)
+
+extern mobjinfo_t*	mobjinfo;
+extern int		num_mobj_types;
+extern mobjinfo_t	original_mobjinfo[NUMMOBJTYPES];
+
+// RDOOM: building and growing the tables (info.c)
+void	INFO_Init (void);
+int	INFO_State (int n);	// state n, made if new (-1 if past the limit)
+int	INFO_Thing (int n);	// thing type n (0-based), made if new
+int	INFO_Sprite (int n);	// sprite n, made if new
 
 #endif
 //-----------------------------------------------------------------------------

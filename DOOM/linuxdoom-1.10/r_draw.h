@@ -81,6 +81,7 @@ extern fixed_t		ds_ystep;
 
 // start of a 64*64 tile image
 extern byte*		ds_source;		
+extern int		ds_flatbits;	// RDOOM: its size, 1<<ds_flatbits square
 
 extern byte*		translationtables;
 extern byte*		dc_translation;

@@ -50,6 +50,17 @@ extern	int	levelTimeCount;
 #define VDOORSPEED  (FRACUNIT*2)
 #define VDOORWAIT   150
 
+// RDOOM: a see-through door (DOOM: The Gallery Experience's doors with a
+// window): a blocking two-sided line whose middle texture is the door,
+// clear where its window is. Used from either side, it slides up out of
+// sight, and stops blocking once the player fits under it. (Numbers below
+// Boom's generalized types, no other port's.)
+#define SEETHRUDOOR	8000
+#define SEETHRUDOOR_OPENING	8001	// (used: rising)
+dboolean EV_SeeThruDoor (line_t* line, mobj_t* thing);
+line_t** P_SeeThruDoors_List (int* n);
+dboolean P_SeeThruDoorMoving (const line_t* l);
+
 // p_plats
 
 #define PLATWAIT    3
@@ -76,6 +87,11 @@ extern	int	levelTimeCount;
 #define DAMAGE_MASK     0x60
 #define DAMAGE_SHIFT    5
 #define SECRET_MASK     0x80
+// RDOOM: MBF21's (v1.9.0): the damage bits mean instant death (0: unless
+// protected, 1: always, 2: and exit, 3: and secret exit); monsters on
+// the floor die
+#define DEATH_MASK		0x1000
+#define KILL_MONSTERS_MASK	0x2000
 #define SECRET_SHIFT    7
 #define FRICTION_MASK   0x100
 #define FRICTION_SHIFT  8

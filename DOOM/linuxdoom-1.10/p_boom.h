@@ -52,7 +52,8 @@ typedef enum
     prboom_3_compatibility,
     prboom_4_compatibility,
     prboom_5_compatibility,
-    prboom_6_compatibility,
+        prboom_6_compatibility,
+    mbf21_compatibility,	// RDOOM: dsda-doom's 21
     MAX_COMPATIBILITY_LEVEL
 } complevel_t;
 
@@ -73,11 +74,16 @@ enum
 
 extern int	compatibility_level;	// vanilla: ultdoom; Boom: boom_202
 extern int	demo_compatibility;	// 1 = the original game's rules
-extern int	mbf_features;		// always 0 here
+extern int	mbf_features;		// MBF's rules (v1.9.0)
+extern int	mbf21;			// MBF21's rules (v1.9.0)
 extern int	comp[COMP_TOTAL];
 
 // The game's level: 1 Boom, 0 vanilla. Sets everything above.
-void		G_SetBoomCompatibility (int boom);	// 0, 1 (= 2.02) or 201
+// RDOOM: rules: 0 the original, 1 (= 202) Boom 2.02, 201 Boom 2.00/2.01
+// (demos), 11 MBF, 21 MBF21 (v1.9.0)
+#define RULES_MBF	11
+#define RULES_MBF21	21
+void		G_SetBoomCompatibility (int boom);
 
 // RDOOM: Boom's game options, as a Boom-format demo's header sets them
 // (G_DoPlayDemo); Boom's defaults otherwise (P_BoomDefaultOptions)
@@ -88,6 +94,18 @@ extern int	weapon_recoil;		// firing pushes the player back
 extern int	player_bobbing;		// the view bobs when moving
 extern int	demo_insurance;		// Boom's extra random shuffle
 void		P_BoomDefaultOptions (void);
+
+// RDOOM: MBF's game options (v1.9.0), MBF's defaults unless an OPTIONS
+// lump sets them (p_boom.c)
+extern int	monster_infighting;	// monsters fight each other
+extern int	monster_backing;	// they back away from melee attackers
+extern int	monster_avoid_hazards;	// they keep out of crushers
+extern int	monster_friction;	// ice and mud move them too
+extern int	monkeys;		// they climb steep stairs
+extern int	help_friends;		// friends help hurt friends
+extern int	friend_distance;	// how close friends keep
+extern int	dog_jumping;		// dogs jump down ledges
+void		P_ReadOptionsLump (void);
 extern int	game_boom;	// the game's (P_DetectBoom)
 extern int	boom_demo;	// a Boom-format demo is playing
 

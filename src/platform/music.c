@@ -3,6 +3,7 @@
  */
 #define _GNU_SOURCE
 #include "music.h"
+#include "stream.h"
 #include "audio.h"
 #include "mus.h"
 
@@ -32,6 +33,18 @@
  */
 #define MUSIC_SCALE     100000.0f
 
+/*
+ * Recorded music (MP3/OGG, stream.c): decoded samples are -1..1, so full
+ * scale is 32767. STREAM_DB is its level at the top of the music slider,
+ * from a scan of SIGIL II's MP3 edition (musrender, whole songs). At -6
+ * dB the peaks were -5.6 dBFS at most and the average loudness -18 to -21
+ * dBFS, as MIDI music's (SIGIL II's MIDI edition, E6M1: -18.0, the MP3:
+ * -18.4); it sounded right on the Pi, and is set 1 dB lower for a little
+ * more headroom (peaks -6.6 dBFS at most). The Audio page's MP3/OGG LEVEL
+ * (RDOOM_STREAM_GAIN, dB) adjusts from there.
+ */
+#define STREAM_DB       (-7.0f)
+
 static_assert(RA_OUT_RATE % MUS_TICK_RATE == 0, "tick must be whole samples");
 
 static struct {
@@ -46,6 +59,9 @@ static struct {
     int idle_frames;            /* silent frames since the last song ended */
     float base_gain;            /* MUSIC_SCALE * RDOOM_MUSIC_GAIN */
     float gain;                 /* base_gain * volume curve */
+    rs_stream *stream;          /* recorded music (MP3/OGG) playing */
+    float stream_base;          /* 32767 * STREAM_DB * RDOOM_STREAM_GAIN */
+    float stream_gain;          /* stream_base * volume curve */
     char sf_name[256];
 } R = { .lock = PTHREAD_MUTEX_INITIALIZER };
 
@@ -177,6 +193,10 @@ static void stop_locked(void)
         R.player = NULL;
     }
     R.mus_active = 0;
+    if (R.stream) {
+        rs_close(R.stream);
+        R.stream = NULL;
+    }
     fluid_synth_all_notes_off(R.synth, -1);     /* let notes release */
     R.idle_frames = 0;
 }
@@ -214,6 +234,27 @@ static void render_synth(int32_t *acc, int frames)
     static float l[MAX_RENDER], r[MAX_RENDER];
     pthread_mutex_lock(&R.lock);
     if (!R.synth || R.paused) {
+        pthread_mutex_unlock(&R.lock);
+        return;
+    }
+    if (R.stream) {
+        /* recorded music: decoded straight into the mix */
+        while (frames > 0) {
+            int n = frames > MAX_RENDER ? MAX_RENDER : frames;
+            int got = rs_read(R.stream, l, r, n);
+            float g = R.stream_gain;
+            for (int i = 0; i < got; i++) {
+                acc[2 * i]     += (int32_t)lrintf(l[i] * g);
+                acc[2 * i + 1] += (int32_t)lrintf(r[i] * g);
+            }
+            if (got < n) {              /* the end (not looping) */
+                rs_close(R.stream);
+                R.stream = NULL;
+                break;
+            }
+            acc += 2 * n;
+            frames -= n;
+        }
         pthread_mutex_unlock(&R.lock);
         return;
     }
@@ -309,6 +350,9 @@ int rm_init(void)
 
     const char *g = getenv("RDOOM_MUSIC_GAIN");
     R.base_gain = MUSIC_SCALE * powf(10.0f, (g && *g ? (float)atof(g) : 0.0f) / 20.0f);
+    /* RDOOM_STREAM_GAIN: the Audio page's MP3/OGG LEVEL, in dB */
+    const char *sg = getenv("RDOOM_STREAM_GAIN");
+    R.stream_base = 32767.0f * powf(10.0f, (STREAM_DB + (sg && *sg ? (float)atof(sg) : 0.0f)) / 20.0f);
     R.idle_frames = 3 * RA_OUT_RATE + 1;        /* nothing to render yet */
     rm_set_volume(64);
     ra_set_source(render);
@@ -336,7 +380,18 @@ int rm_play(const void *data, size_t len, int looping)
     if (R.synth) {
         stop_locked();
         reset_channels();
-        if (mus_detect(data, len)) {
+        if (rs_detect(data, len)) {
+            R.stream = rs_open(data, len, RA_OUT_RATE, looping);
+            if (R.stream) {
+                int rate, ch;
+                rs_info(R.stream, &rate, &ch);
+                fprintf(stderr, "music: %s, %d Hz, %d channel%s\n",
+                        rs_detect(data, len) == RS_MP3 ? "MP3"
+                        : rs_detect(data, len) == RS_OPUS ? "Ogg Opus" : "Ogg Vorbis",
+                        rate, ch, ch == 1 ? "" : "s");
+                ok = 0;
+            }
+        } else if (mus_detect(data, len)) {
             if (mus_open(&R.mus, data, len, looping) == 0) {
                 R.mus_active = 1;
                 R.until_event = 0;
@@ -387,13 +442,14 @@ void rm_set_volume(int volume)
     float v = volume < 0 ? 0.0f : volume > 120 ? 1.0f : volume / 120.0f;
     pthread_mutex_lock(&R.lock);
     R.gain = R.base_gain * v * v;
+    R.stream_gain = R.stream_base * v * v;
     pthread_mutex_unlock(&R.lock);
 }
 
 int rm_playing(void)
 {
     pthread_mutex_lock(&R.lock);
-    int p = R.mus_active ||
+    int p = R.mus_active || R.stream ||
         (R.player && fluid_player_get_status(R.player) == FLUID_PLAYER_PLAYING);
     pthread_mutex_unlock(&R.lock);
     return p;

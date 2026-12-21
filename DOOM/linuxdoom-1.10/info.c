@@ -39,7 +39,7 @@ rcsid[] = "$Id: info.c,v 1.3 1997/01/26 07:45:00 b1 Exp $";
 
 // RDOOM: +1 for the NULL terminator R_InitSpriteDefs() counts up to; the
 // original array had none and the loop ran off the end.
-char *sprnames[NUMSPRITES+1] = {
+char *original_sprnames[NUMSPRITES+1] = {
     "TROO","SHTG","PUNG","PISG","PISF","SHTF","SHT2","CHGG","CHGF","MISG",
     "MISF","SAWG","PLSG","PLSF","BFGG","BFGF","BLUD","PUFF","BAL1","BAL2",
     "PLSS","PLSE","MISL","BFS1","BFE1","BFE2","TFOG","IFOG","PLAY","POSS",
@@ -54,6 +54,19 @@ char *sprnames[NUMSPRITES+1] = {
     "COL3","COL4","CAND","CBRA","COL6","TRE1","TRE2","ELEC","CEYE","FSKU",
     "COL5","TBLU","TGRN","TRED","SMBT","SMGT","SMRT","HDB1","HDB2","HDB3",
     "HDB4","HDB5","HDB6","POB1","POB2","BRS1","TLMP","TLP2","TNT1",
+    "DOGS","PLS1","PLS2","BON3","BON4","BLD2",	// RDOOM: MBF's
+    // DEHEXTRA's spares
+    "SP00", "SP01", "SP02", "SP03", "SP04", "SP05", "SP06", "SP07", "SP08", "SP09",
+    "SP10", "SP11", "SP12", "SP13", "SP14", "SP15", "SP16", "SP17", "SP18", "SP19",
+    "SP20", "SP21", "SP22", "SP23", "SP24", "SP25", "SP26", "SP27", "SP28", "SP29",
+    "SP30", "SP31", "SP32", "SP33", "SP34", "SP35", "SP36", "SP37", "SP38", "SP39",
+    "SP40", "SP41", "SP42", "SP43", "SP44", "SP45", "SP46", "SP47", "SP48", "SP49",
+    "SP50", "SP51", "SP52", "SP53", "SP54", "SP55", "SP56", "SP57", "SP58", "SP59",
+    "SP60", "SP61", "SP62", "SP63", "SP64", "SP65", "SP66", "SP67", "SP68", "SP69",
+    "SP70", "SP71", "SP72", "SP73", "SP74", "SP75", "SP76", "SP77", "SP78", "SP79",
+    "SP80", "SP81", "SP82", "SP83", "SP84", "SP85", "SP86", "SP87", "SP88", "SP89",
+    "SP90", "SP91", "SP92", "SP93", "SP94", "SP95", "SP96", "SP97", "SP98", "SP99",
+   
     NULL
 };
 
@@ -133,9 +146,16 @@ void A_BrainSpit();
 void A_SpawnSound();
 void A_SpawnFly();
 void A_BrainExplode();
+// RDOOM: MBF's
+void A_Die();
+void A_Detonate();
+void A_FireOldBFG();
+void A_BetaSkullAttack();
+void A_Stop();
+void A_Mushroom();
 
 
-state_t	states[NUMSTATES] = {
+state_t	original_states[NUMSTATES] = {
     {SPR_TROO,0,-1,{NULL},S_NULL,0,0},	// S_NULL
     {SPR_SHTG,4,0,{A_Light0},S_NULL,0,0},	// S_LIGHTDONE
     {SPR_PUNG,0,1,{A_WeaponReady},S_PUNCH,0,0},	// S_PUNCH
@@ -1103,11 +1123,122 @@ state_t	states[NUMSTATES] = {
     {SPR_TLP2,32769,4,{NULL},S_TECH2LAMP3,0,0},	// S_TECH2LAMP2
     {SPR_TLP2,32770,4,{NULL},S_TECH2LAMP4,0,0},	// S_TECH2LAMP3
     {SPR_TLP2,32771,4,{NULL},S_TECH2LAMP,0,0},	// S_TECH2LAMP4
-    {SPR_TNT1,0,-1,{NULL},S_TNT1,0,0}		// S_TNT1 (RDOOM: Boom's)
+    {SPR_TNT1,0,-1,{NULL},S_TNT1,0,0},		// S_TNT1 (RDOOM: Boom's)
+    // RDOOM: MBF's (killough 1998): grenade, detonation, the helper
+    // dog, the beta's BFG, plasma fireballs, items and lost soul, the
+    // mushroom explosion
+    {SPR_MISL,32768|0,1000,{A_Die},S_GRENADE,0,0},
+    {SPR_MISL,32768|1,4,{A_Scream},S_DETONATE2,0,0},
+    {SPR_MISL,32768|2,6,{A_Detonate},S_DETONATE3,0,0},
+    {SPR_MISL,32768|3,10,{NULL},S_NULL,0,0},
+    {SPR_DOGS,0,10,{A_Look},S_DOGS_STND2,0,0},
+    {SPR_DOGS,1,10,{A_Look},S_DOGS_STND,0,0},
+    {SPR_DOGS,0,2,{A_Chase},S_DOGS_RUN2,0,0},
+    {SPR_DOGS,0,2,{A_Chase},S_DOGS_RUN3,0,0},
+    {SPR_DOGS,1,2,{A_Chase},S_DOGS_RUN4,0,0},
+    {SPR_DOGS,1,2,{A_Chase},S_DOGS_RUN5,0,0},
+    {SPR_DOGS,2,2,{A_Chase},S_DOGS_RUN6,0,0},
+    {SPR_DOGS,2,2,{A_Chase},S_DOGS_RUN7,0,0},
+    {SPR_DOGS,3,2,{A_Chase},S_DOGS_RUN8,0,0},
+    {SPR_DOGS,3,2,{A_Chase},S_DOGS_RUN1,0,0},
+    {SPR_DOGS,4,8,{A_FaceTarget},S_DOGS_ATK2,0,0},
+    {SPR_DOGS,5,8,{A_FaceTarget},S_DOGS_ATK3,0,0},
+    {SPR_DOGS,6,8,{A_SargAttack},S_DOGS_RUN1,0,0},
+    {SPR_DOGS,7,2,{NULL},S_DOGS_PAIN2,0,0},
+    {SPR_DOGS,7,2,{A_Pain},S_DOGS_RUN1,0,0},
+    {SPR_DOGS,8,8,{NULL},S_DOGS_DIE2,0,0},
+    {SPR_DOGS,9,8,{A_Scream},S_DOGS_DIE3,0,0},
+    {SPR_DOGS,10,4,{NULL},S_DOGS_DIE4,0,0},
+    {SPR_DOGS,11,4,{A_Fall},S_DOGS_DIE5,0,0},
+    {SPR_DOGS,12,4,{NULL},S_DOGS_DIE6,0,0},
+    {SPR_DOGS,13,-1,{NULL},S_NULL,0,0},
+    {SPR_DOGS,13,5,{NULL},S_DOGS_RAISE2,0,0},
+    {SPR_DOGS,12,5,{NULL},S_DOGS_RAISE3,0,0},
+    {SPR_DOGS,11,5,{NULL},S_DOGS_RAISE4,0,0},
+    {SPR_DOGS,10,5,{NULL},S_DOGS_RAISE5,0,0},
+    {SPR_DOGS,9,5,{NULL},S_DOGS_RAISE6,0,0},
+    {SPR_DOGS,8,5,{NULL},S_DOGS_RUN1,0,0},
+    {SPR_BFGG,0,10,{A_BFGsound},S_OLDBFG1+1,0,0},	// S_OLDBFG1 (MBF: the beta's BFG)
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+2,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+3,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+4,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+5,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+6,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+7,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+8,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+9,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+10,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+11,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+12,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+13,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+14,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+15,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+16,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+17,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+18,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+19,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+20,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+21,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+22,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+23,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+24,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+25,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+26,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+27,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+28,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+29,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+30,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+31,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+32,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+33,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+34,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+35,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+36,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+37,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+38,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+39,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+40,0,0},
+    {SPR_BFGG,1,1,{A_FireOldBFG},S_OLDBFG1+41,0,0},
+    {SPR_BFGG,1,0,{A_Light0},S_OLDBFG43,0,0},	// S_OLDBFG42
+    {SPR_BFGG,1,20,{A_ReFire},S_BFG,0,0},	// S_OLDBFG43
+    {SPR_PLS1,32768|0,6,{NULL},S_PLS1BALL2,0,0},
+    {SPR_PLS1,32768|1,6,{NULL},S_PLS1BALL,0,0},
+    {SPR_PLS1,32768|2,4,{NULL},S_PLS1EXP2,0,0},
+    {SPR_PLS1,32768|3,4,{NULL},S_PLS1EXP3,0,0},
+    {SPR_PLS1,32768|4,4,{NULL},S_PLS1EXP4,0,0},
+    {SPR_PLS1,32768|5,4,{NULL},S_PLS1EXP5,0,0},
+    {SPR_PLS1,32768|6,4,{NULL},S_NULL,0,0},
+    {SPR_PLS2,32768|0,4,{NULL},S_PLS2BALL2,0,0},
+    {SPR_PLS2,32768|1,4,{NULL},S_PLS2BALL,0,0},
+    {SPR_PLS2,32768|2,6,{NULL},S_PLS2BALLX2,0,0},
+    {SPR_PLS2,32768|3,6,{NULL},S_PLS2BALLX3,0,0},
+    {SPR_PLS2,32768|4,6,{NULL},S_NULL,0,0},
+    {SPR_BON3,0,6,{NULL},S_BON3,0,0},
+    {SPR_BON4,0,6,{NULL},S_BON4,0,0},
+    {SPR_SKUL,0,10,{A_Look},S_BSKUL_STND,0,0},
+    {SPR_SKUL,1,5,{A_Chase},S_BSKUL_RUN2,0,0},
+    {SPR_SKUL,2,5,{A_Chase},S_BSKUL_RUN3,0,0},
+    {SPR_SKUL,3,5,{A_Chase},S_BSKUL_RUN4,0,0},
+    {SPR_SKUL,0,5,{A_Chase},S_BSKUL_RUN1,0,0},
+    {SPR_SKUL,4,4,{A_FaceTarget},S_BSKUL_ATK2,0,0},
+    {SPR_SKUL,5,5,{A_BetaSkullAttack},S_BSKUL_ATK3,0,0},
+    {SPR_SKUL,5,4,{NULL},S_BSKUL_RUN1,0,0},
+    {SPR_SKUL,6,4,{NULL},S_BSKUL_PAIN2,0,0},
+    {SPR_SKUL,7,2,{A_Pain},S_BSKUL_RUN1,0,0},
+    {SPR_SKUL,8,4,{NULL},S_BSKUL_RUN1,0,0},
+    {SPR_SKUL,9,5,{NULL},S_BSKUL_DIE2,0,0},
+    {SPR_SKUL,10,5,{NULL},S_BSKUL_DIE3,0,0},
+    {SPR_SKUL,11,5,{NULL},S_BSKUL_DIE4,0,0},
+    {SPR_SKUL,12,5,{NULL},S_BSKUL_DIE5,0,0},
+    {SPR_SKUL,13,5,{A_Scream},S_BSKUL_DIE6,0,0},
+    {SPR_SKUL,14,5,{NULL},S_BSKUL_DIE7,0,0},
+    {SPR_SKUL,15,5,{A_Fall},S_BSKUL_DIE8,0,0},
+    {SPR_SKUL,16,5,{A_Stop},S_BSKUL_DIE8,0,0},
+    {SPR_MISL,32768|1,8,{A_Mushroom},S_EXPLODE2,0,0},
 };
 
 
-mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
+mobjinfo_t original_mobjinfo[NUMMOBJTYPES] = {
 
     {		// MT_PLAYER
 	-1,		// doomednum
@@ -4721,6 +4852,352 @@ mobjinfo_t mobjinfo[NUMMOBJTYPES] = {
 	sfx_None,		// activesound
 	MF_NOBLOCKMAP,		// flags
 	S_NULL		// raisestate
+    },
+
+    // RDOOM: MBF's (killough 7/98)
+    {		// MT_DOGS
+	888,		// doomednum
+	S_DOGS_STND,		// spawnstate
+	500,		// spawnhealth
+	S_DOGS_RUN1,		// seestate
+	sfx_dgsit,		// seesound
+	8,		// reactiontime
+	sfx_dgatk,		// attacksound
+	S_DOGS_PAIN,		// painstate
+	180,		// painchance
+	sfx_dgpain,		// painsound
+	S_DOGS_ATK1,		// meleestate
+	S_NULL,		// missilestate
+	S_DOGS_DIE1,		// deathstate
+	S_NULL,		// xdeathstate
+	sfx_dgdth,		// deathsound
+	10,		// speed
+	12*FRACUNIT,		// radius
+	28*FRACUNIT,		// height
+	100,		// mass
+	0,		// damage
+	sfx_dgact,		// activesound
+	MF_SOLID|MF_SHOOTABLE|MF_COUNTKILL,		// flags
+	S_DOGS_RAISE1		// raisestate
+    },
+    {		// MT_PLASMA1
+	-1,		// doomednum
+	S_PLS1BALL,		// spawnstate
+	1000,		// spawnhealth
+	S_NULL,		// seestate
+	sfx_plasma,		// seesound
+	8,		// reactiontime
+	sfx_None,		// attacksound
+	S_NULL,		// painstate
+	0,		// painchance
+	sfx_None,		// painsound
+	S_NULL,		// meleestate
+	S_NULL,		// missilestate
+	S_PLS1EXP,		// deathstate
+	S_NULL,		// xdeathstate
+	sfx_firxpl,		// deathsound
+	25*FRACUNIT,		// speed
+	13*FRACUNIT,		// radius
+	8*FRACUNIT,		// height
+	100,		// mass
+	4,		// damage
+	sfx_None,		// activesound
+	MF_NOBLOCKMAP|MF_MISSILE|MF_DROPOFF|MF_NOGRAVITY|MF_BOUNCES,		// flags
+	S_NULL		// raisestate
+    },
+    {		// MT_PLASMA2
+	-1,		// doomednum
+	S_PLS2BALL,		// spawnstate
+	1000,		// spawnhealth
+	S_NULL,		// seestate
+	sfx_plasma,		// seesound
+	8,		// reactiontime
+	sfx_None,		// attacksound
+	S_NULL,		// painstate
+	0,		// painchance
+	sfx_None,		// painsound
+	S_NULL,		// meleestate
+	S_NULL,		// missilestate
+	S_PLS2BALLX1,		// deathstate
+	S_NULL,		// xdeathstate
+	sfx_firxpl,		// deathsound
+	25*FRACUNIT,		// speed
+	6*FRACUNIT,		// radius
+	8*FRACUNIT,		// height
+	100,		// mass
+	4,		// damage
+	sfx_None,		// activesound
+	MF_NOBLOCKMAP|MF_MISSILE|MF_DROPOFF|MF_NOGRAVITY|MF_BOUNCES,		// flags
+	S_NULL		// raisestate
+    },
+    {		// MT_SCEPTRE
+	2016,		// doomednum
+	S_BON3,		// spawnstate
+	1000,		// spawnhealth
+	S_NULL,		// seestate
+	sfx_None,		// seesound
+	8,		// reactiontime
+	sfx_None,		// attacksound
+	S_NULL,		// painstate
+	0,		// painchance
+	sfx_None,		// painsound
+	S_NULL,		// meleestate
+	S_NULL,		// missilestate
+	S_NULL,		// deathstate
+	S_NULL,		// xdeathstate
+	sfx_None,		// deathsound
+	0,		// speed
+	10*FRACUNIT,		// radius
+	16*FRACUNIT,		// height
+	100,		// mass
+	0,		// damage
+	sfx_None,		// activesound
+	MF_SPECIAL|MF_COUNTITEM,		// flags
+	S_NULL		// raisestate
+    },
+    {		// MT_BIBLE
+	2017,		// doomednum
+	S_BON4,		// spawnstate
+	1000,		// spawnhealth
+	S_NULL,		// seestate
+	sfx_None,		// seesound
+	8,		// reactiontime
+	sfx_None,		// attacksound
+	S_NULL,		// painstate
+	0,		// painchance
+	sfx_None,		// painsound
+	S_NULL,		// meleestate
+	S_NULL,		// missilestate
+	S_NULL,		// deathstate
+	S_NULL,		// xdeathstate
+	sfx_None,		// deathsound
+	0,		// speed
+	20*FRACUNIT,		// radius
+	10*FRACUNIT,		// height
+	100,		// mass
+	0,		// damage
+	sfx_None,		// activesound
+	MF_SPECIAL|MF_COUNTITEM,		// flags
+	S_NULL		// raisestate
+    },
+    {		// MT_MUSICSOURCE
+	-1,		// doomednum
+	S_TNT1,		// spawnstate
+	1000,		// spawnhealth
+	S_NULL,		// seestate
+	sfx_None,		// seesound
+	8,		// reactiontime
+	sfx_None,		// attacksound
+	S_NULL,		// painstate
+	0,		// painchance
+	sfx_None,		// painsound
+	S_NULL,		// meleestate
+	S_NULL,		// missilestate
+	S_NULL,		// deathstate
+	S_NULL,		// xdeathstate
+	sfx_None,		// deathsound
+	0,		// speed
+	16,		// radius
+	16,		// height
+	100,		// mass
+	0,		// damage
+	sfx_None,		// activesound
+	MF_NOBLOCKMAP,		// flags
+	S_NULL		// raisestate
     }
 };
 
+
+
+//
+// RDOOM: the tables in use (v1.9.0). They start as the game's own
+// (original_*) and grow when a patch names a frame, thing, sprite or sound
+// past them: DEHEXTRA's spare entries (frames to 3999, things 151 to 250,
+// sprites SP00 to SP99, sounds FRE000 to FRE199) and DSDHacked's any
+// number. Entries a patch adds start out as these ports make them: an
+// invisible frame that lasts forever, a thing with nothing set.
+//
+#include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include "sounds.h"
+#include "p_local.h"
+#include "i_system.h"
+
+state_t*	states;
+int		num_states;
+mobjinfo_t*	mobjinfo;
+int		num_mobj_types;
+char**		sprnames;
+int		num_sprites;
+sfxinfo_t*	S_sfx;
+int		num_sfx;
+
+// beyond these, a patch's number is a mistake (and would eat memory)
+#define MAXSTATES_EXT	(1 << 18)
+#define MAXTHINGS_EXT	(1 << 15)
+#define MAXSPRITES_EXT	(1 << 15)
+#define MAXSOUNDS_EXT	(1 << 15)
+
+static int	cap_states, cap_things, cap_sprites, cap_sfx;
+
+static void* INFO_Grow (void *p, int *cap, int need, size_t size)
+{
+    if (need <= *cap)
+	return p;
+    while (*cap < need)
+	*cap = *cap ? *cap * 2 : 64;
+    p = realloc (p, (size_t)*cap * size);
+    if (!p)
+	I_Error ("INFO: out of memory");
+    return p;
+}
+
+static void INFO_DefaultThing (mobjinfo_t *m)
+{
+    memset (m, 0, sizeof(*m));
+    m->doomednum = -1;
+    m->droppeditem = MT_NULL;
+    m->infighting_group = IG_DEFAULT;
+    m->projectile_group = PG_DEFAULT;
+    m->splash_group = SG_DEFAULT;
+    m->altspeed = NO_ALTSPEED;
+    m->meleerange = MELEERANGE;
+}
+
+void INFO_Init (void)
+{
+    int		i;
+
+    if (states)
+	return;
+    num_states = NUMSTATES;
+    states = INFO_Grow (NULL, &cap_states, NUMSTATES, sizeof(*states));
+    memcpy (states, original_states, sizeof(original_states));
+
+    num_mobj_types = NUMMOBJTYPES;
+    mobjinfo = INFO_Grow (NULL, &cap_things, NUMMOBJTYPES, sizeof(*mobjinfo));
+    memcpy (mobjinfo, original_mobjinfo, sizeof(original_mobjinfo));
+    // the fields past the original 23, as these ports set them
+    for (i = 0; i < NUMMOBJTYPES; i++)
+    {
+	mobjinfo_t m = mobjinfo[i];
+	INFO_DefaultThing (&mobjinfo[i]);
+	memcpy (&mobjinfo[i], &m, offsetof (mobjinfo_t, droppeditem));
+    }
+    // DEHEXTRA: what the original game drops, as a field
+    mobjinfo[MT_WOLFSS].droppeditem = MT_CLIP;
+    mobjinfo[MT_POSSESSED].droppeditem = MT_CLIP;
+    mobjinfo[MT_SHOTGUY].droppeditem = MT_SHOTGUN;
+    mobjinfo[MT_CHAINGUY].droppeditem = MT_CHAINGUN;
+    // MBF21: what the original game does by type, as flags
+    mobjinfo[MT_VILE].flags2 = MF2_SHORTMRANGE | MF2_DMGIGNORED | MF2_NOTHRESHOLD;
+    mobjinfo[MT_UNDEAD].flags2 = MF2_LONGMELEE | MF2_RANGEHALF;
+    mobjinfo[MT_FATSO].flags2 = MF2_MAP07BOSS1;
+    mobjinfo[MT_BRUISER].flags2 = MF2_E1M8BOSS;
+    mobjinfo[MT_SKULL].flags2 = MF2_RANGEHALF;
+    mobjinfo[MT_SPIDER].flags2 = MF2_NORADIUSDMG | MF2_RANGEHALF
+	| MF2_FULLVOLSOUNDS | MF2_E3M8BOSS | MF2_E4M8BOSS;
+    mobjinfo[MT_BABY].flags2 = MF2_MAP07BOSS2;
+    mobjinfo[MT_CYBORG].flags2 = MF2_NORADIUSDMG | MF2_HIGHERMPROB
+	| MF2_RANGEHALF | MF2_FULLVOLSOUNDS | MF2_E2M8BOSS | MF2_E4M6BOSS;
+    mobjinfo[MT_BRUISER].projectile_group = PG_BARON;
+    mobjinfo[MT_KNIGHT].projectile_group = PG_BARON;
+    mobjinfo[MT_BRUISERSHOT].altspeed = 20 * FRACUNIT;
+    mobjinfo[MT_TROOPSHOT].altspeed = 20 * FRACUNIT;
+    mobjinfo[MT_HEADSHOT].altspeed = 20 * FRACUNIT;
+    for (i = S_SARG_RUN1; i <= S_SARG_PAIN2; i++)
+	states[i].flags |= STATEF_SKILL5FAST;
+
+    num_sprites = NUMSPRITES;
+    sprnames = INFO_Grow (NULL, &cap_sprites, NUMSPRITES + 1, sizeof(*sprnames));
+    memcpy (sprnames, original_sprnames, sizeof(original_sprnames));
+
+    num_sfx = NUMSFX;
+    S_sfx = INFO_Grow (NULL, &cap_sfx, NUMSFX, sizeof(*S_sfx));
+    memcpy (S_sfx, original_S_sfx, NUMSFX * sizeof(*S_sfx));
+    for (i = 0; i < NUMSFX; i++)
+	if (S_sfx[i].link)
+	    S_sfx[i].link = S_sfx + (S_sfx[i].link - original_S_sfx);
+}
+
+int INFO_State (int n)
+{
+    if (n < 0 || n >= MAXSTATES_EXT)
+	return -1;
+    if (n >= num_states)
+    {
+	states = INFO_Grow (states, &cap_states, n + 1, sizeof(*states));
+	for (; num_states <= n; num_states++)
+	{
+	    state_t *s = &states[num_states];
+	    memset (s, 0, sizeof(*s));
+	    s->sprite = SPR_TNT1;
+	    s->tics = -1;
+	    s->nextstate = num_states;
+	}
+    }
+    return n;
+}
+
+int INFO_Thing (int n)
+{
+    if (n < 0 || n >= MAXTHINGS_EXT)
+	return -1;
+    if (n >= num_mobj_types)
+    {
+	mobjinfo = INFO_Grow (mobjinfo, &cap_things, n + 1, sizeof(*mobjinfo));
+	for (; num_mobj_types <= n; num_mobj_types++)
+	    INFO_DefaultThing (&mobjinfo[num_mobj_types]);
+    }
+    return n;
+}
+
+int INFO_Sprite (int n)
+{
+    if (n < 0 || n >= MAXSPRITES_EXT)
+	return -1;
+    if (n >= num_sprites)
+    {
+	// (NULL-terminated: R_InitSpriteDefs skips the unnamed ones)
+	sprnames = INFO_Grow (sprnames, &cap_sprites, n + 2, sizeof(*sprnames));
+	for (; num_sprites <= n; num_sprites++)
+	    sprnames[num_sprites] = NULL;
+	sprnames[num_sprites] = NULL;
+    }
+    return n;
+}
+
+int INFO_Sound (int n)
+{
+    if (n < 1 || n >= MAXSOUNDS_EXT)
+	return -1;
+    if (n >= num_sfx)
+    {
+	sfxinfo_t *old = S_sfx;
+	int i;
+
+	S_sfx = INFO_Grow (S_sfx, &cap_sfx, n + 1, sizeof(*S_sfx));
+	if (S_sfx != old)
+	    for (i = 0; i < num_sfx; i++)
+		if (S_sfx[i].link)
+		    S_sfx[i].link = S_sfx + (S_sfx[i].link - old);
+	for (; num_sfx <= n; num_sfx++)
+	{
+	    sfxinfo_t *s = &S_sfx[num_sfx];
+	    memset (s, 0, sizeof(*s));
+	    s->priority = 127;
+	    s->pitch = s->volume = -1;
+	    s->lumpnum = s->usefulness = -1;
+	    // DEHEXTRA's spares are named FRE000 to FRE199
+	    if (num_sfx >= 500 && num_sfx < 700)
+	    {
+		char name[8];
+		snprintf (name, sizeof(name), "fre%03d", num_sfx - 500);
+		s->name = strdup (name);
+	    }
+	}
+    }
+    return n;
+}

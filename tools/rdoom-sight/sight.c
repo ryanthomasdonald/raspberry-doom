@@ -17,7 +17,12 @@
  *   rdoom-sight                     find the card, list its games, ask
  *   rdoom-sight /Volumes/RDOOM      the card (or its WADs folder)
  *   rdoom-sight CARD all            every game that still needs tables
- *   rdoom-sight CARD 3 5            games 3 and 5 of the list
+  *   rdoom-sight CARD 3 5            games 3 and 5 of the list
+ *
+ * (v1.9.0: Windows too, as rdoom-sight.exe: the card is a drive, E:.
+ * And a card's two drives: RDOOMBOOT, the card above, and RDOOMDATA, the
+ * rest of the card that the Pi makes on its first start; its games are
+ * listed too, found by themselves.)
  */
 #include <ctype.h>
 #include <dirent.h>
@@ -34,6 +39,10 @@
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #include <spawn.h>
+#endif
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #endif
 
 #include "addon.h"
@@ -80,10 +89,27 @@ static const char *hms(double s, char *buf, size_t n)
     return buf;
 }
 
+/* Windows' paths with forward slashes, as the rest of the code (and
+ * DOOM) joins them */
+static void slashes(char *p)
+{
+#ifdef _WIN32
+    for (; *p; p++)
+        if (*p == '\\')
+            *p = '/';
+#else
+    (void)p;
+#endif
+}
+
 /* This program's own file, to run again as DOOM. */
 static int self_path(char *out, size_t n, const char *argv0)
 {
-#ifdef __APPLE__
+#ifdef _WIN32
+    DWORD r = GetModuleFileNameA(NULL, out, (DWORD)n);
+    if (r > 0 && r < n)
+        return 0;
+#elif defined(__APPLE__)
     char tmp[PATH_MAX];
     uint32_t size = sizeof(tmp);
     if (_NSGetExecutablePath(tmp, &size) == 0 && realpath(tmp, out))
@@ -103,18 +129,50 @@ static int self_path(char *out, size_t n, const char *argv0)
 
 /* -------------------------------------------------------------- the card */
 
-/* The card's boot partition: the WADs folder and rdoom.env side by side. */
+/* The card's boot partition, RDOOMBOOT: rdoom.env in its root (the
+ * built-in WADs beside it since v1.9.0; before, a WADs folder) */
 static int is_card(const char *dir)
 {
     char p[PATH_MAX];
-    snprintf(p, sizeof(p), "%s/WADs", dir);
-    if (!is_dir(p))
-        return 0;
     snprintf(p, sizeof(p), "%s/rdoom.env", dir);
     return is_file(p);
 }
 
-static int add_cards_in(const char *parent, char found[][PATH_MAX], int n, int max)
+/* A card's data partition (v1.9.0): RDOOMDATA, its WADs folder, and the
+ * README.txt the Pi wrote there, or the drive's name (the folder it's
+ * mounted at; on Windows, its label) */
+static int is_data(const char *dir)
+{
+    char p[PATH_MAX], line[64] = "";
+    snprintf(p, sizeof(p), "%s/WADs", dir);
+    if (!is_dir(p))
+        return 0;
+    snprintf(p, sizeof(p), "%s/README.txt", dir);
+    FILE *f = fopen(p, "r");
+    if (f) {
+        if (!fgets(line, sizeof(line), f))
+            line[0] = 0;
+        fclose(f);
+        if (strncmp(line, "Raspberry DOOM: your games", 26) == 0)
+            return 1;
+    }
+    const char *base = strrchr(dir, '/');
+    base = base ? base + 1 : dir;
+    if (strncasecmp(base, "RDOOMDATA", 9) == 0)
+        return 1;
+#ifdef _WIN32
+    char root[8], label[MAX_PATH + 1];
+    snprintf(root, sizeof(root), "%.2s\\", dir);
+    if (strlen(dir) <= 3 && GetVolumeInformationA(root, label, sizeof(label), NULL, NULL,
+                                                  NULL, NULL, 0)
+        && strcasecmp(label, "RDOOMDATA") == 0)
+        return 1;
+#endif
+    return 0;
+}
+
+static int add_cards_in(const char *parent, char found[][PATH_MAX], int n, int max,
+                        int (*is_card)(const char *))
 {
     DIR *d = opendir(parent);
     if (!d)
@@ -128,7 +186,7 @@ static int add_cards_in(const char *parent, char found[][PATH_MAX], int n, int m
         if (is_card(p))
             snprintf(found[n++], PATH_MAX, "%s", p);
         else if (strcmp(parent, "/media") == 0 || strcmp(parent, "/run/media") == 0)
-            n = add_cards_in(p, found, n, max);     /* /media/<user>/<card> */
+            n = add_cards_in(p, found, n, max, is_card);   /* /media/<user>/<card> */
     }
     closedir(d);
     return n;
@@ -142,14 +200,24 @@ static int read_line(char *buf, size_t n)
     return 0;
 }
 
-/* The card given (it, or its WADs folder), or the one plugged in. */
-static int find_card(const char *arg, char *out)
+/* The card given (it, or its WADs folder), or the one plugged in; or
+ * (is_data) its data drive. what: "card" or "data drive" (none: 1, and
+ * nothing said). */
+static int find_drive(const char *arg, char *out, int (*is_card)(const char *),
+                      const char *what)
 {
     if (arg) {
         char p[PATH_MAX];
-        if (!realpath(arg, p)) {
+                if (!realpath(arg, p)) {
             fprintf(stderr, "rdoom-sight: %s: %s\n", arg, strerror(errno));
             return -1;
+        }
+        slashes(p);
+        /* "E:/" -> "E:" (the folder names are joined with '/') */
+        {
+            size_t l = strlen(p);
+            if (l > 1 && p[l - 1] == '/' && !(l == 1))
+                p[l - 1] = 0;
         }
         if (!is_card(p)) {
             char *slash = strrchr(p, '/');
@@ -160,27 +228,44 @@ static int find_card(const char *arg, char *out)
             }
         }
         if (!is_card(p)) {
-            fprintf(stderr, "rdoom-sight: %s isn't a Raspberry DOOM card (no WADs "
-                            "folder and rdoom.env)\n", arg);
+            fprintf(stderr, "rdoom-sight: %s isn't a Raspberry DOOM card (no "
+                            "rdoom.env)\n", arg);
             return -1;
         }
         snprintf(out, PATH_MAX, "%s", p);
         return 0;
     }
-    static char found[16][PATH_MAX];
+        static char found[16][PATH_MAX];
     int n = 0;
-    n = add_cards_in("/Volumes", found, n, 16);
-    n = add_cards_in("/media", found, n, 16);
-    n = add_cards_in("/run/media", found, n, 16);
-    n = add_cards_in("/mnt", found, n, 16);
+#ifdef _WIN32
+    /* the drives (A: and B: are floppies) */
+    DWORD drives = GetLogicalDrives();
+    for (int d = 2; d < 26 && n < 16; d++)
+        if (drives & (1u << d)) {
+            char p[4] = { (char)('A' + d), ':', 0, 0 };
+            if (is_card(p))
+                snprintf(found[n++], PATH_MAX, "%s", p);
+        }
+#endif
+    n = add_cards_in("/Volumes", found, n, 16, is_card);
+    n = add_cards_in("/media", found, n, 16, is_card);
+    n = add_cards_in("/run/media", found, n, 16, is_card);
+    n = add_cards_in("/mnt", found, n, 16, is_card);
+    if (n == 0 && is_card == is_data)
+        return 1;
     if (n == 0) {
+        #ifdef _WIN32
+        fprintf(stderr, "No Raspberry DOOM SD card found. Put the card in this computer\n"
+                        "(or give its drive: rdoom-sight E:).\n");
+#else
         fprintf(stderr, "No Raspberry DOOM SD card found. Put the card in this computer\n"
                         "(or give its folder: rdoom-sight /Volumes/NAME).\n");
+#endif
         return -1;
     }
     int pick = 0;
     if (n > 1) {
-        printf("Raspberry DOOM cards found:\n");
+        printf("Raspberry DOOM %ss found:\n", what);
         for (int i = 0; i < n; i++)
             printf("  %d. %s\n", i + 1, found[i]);
         printf("Which one? ");
@@ -191,6 +276,23 @@ static int find_card(const char *arg, char *out)
     }
     snprintf(out, PATH_MAX, "%s", found[pick]);
     return 0;
+}
+
+/* the card's two drives */
+static int find_card(const char *arg, char *out)
+{
+    return find_drive(arg, out, is_card, "card");
+}
+
+static int find_data(char *out)
+{
+    /* (RDOOM_SIGHT_DATA: a folder as the data drive, for tests) */
+    const char *e = getenv("RDOOM_SIGHT_DATA");
+    if (e && *e) {
+        snprintf(out, PATH_MAX, "%s", e);
+        return is_data(out) ? 0 : 1;
+    }
+    return find_drive(NULL, out, is_data, "data drive");
 }
 
 /* ------------------------------------------------------------- the games */
@@ -207,8 +309,11 @@ typedef struct {
     char why[160];              /* can't run here */
 } game;
 
-static char wad_dir[PATH_MAX];
-static char **wads;
+static char wad_dir[PATH_MAX];          /* RDOOMBOOT's WADs: its root (or
+                                         * WADs folder, before v1.9.0) */
+static int wad_flat;                    /* the root: its .wad files only */
+static char data_dir[PATH_MAX + 8];     /* RDOOMDATA's ("" none) */
+static char **wads;                     /* both folders' .wad files: paths */
 static int nwads;
 
 static int has_wad_ext(const char *n)
@@ -217,29 +322,50 @@ static int has_wad_ext(const char *n)
     return l > 4 && strcasecmp(n + l - 4, ".wad") == 0;
 }
 
+/* (by file name, as the Pi's menu sorts them) */
 static int cmp_name(const void *a, const void *b)
 {
-    return strcasecmp(*(char *const *)a, *(char *const *)b);
+    const char *x = *(char *const *)a, *y = *(char *const *)b;
+    return strcasecmp(strrchr(x, '/') ? strrchr(x, '/') + 1 : x,
+                      strrchr(y, '/') ? strrchr(y, '/') + 1 : y);
 }
 
-/* as the boot menu's scan_wads() */
+/* as the boot menu's scan_wads(), of both drives' WADs folders as the
+ * Pi's launcher puts them together (RDOOMDATA's first, where both have a
+ * name) */
 static void scan_wads(void)
 {
-    DIR *dir = opendir(wad_dir);
-    if (!dir)
-        return;
-    struct dirent *e;
+    const char *dirs[2] = { data_dir, wad_dir };
     int cap = 0;
-    while ((e = readdir(dir))) {
-        if (e->d_name[0] == '.' || !has_wad_ext(e->d_name))
+    for (int k = 0; k < 2; k++) {
+        if (!dirs[k][0])
             continue;
-        if (nwads == cap) {
-            cap = cap ? cap * 2 : 32;
-            wads = realloc(wads, sizeof(char *) * (size_t)cap);
+        DIR *dir = opendir(dirs[k]);
+        if (!dir)
+            continue;
+        struct dirent *e;
+        while ((e = readdir(dir))) {
+            if (e->d_name[0] == '.' || !has_wad_ext(e->d_name))
+                continue;
+            char full[PATH_MAX];
+            snprintf(full, sizeof(full), "%s/%s", dirs[k], e->d_name);
+            if (!is_file(full))
+                continue;
+            int dup = 0;
+            for (int i = 0; i < nwads && !dup; i++)
+                dup = strcmp(strrchr(wads[i], '/') + 1, e->d_name) == 0;
+            if (dup)
+                continue;
+            if (nwads == cap) {
+                cap = cap ? cap * 2 : 32;
+                wads = realloc(wads, sizeof(char *) * (size_t)cap);
+            }
+            char p[PATH_MAX];
+            snprintf(p, sizeof(p), "%s/%s", dirs[k], e->d_name);
+            wads[nwads++] = strdup(p);
         }
-        wads[nwads++] = strdup(e->d_name);
+        closedir(dir);
     }
-    closedir(dir);
     if (nwads)
         qsort(wads, (size_t)nwads, sizeof(char *), cmp_name);
 }
@@ -259,10 +385,10 @@ static void look(game *g, const mod_entry *m)
         snprintf(g->why, sizeof(g->why), "%s %s", why1, why2);
         return;
     }
-    if (m->iwad)
-        snprintf(g->iwad, sizeof(g->iwad), "%s", m->path);
-    else
-        snprintf(g->iwad, sizeof(g->iwad), "%s/%s", wad_dir, base);
+    if (m->iwad || strchr(base, '/'))
+        snprintf(g->iwad, sizeof(g->iwad), "%s", m->iwad ? m->path : base);
+    else if (snprintf(g->iwad, sizeof(g->iwad), "%s/%s", wad_dir, base) >= (int)sizeof(g->iwad))
+        g->iwad[0] = 0;
     /* the entry's own WADs, in load order (the IWAD ships its tables) */
     const char *w[1 + MOD_MAXEXTRA];
     int nw = 0;
@@ -356,11 +482,31 @@ static int build(game *g, int tty)
 
 /* ------------------------------------------------------------------ main */
 
+#ifdef _WIN32
+/* Double-clicked, the program has a console window of its own, which
+ * closes when it ends: keep it until Enter, so the summary can be read. */
+static void pause_own_console(void)
+{
+    DWORD ids[2];
+    if (GetConsoleProcessList(ids, 2) == 1) {
+        printf("\nPress Enter to close this window.");
+        fflush(stdout);
+        char line[8];
+        if (!fgets(line, sizeof(line), stdin))
+            return;
+    }
+}
+#endif
+
 static void usage(void)
 {
     printf("rdoom-sight %s - build Raspberry DOOM's sight tables on this computer\n\n"
            "  rdoom-sight              find the SD card, list its games, ask which\n"
+           #ifdef _WIN32
+           "  rdoom-sight CARD         the card's drive (e.g. E:)\n"
+#else
            "  rdoom-sight CARD         the card's folder (e.g. /Volumes/RDOOM)\n"
+#endif
            "  rdoom-sight CARD all     every game that still needs its tables\n"
            "  rdoom-sight CARD 2 5     games 2 and 5 of the list\n\n"
            "The tables go on the card (rdoom/cache/sight/<game>/), where the Pi\n"
@@ -379,6 +525,9 @@ int main(int argc, char **argv)
             return 0;
         }
 
+    #ifdef _WIN32
+    atexit(pause_own_console);
+#endif
     const char *cardarg = NULL;
     int firstpick = 1;
     if (argc > 1 && (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0)) {
@@ -401,22 +550,43 @@ int main(int argc, char **argv)
         fprintf(stderr, "rdoom-sight: can't find my own program file\n");
         return 1;
     }
+        slashes(self);
     printf("Card: %s\n", card);
 
     /* as the Pi's launcher (rdoom-launch), with the card here */
-    snprintf(wad_dir, sizeof(wad_dir), "%s/WADs", card);
+    /* its built-in WADs: in its root (v1.9.0), or its WADs folder */
+    if (snprintf(wad_dir, sizeof(wad_dir), "%s/WADs", card) >= (int)sizeof(wad_dir)) {
+        fprintf(stderr, "rdoom-sight: %s: too long a path\n", card);
+        return 1;
+    }
+    if (!is_dir(wad_dir)) {
+        snprintf(wad_dir, sizeof(wad_dir), "%s", card);
+        wad_flat = 1;
+    }
     setenv("DOOMWADDIR", wad_dir, 1);
-    snprintf(p, sizeof(p), "%s/rdoom", card);
+    /* its data drive (RDOOMDATA), if it has one: the user's WADs, and
+     * where the Pi keeps the user's folder (rdoom/: settings, saves,
+     * tables) */
+    char data[PATH_MAX], *user = card;
+    if (find_data(data) == 0
+        && snprintf(data_dir, sizeof(data_dir), "%s/WADs", data) < (int)sizeof(data_dir)) {
+        printf("Its games' drive: %s\n", data);
+        user = data;
+    } else
+        data_dir[0] = 0;
+    snprintf(p, sizeof(p), "%s/rdoom", user);
     mkdir(p, 0755);
     setenv("HOME", p, 1);
-    snprintf(p, sizeof(p), "%s/rdoom/saves", card);
+    snprintf(p, sizeof(p), "%s/rdoom/saves", user);
     setenv("RDOOM_SAVEDIR", p, 1);
     setenv("RDOOM_DOOM_BIN", self, 1);
     unsetenv("RDOOM_BOOT_MOUNT");
 
     scan_wads();
     mod_entry *mods = NULL;
-    int nmods = mods_scan(wad_dir, &mods);
+    const char *dirs[2] = { data_dir, wad_dir };
+    int nmods = data_dir[0] ? mods_scan_dirs(dirs, 2, wad_flat ? 2u : 0u, &mods)
+                            : mods_scan_dirs(dirs + 1, 1, wad_flat ? 1u : 0u, &mods);
     game *games = calloc((size_t)(nmods ? nmods : 1), sizeof(game));
     int *list = calloc((size_t)(nmods ? nmods : 1), sizeof(int));
     int n = 0, cant = 0;
@@ -492,9 +662,15 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    signal(SIGINT, on_signal);
+        signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
+#ifdef SIGHUP
     signal(SIGHUP, on_signal);
+#endif
+#ifdef _WIN32
+    /* don't let the PC fall asleep mid-build (until we exit) */
+    SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
+#endif
 #ifdef __APPLE__
     {
         /* don't let the Mac fall asleep mid-build (caffeinate ends with us) */
@@ -506,7 +682,18 @@ int main(int argc, char **argv)
         posix_spawn(&c, "/usr/bin/caffeinate", NULL, NULL, cargv, environ);
     }
 #endif
-    int tty = isatty(1);
+        int tty = isatty(1);
+#ifdef _WIN32
+    /* the progress line rewrites itself with ANSI codes (Windows 10 and
+     * later: when the console takes them) */
+    {
+        HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD mode;
+        if (tty && !(GetConsoleMode(h, &mode)
+                     && SetConsoleMode(h, mode | 0x0004 /* VT processing */)))
+            tty = 0;
+    }
+#endif
     for (int k = 0; k < npick; k++)
         if (build(&games[pick[k]], tty) != 0)
             return 130;

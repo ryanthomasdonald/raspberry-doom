@@ -411,7 +411,7 @@ void UMI_Parse (const char *text, int len, const char *source)
 		UMI_FreeMap (&m);
 		return;
 	    }
-	    snprintf (key, sizeof(key), "%s", x.text);
+	    snprintf (key, sizeof(key), "%.*s", (int)sizeof(key) - 1, x.text);
 	    UMI_Next (&x);
 	    if (!UMI_Is (&x, "="))
 	    {

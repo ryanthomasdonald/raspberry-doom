@@ -14,6 +14,9 @@
 ::sysinit:/bin/mkdir -p /dev/pts /dev/shm
 ::sysinit:/sbin/fsck.fat -a -w /dev/mmcblk0p1
 ::sysinit:/bin/mount -a
+# The card's data partition (RDOOMDATA: the rest of the card, made on the
+# first boot), checked and mounted at /data; see /usr/sbin/rdoom-data
+::sysinit:/usr/sbin/rdoom-data
 ::sysinit:/bin/mkdir -p /run/lock/subsys
 null::sysinit:/bin/ln -sf /proc/self/fd /dev/fd
 null::sysinit:/bin/ln -sf /proc/self/fd/0 /dev/stdin

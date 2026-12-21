@@ -16,11 +16,12 @@ define RDOOM_LOADER_BUILD_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) clean
 	$(TARGET_MAKE_ENV) $(TARGET_CONFIGURE_OPTS) \
 		PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" \
-		$(MAKE) -C $(@D) rdoom-loader
+		$(MAKE) -C $(@D) rdoom-loader rdoom-datapart
 endef
 
 define RDOOM_LOADER_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/rdoom-loader $(TARGET_DIR)/usr/bin/rdoom-loader
+	$(INSTALL) -D -m 0755 $(@D)/rdoom-datapart $(TARGET_DIR)/usr/sbin/rdoom-datapart
 endef
 
 $(eval $(generic-package))

@@ -89,7 +89,8 @@ void M_StartMessage (char* string, void* routine, boolean input);
 // RDOOM: savegames hold raw 64-bit structures; bump this whenever their
 // layout changes so that older saves are refused instead of misread.
 // (Was "version 110".) Must fit VERSIONSIZE (16) bytes.
-#define RDOOM_SAVEVERSION	"rdoom save 5"	// 3: 8-byte padding
+#define RDOOM_SAVEVERSION	"rdoom save 6"	// 6: MBF's thing fields (v1.9.0)
+#define RDOOM_SAVEVERSION5	"rdoom save 5"	// still read (5: v1.7, v1.8)
 						// 5: Boom (v1.7; 4 was
 						// its development images')
 #define RDOOM_SAVEVERSION3	"rdoom save 3"	// still read (p_saveg.c)
@@ -228,6 +229,84 @@ int		mouseturn[BACKUPTICS];
 int             mousex;
 int		mousey;         
 
+// RDOOM: the mouse resampled at the tics' own times. The mouse is read
+// once a frame (60 a second), and a ticcmd took all the movement read
+// since the last one: one frame's worth for some tics, two for others, so
+// a steady turn came out as uneven steps (472, 472, 232...) and the path
+// of a player turning while moving wobbled. Each reading is kept with its
+// time (the movement spread evenly over the time since the reading
+// before), and a tic takes the movement up to its own time: the same for
+// every tic of a steady turn. The total is unchanged.
+#define MSAMPLES	32
+static long long	msample_t[MSAMPLES];	// microseconds
+static long long	msample_x[MSAMPLES], msample_y[MSAMPLES];	// running totals
+static int		msamples;		// readings kept (oldest dropped)
+static long long	mtotal_x, mtotal_y;	// all movement so far
+static long long	mtaken_x, mtaken_y;	// given to ticcmds so far
+long long		g_tictime = -1;		// the tic being built: its time (d_net.c)
+
+static void MouseSample (void)
+{
+    long long	now = I_GetTimeUSPublic ();
+    int		i = msamples < MSAMPLES ? msamples : MSAMPLES - 1;
+
+    if (msamples && msample_t[i - (msamples < MSAMPLES)] == now)
+	i = i - (msamples < MSAMPLES);		// (same reading)
+    else if (msamples == MSAMPLES)
+    {
+	memmove (msample_t, msample_t + 1, sizeof(msample_t[0]) * (MSAMPLES - 1));
+	memmove (msample_x, msample_x + 1, sizeof(msample_x[0]) * (MSAMPLES - 1));
+	memmove (msample_y, msample_y + 1, sizeof(msample_y[0]) * (MSAMPLES - 1));
+    }
+    else
+	msamples++;
+    msample_t[i] = now;
+    msample_x[i] = mtotal_x;
+    msample_y[i] = mtotal_y;
+}
+
+// The total movement up to time t: each reading's movement spread evenly
+// over the time since the reading before it
+static void MouseTotalAt (long long t, long long* x, long long* y)
+{
+    int		i;
+    long long	t0, t1;
+    double	f;
+
+    if (!msamples || t >= msample_t[msamples - 1])
+    {
+	*x = mtotal_x;
+	*y = mtotal_y;
+	return;
+    }
+    if (t <= msample_t[0])
+    {
+	*x = msample_x[0];
+	*y = msample_y[0];
+	return;
+    }
+    for (i = msamples - 1; msample_t[i - 1] >= t; i--)
+	;
+    t0 = msample_t[i - 1];
+    t1 = msample_t[i];
+    f = (double)(t - t0) / (t1 - t0);
+    *x = msample_x[i - 1] + (long long)((msample_x[i] - msample_x[i - 1]) * f);
+    *y = msample_y[i - 1] + (long long)((msample_y[i] - msample_y[i - 1]) * f);
+}
+
+// mousex/mousey for the ticcmd being built: the movement up to its time
+static void MouseForTic (void)
+{
+    long long	x = mtotal_x, y = mtotal_y;
+
+    if (g_tictime >= 0 && msamples > 1)
+	MouseTotalAt (g_tictime, &x, &y);
+    mousex = (int)(x - mtaken_x);
+    mousey = (int)(y - mtaken_y);
+    mtaken_x = x;
+    mtaken_y = y;
+}
+
 int             dclicktime;
 int		dclickstate;
 int		dclicks; 
@@ -272,7 +351,7 @@ int G_PendingMouseTurn (void)
 {
     boolean strafe = gamekeydown[key_strafe] || mousebuttons[mousebstrafe]
 		     || joybuttons[joybstrafe];
-    return strafe ? 0 : -mousex*0x8;
+    return strafe ? 0 : -(int)(mtotal_x - mtaken_x)*0x8;
 }
 
 //
@@ -460,6 +539,7 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 	} 
     } 
  
+    MouseForTic ();
     forward += mousey; 
     if (strafe) 
 	side += mousex*2; 
@@ -630,6 +710,8 @@ void G_DoLoadLevel (void)
     memset (gamekeydown, 0, sizeof(gamekeydown)); 
     joyxmove = joyymove = 0; 
     mousex = mousey = 0; 
+    mtaken_x = mtotal_x;		// RDOOM: (and what's pending)
+    mtaken_y = mtotal_y;
     sendpause = sendsave = paused = false; 
     memset (mousearray, 0, sizeof(mousearray));	// RDOOM: was sizeof(pointer)
     memset (joyarray, 0, sizeof(joyarray));
@@ -718,8 +800,9 @@ boolean G_Responder (event_t* ev)
 	// RDOOM: add up every motion report until the next tic is built
 	// (as DOS DOOM's mouse driver did); keeping only the last one lost
 	// most of the movement of a mouse that reports often.
-	mousex += ev->data2*(mouseSensitivity+5)/10; 
-	mousey += ev->data3*(mouseSensitivity+5)/10; 
+	mtotal_x += ev->data2*(mouseSensitivity+5)/10; 
+	mtotal_y += ev->data3*(mouseSensitivity+5)/10; 
+	MouseSample ();
 	return true;    // eat events 
  
       case ev_joystick: 
@@ -1460,7 +1543,14 @@ void G_DoLoadGame (void)
     // past its end. Say why instead.
     // RDOOM: version 3 saves (v1.1 to v1.6) still load: their structures
     // are those of today without the Boom fields (see p_saveg.c)
-    savegame_version = 5;
+        // (and version 5 saves, v1.7 and v1.8: without MBF's fields)
+    savegame_version = 6;
+    if (length >= SAVEHEADERSIZE && memcmp (save_p, vcheck, VERSIONSIZE))
+    {
+	memset (vcheck,0,sizeof(vcheck));
+	sprintf (vcheck,RDOOM_SAVEVERSION5);
+	savegame_version = 5;
+    }
     if (length >= SAVEHEADERSIZE && memcmp (save_p, vcheck, VERSIONSIZE))
     {
 	memset (vcheck,0,sizeof(vcheck));
@@ -1700,6 +1790,7 @@ G_InitNew
     {
 	G_SetBoomCompatibility (game_boom);
 	P_BoomDefaultOptions ();
+	P_ReadOptionsLump ();	// RDOOM: MBF's OPTIONS lump
 	boom_demo = 0;
 	rngseed = 1993;
     }
@@ -1711,7 +1802,35 @@ G_InitNew
     else
 	respawnmonsters = false;
 		
-    if (fastparm || (skill == sk_nightmare && gameskill != sk_nightmare) )
+    // RDOOM: MBF21 makes Nightmare's speed-ups table fields (frames
+    // flagged SKILL5FAST, things' "Fast speed"), switched on and off
+    // as the skill changes; DOOM's own code below otherwise
+    if (mbf21)
+    {
+	static int	fast = 0;
+	int		want = fastparm || skill == sk_nightmare;
+
+	if (fast != want)
+	{
+	    for (i = 0; i < num_mobj_types; i++)
+		if (mobjinfo[i].altspeed != NO_ALTSPEED)
+		{
+		    int swap = mobjinfo[i].speed;
+		    mobjinfo[i].speed = mobjinfo[i].altspeed;
+		    mobjinfo[i].altspeed = swap;
+		}
+	    for (i = 0; i < num_states; i++)
+		if (states[i].flags & STATEF_SKILL5FAST)
+		{
+		    if (want && states[i].tics != 1)
+			states[i].tics >>= 1;	// (1 -> 0 would loop)
+		    else if (!want)
+			states[i].tics <<= 1;
+		}
+	    fast = want;
+	}
+    }
+    else if (fastparm || (skill == sk_nightmare && gameskill != sk_nightmare) )
     { 
 	for (i=S_SARG_RUN1 ; i<=S_SARG_PAIN2 ; i++) 
 	    states[i].tics >>= 1; 
@@ -1866,6 +1985,14 @@ void G_DoPlayDemo (void)
     int             i, episode, map; 
 	 
     gameaction = ga_nothing; 
+    // RDOOM: the title screen skips a demo the IWAD hasn't got (v1.9.0:
+    // DOOM: The Gallery Experience's has none), as it skips ones it can't
+    // play
+    if (W_CheckNumForName (defdemoname) < 0 && !singledemo && !timingdemo)
+    {
+	D_AdvanceDemo ();
+	return;
+    }
     demobuffer = demo_p = W_CacheLumpName (defdemoname, PU_STATIC); 
     basetic = gametic;	// RDOOM: see A_Tracer
     // RDOOM: the released 1.9 IWADs carry v1.9 demos (version byte 109).
@@ -2012,6 +2139,7 @@ boolean G_CheckDemoStatus (void)
 	boom_demo = 0;
 	G_SetBoomCompatibility (game_boom);
 	P_BoomDefaultOptions ();
+	P_ReadOptionsLump ();	// RDOOM: MBF's OPTIONS lump
 	rngseed = 1993;
 	netdemo = false;
 	netgame = false;

@@ -1,31 +1,33 @@
 #!/bin/bash
 # Raspberry DOOM post-image: assembles the boot partition and sdcard.img.
 #
-# Boot (FAT32, 512 MiB): firmware config, kernel, device trees, overlays,
-#   rdoom.env, a WADs/ folder for game data and a SoundFonts/ folder for
-#   the music synthesiser. Sized to leave room for the user's own WADs and
-#   soundfonts.
+# Boot (FAT32, 512 MiB, RDOOMBOOT): firmware config, kernel, device trees,
+#   overlays, rdoom.env (the default settings), and what the very first
+#   game needs: the shareware doom1.wad and the small free soundfont, in
+#   its root. Nothing the user makes lives here (v1.9.0): writing a newer
+#   image rewrites this partition.
 # Root (ext4): the Buildroot root filesystem.
+# (The rest of the card becomes RDOOMDATA on the first start: the user's
+# WADs, soundfonts, settings, saves and sight tables. Not in the image, so
+# a newer image written onto the card leaves it be; /usr/sbin/rdoom-data.)
 set -euo pipefail
 
 BOARD_DIR="$(dirname "$0")"
 GENIMAGE_CFG="${BINARIES_DIR}/genimage.cfg"
 GENIMAGE_TMP="${BUILD_DIR}/genimage.tmp"
 
-# Game data goes on the FAT partition so it can be managed from any PC:
-# every WAD in the repository's WADs/ folder (the shareware doom1.wad, plus
-# any local, uncommitted ones).
+# The built-in games and soundfonts, in the partition's root: every WAD in
+# the repository's WADs/ folder (the shareware doom1.wad, plus any local,
+# uncommitted ones) and every soundfont in SoundFonts/ (the bundled
+# TimGM6mb.sf2, with its licence). The launcher lists them with
+# RDOOMDATA's.
 WAD_SRC="$(cd "${BOARD_DIR}/../../../WADs" && pwd)"
-rm -rf "${BINARIES_DIR}/WADs"
-mkdir -p "${BINARIES_DIR}/WADs"
-find "${WAD_SRC}" -maxdepth 1 -type f -iname '*.wad' \
-	-exec cp {} "${BINARIES_DIR}/WADs/" \;
-# Likewise the soundfonts: the bundled TimGM6mb.sf2 plus any local ones.
 SF_SRC="$(cd "${BOARD_DIR}/../../../SoundFonts" && pwd)"
-rm -rf "${BINARIES_DIR}/SoundFonts"
-mkdir -p "${BINARIES_DIR}/SoundFonts"
-find "${SF_SRC}" -maxdepth 1 -type f \( -iname '*.sf2' -o -name 'README.md' \
-	-o -name 'COPYING.*' \) -exec cp {} "${BINARIES_DIR}/SoundFonts/" \;
+rm -rf "${BINARIES_DIR}/WADs" "${BINARIES_DIR}/SoundFonts" "${BINARIES_DIR}/builtin"
+mkdir -p "${BINARIES_DIR}/builtin"
+find "${WAD_SRC}" -maxdepth 1 -type f -iname '*.wad' -exec cp {} "${BINARIES_DIR}/builtin/" \;
+find "${SF_SRC}" -maxdepth 1 -type f \( -iname '*.sf2' -o -name 'COPYING.*' \) \
+	-exec cp {} "${BINARIES_DIR}/builtin/" \;
 cp "${BOARD_DIR}/bootfs/rdoom.env" "${BINARIES_DIR}/rdoom.env"
 # Per-board defaults: board/<board>/rdoom.env (the board being the folder
 # of the defconfig's config.txt), if there is one, replaces the matching
@@ -51,7 +53,10 @@ FILES=()
 for f in "${BINARIES_DIR}"/*.dtb "${BINARIES_DIR}"/rpi-firmware/*; do
 	FILES+=( "${f#${BINARIES_DIR}/}" )
 done
-FILES+=( Image rdoom.env WADs SoundFonts )
+FILES+=( Image rdoom.env )
+for f in "${BINARIES_DIR}"/builtin/*; do
+	FILES+=( "builtin/${f##*/}" )
+done
 
 {
 	echo 'image boot.vfat {'

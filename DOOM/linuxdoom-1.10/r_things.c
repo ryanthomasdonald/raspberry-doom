@@ -191,12 +191,10 @@ void R_InitSpriteDefs (char** namelist)
     int		end;
     int		patched;
 		
-    // count the number of sprite names
-    check = namelist;
-    while (*check != NULL)
-	check++;
-
-    numsprites = check-namelist;
+    // RDOOM: the table's size (it grows with patches, and a patch's new
+    // sprites may be unnamed: skipped below)
+    (void) check;
+    numsprites = num_sprites;
 	
     if (!numsprites)
 	return;
@@ -213,6 +211,11 @@ void R_InitSpriteDefs (char** namelist)
     {
 	spritename = namelist[i];
 	memset (sprtemp,-1, sizeof(sprtemp));
+	if (!spritename || strlen (spritename) != 4)
+	{
+	    sprites[i].numframes = 0;
+	    continue;
+	}
 		
 	maxframe = -1;
 	intname = *(int *)namelist[i];
@@ -255,9 +258,11 @@ void R_InitSpriteDefs (char** namelist)
 	    switch ((int)sprtemp[frame].rotate)
 	    {
 	      case -1:
-		// no rotations were found for that frame at all
-		I_Error ("R_InitSprites: No patches found "
-			 "for %s frame %c", namelist[i], frame+'A');
+		// no rotations were found for that frame at all.
+		// RDOOM (v1.9.0): a gap in a sprite's frames (Eviternity II's
+		// SP06: A, then E to S) is no error, as in today's ports: a
+		// state showing that frame draws nothing (was I_Error)
+		printf ("R_InitSprites: %s has no frame %c\n", namelist[i], frame+'A');
 		break;
 		
 	      case 0:
@@ -478,7 +483,9 @@ R_DrawVisSprite
 // 2/21/98, PrBoom+'s predefined_translucency, on unless comp_translucency);
 // a DEHACKED patch that sets a thing's Bits has the last word on it
 //
-boolean	deh_bitsset[NUMMOBJTYPES];
+// (grown with the table: deh.c)
+boolean*	deh_bitsset;
+int	deh_bitsset_n;
 
 static boolean R_BoomTranslucent (int type)
 {
@@ -488,7 +495,7 @@ static boolean R_BoomTranslucent (int type)
       case MT_SPAWNFIRE: case MT_TROOPSHOT: case MT_HEADSHOT: case MT_PLASMA:
       case MT_BFG: case MT_ARACHPLAZ: case MT_PUFF: case MT_TFOG: case MT_IFOG:
       case MT_MISC12: case MT_INV: case MT_INS: case MT_MEGA:
-	return !deh_bitsset[type];
+	return !(type < deh_bitsset_n && deh_bitsset[type]);
       default:
 	return false;
     }
@@ -576,6 +583,8 @@ void R_ProjectSprite (mobj_t* thing)
 	lump = sprframe->lump[0];
 	flip = (boolean)sprframe->flip[0];
     }
+    if (lump < 0)
+	return;		// RDOOM: a frame with no pictures (see R_InitSprites)
     
     // calculate edges of the shape
     tx -= spriteoffset[lump];	
@@ -738,10 +747,16 @@ void R_DrawPSprite (pspdef_t* psp)
 	I_Error ("R_ProjectSprite: invalid sprite frame %i : %i ",
 		 psp->state->sprite, psp->state->frame);
 #endif
+    // RDOOM: a frame the sprite hasn't got (a patch's weapon whose
+    // pictures no WAD has): not drawn, as a thing's (was read past the end)
+    if ( (psp->state->frame & FF_FRAMEMASK) >= sprdef->numframes )
+	return;
     sprframe = &sprdef->spriteframes[ psp->state->frame & FF_FRAMEMASK ];
 
     lump = sprframe->lump[0];
     flip = (boolean)sprframe->flip[0];
+    if (lump < 0)
+	return;		// RDOOM: a frame with no pictures (see R_InitSprites)
     
     // calculate edges of the shape
     tx = psp->sx-160*FRACUNIT;

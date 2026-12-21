@@ -122,7 +122,7 @@ musicinfo_t S_music[] =
 // Information about all the sfx
 //
 
-sfxinfo_t S_sfx[] =
+sfxinfo_t original_S_sfx[NUMSFX] =
 {
   // S_sfx[0] needs to be a dummy for odd reasons.
   { "none", false,  0, 0, -1, -1, 0 },
@@ -212,7 +212,7 @@ sfxinfo_t S_sfx[] =
   { "punch", false, 64, 0, -1, -1, 0 },
   { "hoof", false, 70, 0, -1, -1, 0 },
   { "metal", false, 70, 0, -1, -1, 0 },
-  { "chgun", false, 64, &S_sfx[sfx_pistol], 150, 0, 0 },
+  { "chgun", false, 64, &original_S_sfx[sfx_pistol], 150, 0, 0 },
   { "tink", false, 60, 0, -1, -1, 0 },
   { "bdopn", false, 100, 0, -1, -1, 0 },
   { "bdcls", false, 100, 0, -1, -1, 0 },
@@ -234,6 +234,12 @@ sfxinfo_t S_sfx[] =
   { "skeact", false, 70, 0, -1, -1, 0 },
   { "skesit", false, 70, 0, -1, -1, 0 },
   { "skeatk", false, 70, 0, -1, -1, 0 },
-  { "radio", false, 60, 0, -1, -1, 0 } 
+  { "radio", false, 60, 0, -1, -1, 0 },
+  // RDOOM: MBF's helper dog (killough 11/98)
+  { "dgsit", false, 98, 0, -1, -1, 0 },
+  { "dgatk", false, 70, 0, -1, -1, 0 },
+  { "dgact", false, 120, 0, -1, -1, 0 },
+  { "dgdth", false, 70, 0, -1, -1, 0 },
+  { "dgpain", false, 96, 0, -1, -1, 0 }
 };
 

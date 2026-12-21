@@ -66,6 +66,34 @@ int main(void)
     if (!ok)
         failures++;
 
+    /* the credit line: on the shareware title, in a cleared band; on a
+     * title with art down there, over the art (kept around the letters) */
+    {
+        const char *line = "PROVIDED BY GITHUB.COM/RYANTHOMASDONALD FREE OF CHARGE";
+        int kept[2], cleared[2];
+        for (int t = 0; t < 2; t++) {
+            for (int y = 0; y < ART_H; y++)
+                for (int x = 0; x < ART_W; x++)      /* t 0: a band with id's dots */
+                    pic[y * ART_W + x] = t == 0 && y >= STRIP_Y0
+                        ? ((y == STRIP_Y0 + 3 && x % 3 == 0) ? 0xc0a000u : 0)
+                        : 0x806040u;
+            strip_draw(pic, line);
+            kept[t] = cleared[t] = 0;
+            for (int y = STRIP_Y0; y < ART_H; y++)
+                for (int x = 0; x < ART_W; x++) {
+                    kept[t] += pic[y * ART_W + x] == 0x806040u;
+                    cleared[t] += pic[y * ART_W + x] == 0xc0a000u;
+                }
+        }
+        int band = (ART_H - STRIP_Y0) * ART_W;
+        int ok = kept[0] == 0 && cleared[0] == 0 && kept[1] > band / 2;
+        printf("  credit line: band cleared (%d of id's dots left); art kept on "
+               "another title (%d of %d pixels)%s\n", cleared[0], kept[1], band,
+               ok ? "" : "   FAIL");
+        if (!ok)
+            failures++;
+    }
+
     if (failures) {
         printf("test_strip: %d FAILED\n", failures);
         return 1;

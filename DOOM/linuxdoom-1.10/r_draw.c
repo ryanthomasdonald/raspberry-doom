@@ -677,6 +677,9 @@ fixed_t			ds_ystep;
 
 // start of a 64*64 tile image 
 byte*			ds_source;	
+// RDOOM (v1.9.0): its size, 1<<ds_flatbits square (6: DOOM's 64x64;
+// up to 10, 1024x1024, for DOOM: The Gallery Experience's floors)
+int			ds_flatbits = 6;
 
 // just for profiling
 int			dscount;
@@ -686,6 +689,7 @@ int			dscount;
 // Draws the actual span.
 void R_DrawSpan (void) 
 { 
+    const int		bits = ds_flatbits, mask = (1<<ds_flatbits)-1;
     fixed_t		xfrac;
     fixed_t		yfrac; 
     byte*		dest; 
@@ -716,7 +720,7 @@ void R_DrawSpan (void)
     do 
     {
 	// Current texture index in u,v.
-	spot = ((yfrac>>(16-6))&(63*64)) + ((xfrac>>16)&63);
+	spot = ((yfrac>>(16-bits))&(mask<<bits)) + ((xfrac>>16)&mask);
 
 	// Lookup pixel from flat texture tile,
 	//  re-index using light/colormap.
@@ -809,6 +813,7 @@ void R_DrawSpan (void)
 //
 void R_DrawSpanLow (void) 
 { 
+    const int		bits = ds_flatbits, mask = (1<<ds_flatbits)-1;
     fixed_t		xfrac;
     fixed_t		yfrac; 
     byte*		dest; 
@@ -840,7 +845,7 @@ void R_DrawSpanLow (void)
     count = ds_x2 - ds_x1; 
     do 
     { 
-	spot = ((yfrac>>(16-6))&(63*64)) + ((xfrac>>16)&63);
+	spot = ((yfrac>>(16-bits))&(mask<<bits)) + ((xfrac>>16)&mask);
 	// Lowres/blocky mode does it twice,
 	//  while scale is adjusted appropriately.
 	*dest++ = ds_colormap[ds_source[spot]]; 

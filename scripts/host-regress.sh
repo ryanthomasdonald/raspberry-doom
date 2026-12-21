@@ -47,6 +47,40 @@ sys.exit(0 if m and 8000 < int(m.group(1)) < 32767 and m.group(2) == "0" else 1)
 else
 	bad "music render: ${out}"
 fi
+# Recorded music (v1.9.0: MP3, Ogg Vorbis, Ogg Opus): a 1 kHz tone at 48
+# kHz, encoded by ffmpeg and wrapped as D_E1M1, through the same code:
+# decoded, played for its length, and still 1 kHz after resampling to
+# 44.1 kHz (Opus when musrender has libopusfile, as the Pi's DOOM does)
+if command -v ffmpeg >/dev/null; then
+	kinds="mp3 ogg"
+	pkg-config --exists opusfile 2>/dev/null && kinds="$kinds opus"
+	for k in $kinds; do
+		case $k in mp3) codec="libmp3lame -b:a 192k" ;; ogg) codec="libvorbis -q:a 5" ;;
+			opus) codec="libopus -b:a 128k" ;; esac
+		ffmpeg -hide_banner -loglevel error -y -f lavfi \
+			-i "sine=frequency=1000:sample_rate=48000:duration=2" -ac 2 -c:a $codec \
+			"${WORK}/tone.$k" 2>/dev/null
+		python3 -I "${ROOT}/tools/music/lumpwad.py" "${WORK}/tone-$k.wad" D_E1M1 "${WORK}/tone.$k"
+		out=$( RDOOM_SOUNDFONT_DIR="${ROOT}/SoundFonts" "${ROOT}/src/musrender" \
+			"${WORK}/tone-$k.wad" D_E1M1 0 "${WORK}/tone-$k.wav" 120 2>&1 || true )
+		hz=$(python3 -I -c '
+import sys, wave, struct
+w = wave.open(sys.argv[1]); n = w.getnframes()
+s = struct.unpack("<%dh" % (2 * n), w.readframes(n))[0::2][4410:-4410]
+z = sum(1 for a, b in zip(s, s[1:]) if a < 0 <= b)
+print("%.0f %.2f" % (z / (len(s) / 44100.0), n / 44100.0))' "${WORK}/tone-$k.wav" 2>/dev/null || echo "0 0")
+		set -- $hz
+		if echo "$out" | grep -q "music: \(MP3\|Ogg Vorbis\|Ogg Opus\), 48000 Hz" &&
+		   [ "${1:-0}" -ge 995 ] && [ "${1:-0}" -le 1005 ] &&
+		   awk "BEGIN{exit !(${2:-0} > 1.9 && ${2:-0} < 2.2)}"; then
+			ok "music: $k decoded and resampled (${1} Hz, ${2} s)"
+		else
+			bad "music: $k: '$(echo "$out" | head -2 | tr '\n' ' ')' ${1} Hz ${2} s"
+		fi
+	done
+else
+	echo "  SKIP  music: MP3/OGG (no ffmpeg on this machine)"
+fi
 make -s -C "${ENGINE}" VIDEO=ppm -j"$(nproc)" >/dev/null
 DOOM="${ENGINE}/build-ppm/rdoom"
 
@@ -69,7 +103,9 @@ fi
 
 echo ">>> Launcher: Options changes apply to the very next game"
 seen=$("${ROOT}/scripts/launcher-check.sh" "${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch")
-if [ "$seen" = "0/simple/-iwad ${ROOT}/WADs/doom1.wad" ]; then
+# (the WADs as the launcher lists them: RDOOMBOOT's built-in doom1.wad, in
+# <workdir>/run/WADs, the Pi's /run/rdoom/WADs)
+if [ "$seen" = "0/simple/-iwad ${WORK}/launch/run/WADs/doom1.wad" ]; then
 	ok "launcher: the first game after the menu gets its settings (classic, stats simple)"
 	[ "$(cat "${WORK}/launch/governor" 2>/dev/null)" = performance ] \
 		&& ok "launcher: DOOM runs with the performance CPU governor" \
@@ -94,7 +130,8 @@ wad(sys.argv[1] + '/SIGIL_COMPAT.wad', b'PWAD', ['E3M1', 'THINGS', 'E3M9'])
 PY
 seen=$(LC_WADS="$AW" LC_SCRIPT=wait,enter,end,enter "${ROOT}/scripts/launcher-check.sh" \
 	"${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch-addon")
-if [ "${seen#*/*/}" = "-iwad $AW/DOOM.WAD -file $AW/SIGIL_COMPAT.wad" ]; then
+AR="${WORK}/launch-addon/run/WADs"	# (RDOOMDATA's WADs, as listed)
+if [ "${seen#*/*/}" = "-iwad $AR/DOOM.WAD -file $AR/SIGIL_COMPAT.wad" ]; then
 	ok "launcher: SIGIL_COMPAT.wad started as -iwad DOOM.WAD -file SIGIL_COMPAT.wad"
 else
 	bad "launcher: add-on started with '${seen#*/*/}'"
@@ -119,8 +156,9 @@ open(sys.argv[1] + '/pack/SETUP.EXE', 'w').write('MZ')
 PY
 seen=$(LC_WADS="$MW" LC_SCRIPT=wait,enter,end,enter "${ROOT}/scripts/launcher-check.sh" \
 	"${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch-mod")
-if [ "${seen#*/*/}" = "-iwad $MW/DOOM2.WAD -file $MW/pack/PACK.WAD $MW/pack/FIX.WAD -deh $MW/pack/PACK.DEH" ] &&
-   [ "$(cat "${WORK}/launch-mod/boot/rdoom/last-wad" 2>/dev/null)" = "$MW/pack/PACK.WAD" ]; then
+MR="${WORK}/launch-mod/run/WADs"
+if [ "${seen#*/*/}" = "-iwad $MR/DOOM2.WAD -file $MR/pack/PACK.WAD $MR/pack/FIX.WAD -deh $MR/pack/PACK.DEH" ] &&
+   [ "$(cat "${WORK}/launch-mod/data/rdoom/last-wad" 2>/dev/null)" = "$MR/pack/PACK.WAD" ]; then
 	ok "launcher: a folder add-on started with its fix WAD and .deh (remembered)"
 else
 	bad "launcher: folder add-on started with '${seen#*/*/}'"
@@ -130,7 +168,7 @@ echo ">>> Launcher: a broken settings file is skipped, not fatal"
 # an unclosed quote: sourcing it would stop the launcher's shell
 seen=$(LC_SETTINGS="RDOOM_UNCAPPED='oops" "${ROOT}/scripts/launcher-check.sh" \
 	"${ROOT}/buildroot/board/common/rootfs-overlay/usr/bin/rdoom-launch" "${WORK}/launch-broken")
-if [ "$seen" = "0/simple/-iwad ${ROOT}/WADs/doom1.wad" ]; then
+if [ "$seen" = "0/simple/-iwad ${WORK}/launch-broken/run/WADs/doom1.wad" ]; then
 	ok "launcher: survives a settings file with a syntax error"
 else
 	bad "launcher: with a broken settings file, DOOM got '$seen'"
@@ -147,13 +185,13 @@ else
 fi
 
 echo ">>> Loader Options pages: changes are saved for the launcher"
-# Options > Video: frame rate to classic; Audio: reverb amount 50 -> 60;
+# Options > Video: frame rate to classic; Audio: reverb amount 50 -> 60 (second row from the bottom);
 # Controls: always run off; back out (saves), the launcher's sh reads it.
 rm -f "${WORK}/settings.env"
 RDOOM_UNCAPPED=1 RDOOM_ALWAYS_RUN=1 RDOOM_SHOW_FPS=1 DOOMWADDIR="${ROOT}/WADs" \
 	RDOOM_SOUNDFONT_DIR="${ROOT}/SoundFonts" RDOOM_LOADER_SETTINGS="${WORK}/settings.env" \
 	RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \
-	RDOOM_LOADER_SCRIPT="wait,down,down,enter,enter,right,back,down,enter,up,right,back,down,enter,left,back,back" \
+	RDOOM_LOADER_SCRIPT="wait,down,down,enter,enter,right,back,down,enter,up,up,right,back,down,enter,left,back,back" \
 	timeout 60 "${ROOT}/src/tests/loader-ppm" > "${WORK}/options.txt" 2>&1 || true
 # Only the options changed in the menu are saved (scaling was not touched,
 # so it stays with rdoom.env: unset here); an FPS counter switched on
@@ -212,6 +250,13 @@ lv=$(sort "$sfl/soundfont-levels.txt" | tr '\n' ',')
 	&& ok "audio: a +2 dB, b 0 dB (new), back to a: +2 dB ($lv)" \
 	|| bad "audio: per-soundfont levels: '$s1' then '$s2', file '$lv'"
 
+# the MP3/OGG level (the page's last row: up wraps to it) stops at -12 dB
+mus="${WORK}/mus"; rm -rf "$mus"; mkdir -p "$mus"
+run_menu "$mus" "${ROOT}/SoundFonts|wait,down,down,enter,down,enter,up,left,left,left,left,left,left,left,left,left,left,left,left,left,left,back,back"
+g1=$(sh -c ". '$mus/settings.env'; echo \$RDOOM_STREAM_GAIN")
+[ "$g1" = "-12" ] && ok "audio: MP3/OGG level saved, stops at -12 dB" \
+	|| bad "audio: MP3/OGG level wrote '$g1' (want -12)"
+
 echo ">>> Demo sync (-timedemo): tic counts must match the original"
 declare -A expect=([demo1]=5026 [demo2]=3836 [demo3]=2134)
 for d in demo1 demo2 demo3; do
@@ -220,6 +265,35 @@ for d in demo1 demo2 demo3; do
 	[ "${got}" = "${expect[$d]}" ] && ok "$d: ${got} tics" \
 		|| bad "$d: got '${got}', expected ${expect[$d]}"
 done
+
+echo ">>> Maps without nodes (v1.9.0): built at load, the demos still in sync"
+# the shareware IWAD with every map's NODES, SSECTORS and SEGS emptied:
+# DOOM builds them (p_nanobsp.c); the game only asks the BSP which sector
+# a point is in, so the demos must play exactly as before
+mkdir -p "${WORK}/nonodes"
+python3 -I - "${ROOT}/WADs/doom1.wad" "${WORK}/nonodes/doom1.wad" <<'PY'
+import struct, sys
+d = open(sys.argv[1], 'rb').read()
+ident, n, off = struct.unpack('<4sii', d[:12])
+body, dirs, pos = b'', b'', 12
+for i in range(n):
+    p, sz, name = struct.unpack('<ii8s', d[off + 16 * i: off + 16 * i + 16])
+    data = b'' if name.rstrip(b'\0') in (b'NODES', b'SSECTORS', b'SEGS') else d[p:p + sz]
+    dirs += struct.pack('<ii8s', pos, len(data), name)
+    body += data
+    pos += len(data)
+open(sys.argv[2], 'wb').write(struct.pack('<4sii', ident, n, pos) + body + dirs)
+PY
+nn_ok=1; nn_got=""
+for d in demo1 demo2 demo3; do
+	out=$( { HOME="${WORK}" DOOMWADDIR="${WORK}/nonodes" RDOOM_FAKE_FRAME=999999 \
+		"${DOOM}" -timedemo "$d" 2>&1 || true; } )
+	got=$(echo "$out" | sed -n 's/.*timed \([0-9]*\) gametics.*/\1/p')
+	nn_got="$nn_got $got"
+	{ [ "$got" = "${expect[$d]}" ] && echo "$out" | grep -q "had no nodes: built"; } || nn_ok=0
+done
+[ $nn_ok = 1 ] && ok "no nodes: built at load; demos in sync (${nn_got# })" \
+	|| bad "no nodes: tics${nn_got} (want 5026 3836 2134)"
 
 echo ">>> Hi-res (Smooth only): demos in sync at 640x400; Classic ignores it"
 hr_ok=1; hr_got=""
@@ -283,6 +357,80 @@ boom_run 45 "${WORK}/d45.ppm" -file boomdeep.wad -playdemo boomtest >/dev/null |
 cmp -s "${WORK}/b45.ppm" "${WORK}/d45.ppm" \
 	&& ok "extended nodes: DeePBSP draws the same frame" \
 	|| bad "extended nodes: DeePBSP frame differs"
+
+echo ">>> Flats larger than 64x64 (v1.9.0): drawn whole, not wrapped at 64"
+# E1M1's start floor as a 128x128 checkerboard with a green diagonal only
+# outside its top-left 64x64: drawn wrapped at 64, no green would show
+python3 -I - "${WORK}/flat128.wad" <<'PY'
+import struct, sys
+n = 128; f = bytearray(n * n)
+for y in range(n):
+    for x in range(n):
+        f[y * n + x] = 176 if (x // 16 + y // 16) % 2 else 4
+        if abs(x - y) < 2 and (x >= 64 or y >= 64):
+            f[y * n + x] = 112
+lumps = [(b'FF_START', b''), (b'FLOOR4_8', bytes(f)), (b'FF_END', b'')]
+body = b''.join(d for _, d in lumps); dirs = b''; pos = 12
+for name, d in lumps:
+    dirs += struct.pack('<ii8s', pos, len(d), name); pos += len(d)
+open(sys.argv[1], 'wb').write(b'PWAD' + struct.pack('<ii', len(lumps), 12 + len(body)) + body + dirs)
+PY
+rm -f "${WORK}/flat.ppm"
+boom_run 70 "${WORK}/flat.ppm" -file flat128.wad -warp 1 1 >/dev/null || true
+green=$(python3 -I - "${WORK}/flat.ppm" <<'PY' 2>/dev/null || echo 0
+import sys
+d = open(sys.argv[1], 'rb').read()
+parts = d.split(b'\n', 3); px = parts[3]
+print(sum(1 for i in range(0, len(px) - 2, 3) if px[i + 1] > 120 and px[i] < 90 and px[i + 2] < 90))
+PY
+)
+[ "${green:-0}" -gt 20 ] && ok "flats: a 128x128 flat drawn whole (${green} pixels of its diagonal)" \
+	|| bad "flats: 128x128 flat: ${green} diagonal pixels"
+
+echo ">>> MBF and MBF21 (v1.9.0): rules, patches, code pointers, friends"
+# tools/mbf/mbftest.py: one room, a friendly imp and a zombieman, two
+# spawners (MBF21's A_SpawnObject, MBF's A_Spawn) and a DEHACKED patch with
+# DEHEXTRA and DSDHacked entries and MBF21 fields; tools/mbf/mbftest.gdb
+# prints what the engine made of it at tic 70.
+python3 -I "${ROOT}/tools/mbf/mbftest.py" "${WORK}/mbftest.wad"
+mbf_want='MBF rules mbf 1 mbf21 1 complevel 18
+MBF tables states 1 things 1 sprites 1 sounds 1
+MBF names sprite500 BAL1 sound600 PISTOL fre000 fre000
+MBF imp flags2 129 infight 2 proj -1 fast 15 zombie drops -1
+MBF args 5 0 1 3 5 flags 1 spawnobject 153
+MBF pistol flags 6 per shot 2 enabled 1
+MBF markers 2 sprite 500 friend 1 targets 1 (zombieman 1)
+MBF kills total 1'
+if command -v gdb > /dev/null; then
+	( cd "${WORK}" && HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 \
+		RDOOM_FAKE_FRAME=100000 timeout 300 gdb -q -batch -x "${ROOT}/tools/mbf/mbftest.gdb" \
+		--args "${DOOM}" -iwad ult.wad -file mbftest.wad -warp 1 1 > "${WORK}/mbf.txt" 2>&1 ) || true
+	if [ "$(grep '^MBF' "${WORK}/mbf.txt")" = "${mbf_want}" ]; then
+		ok "MBF21: COMPLVL rules; DEHEXTRA/DSDHacked tables; MBF21 fields and arguments; spawners; a friend fights"
+	else
+		bad "MBF21: $(diff <(grep '^MBF' "${WORK}/mbf.txt") <(echo "${mbf_want}") | head -3 | tr '\n' ' ')"
+	fi
+else
+	echo "  SKIP  MBF21: gdb not installed"
+fi
+# without a COMPLVL lump the rules come from what the patch uses; a game
+# with none of it stays vanilla (the demos above)
+python3 -I "${ROOT}/tools/mbf/mbftest.py" "${WORK}/mbfdeh.wad" none
+python3 - "${WORK}/mbfdeh.wad" "${WORK}/mbfonly.wad" <<'PY'
+import sys
+d = open(sys.argv[1], 'rb').read()
+# the same add-on with only MBF's pointer left (MBF21's renamed away)
+d = d.replace(b'FRAME 1100 = A_SpawnObject', b'FRAME 1100 = A_Spawn      ')
+for f in (b'MBF21 Bits', b'Infighting group', b'Projectile group', b'Fast speed',
+	  b'Ammo per shot', b'Args1', b'A_MonsterBulletAttack'):
+    d = d.replace(f, b'#' + f[1:])
+open(sys.argv[2], 'wb').write(d)
+PY
+r1=$(cd "${WORK}" && HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_FAKE_FRAME=5 timeout 60 "${DOOM}" -iwad ult.wad -file mbfdeh.wad -warp 1 1 2>&1 | grep -a "P_DetectBoom:.*rules" || true)
+r2=$(cd "${WORK}" && HOME="${WORK}" RDOOM_AUDIO=0 RDOOM_FAKE_FRAME=5 timeout 60 "${DOOM}" -iwad ult.wad -file mbfonly.wad -warp 1 1 2>&1 | grep -a "P_DetectBoom:.*rules" || true)
+[ "$r1" = "P_DetectBoom: MBF21 rules (its DEHACKED patch)" ] && [ "$r2" = "P_DetectBoom: MBF rules (its DEHACKED patch)" ] \
+	&& ok "MBF: rules from the patch: MBF21's fields -> MBF21, MBF's pointers -> MBF" \
+	|| bad "MBF: rules from the patch: '$r1' / '$r2'"
 
 echo ">>> Sight tables (v1.8.0): built from the boot menu, once per WAD"
 # DOOM's headless build (-buildreject): the Boom test map ships without a

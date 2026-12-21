@@ -13,6 +13,8 @@
 #   make VIDEO=none      no display, sound or music at all (no libraries
 #                        needed): only builds sight tables (-buildreject),
 #                        for rdoom-sight (tools/rdoom-sight; Linux, macOS)
+#   ... W32=1            and for Windows, with mingw-w64 (rdoom-sight's
+#                        "make windows": src/platform/w32compat.h)
 #
 # Cross-compiling (Buildroot) only needs CC, CFLAGS, PKG_CONFIG and
 # PLATFORM_DIR overridden.
@@ -53,6 +55,11 @@ override CFLAGS	+= -std=gnu11 -fsigned-char -fno-strict-aliasing -fcommon -fwrap
 # leaves stale objects with the old layout (and silently desyncs demos).
 override CFLAGS	+= -MMD -MP
 LIBS		:= -lm -lpthread -lz
+# Windows (VIDEO=none only): POSIX calls it lacks, from w32compat
+W32		?=
+ifeq ($(W32),1)
+override CFLAGS	+= -include $(PLATFORM_DIR)/w32compat.h -I$(PLATFORM_DIR)/w32
+endif
 ifeq ($(AUDIO),alsa)
 override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags alsa)
 LIBS		+= $(shell $(PKG_CONFIG) --libs alsa)
@@ -62,6 +69,11 @@ endif
 ifneq ($(VIDEO),none)
 override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags fluidsynth)
 LIBS		+= $(shell $(PKG_CONFIG) --libs fluidsynth)
+# Ogg Opus music (v1.9.0), when libopusfile is there (always on the Pi)
+ifeq ($(shell $(PKG_CONFIG) --exists opusfile && echo yes),yes)
+override CFLAGS	+= -DRDOOM_OPUS $(shell $(PKG_CONFIG) --cflags opusfile)
+LIBS		+= $(shell $(PKG_CONFIG) --libs opusfile)
+endif
 endif
 
 ifeq ($(VIDEO),drm)
@@ -76,6 +88,8 @@ OBJS =					\
 		$(O)/p_boom.o		\
 		$(O)/p_secnode.o	\
 		$(O)/p_musinfo.o	\
+		$(O)/p_mbf.o	\
+		$(O)/p_nanobsp.o	\
 		$(O)/p_reject.o	\
 		$(O)/p_genlin.o		\
 		$(O)/dstrings.o		\
@@ -142,6 +156,9 @@ OBJS =					\
 
 ifeq ($(VIDEO),none)
 OBJS +=		$(O)/i_null.o
+ifeq ($(W32),1)
+OBJS +=		$(O)/platform_w32compat.o
+endif
 else
 OBJS +=					\
 		$(O)/i_sound_rdoom.o	\
@@ -154,6 +171,7 @@ OBJS +=					\
 		$(O)/platform_audio.o	\
 		$(O)/platform_mus.o	\
 		$(O)/platform_music.o	\
+		$(O)/platform_stream.o	\
 		$(O)/platform_stats.o	\
 		$(O)/platform_doomkeys.o
 endif
@@ -182,9 +200,13 @@ $(O)/platform_mus.o: $(PLATFORM_DIR)/mus.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_music.o: $(PLATFORM_DIR)/music.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
+$(O)/platform_stream.o: $(PLATFORM_DIR)/stream.c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_stats.o: $(PLATFORM_DIR)/stats.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_doomkeys.o: $(PLATFORM_DIR)/doomkeys.c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(O)/platform_w32compat.o: $(PLATFORM_DIR)/w32compat.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(O):

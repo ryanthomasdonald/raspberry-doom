@@ -214,6 +214,70 @@ static void PostMouse (int dx, int dy)
 //
 // Called by D_DoomLoop before each tic: turn pending input into events.
 //
+// RDOOM: test hook (RDOOM_FAKEINPUT=forward,side,mouse): hold the move
+// keys (forward 1/-1, side 1/-1 for right/left) and move the mouse at a
+// steady `mouse` counts per second, fed in as real time passes (as a
+// real mouse does), for measuring smoothness (RDOOM_VIEWLOG)
+extern int key_up, key_down, key_strafeleft, key_straferight;	// g_game.c
+
+static void FakeInput (void)
+{
+    static int		state = -1, fwd, side;
+    static double	rate;
+    static long long	t0, sent;
+    const char*		e;
+    event_t		ev;
+
+    if (state < 0)
+    {
+	state = 0;
+	if (!(e = getenv ("RDOOM_FAKEINPUT")) || sscanf (e, "%d,%d,%lf", &fwd, &side, &rate) != 3)
+	    return;
+	state = 1;
+    }
+    if (state == 0 || gamestate != GS_LEVEL || !gametic)
+	return;
+    if (state == 1)
+    {
+	state = 2;
+	ev.data2 = ev.data3 = 0;
+	ev.type = ev_keydown;
+	if (fwd)
+	{
+	    ev.data1 = fwd > 0 ? key_up : key_down;
+	    D_PostEvent (&ev);
+	}
+	if (side)
+	{
+	    ev.data1 = side > 0 ? key_straferight : key_strafeleft;
+	    D_PostEvent (&ev);
+	}
+	t0 = I_GetTimeUSPublic ();
+	sent = 0;
+	// (no clipping: walls and things don't get in the way of the test)
+	if (players[consoleplayer].mo)
+	{
+	    players[consoleplayer].cheats |= CF_NOCLIP;
+	    players[consoleplayer].mo->flags |= MF_NOCLIP;
+	}
+	return;
+    }
+    {
+	long long	want = (long long)(rate * (I_GetTimeUSPublic () - t0) / 1e6);
+	int		dx = (int)(want - sent);
+
+	if (dx)
+	{
+	    sent += dx;
+	    ev.type = ev_mouse;
+	    ev.data1 = 0;
+	    ev.data2 = dx;
+	    ev.data3 = 0;
+	    D_PostEvent (&ev);
+	}
+    }
+}
+
 void I_StartTic (void)
 {
     ri_event	in;
@@ -222,6 +286,7 @@ void I_StartTic (void)
 
     if (quit_requested)
 	I_Quit ();
+    FakeInput ();
 
     while (ri_poll (&in))
     {

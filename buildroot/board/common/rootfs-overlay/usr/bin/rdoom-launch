@@ -1,10 +1,17 @@
 #!/bin/sh
 # rdoom-launch - started by init on tty1.
 #
-# Reads settings from /boot/rdoom.env (on the FAT partition, so it can be
-# edited from any PC), then from /boot/rdoom/settings.env, which the boot
-# menu's Options pages write (so those win), and runs, depending on
-# RDOOM_APP:
+# The SD card (v1.9.0): RDOOMBOOT (/boot) holds the system and what the very
+# first game needs (rdoom.env, the default settings; the shareware
+# doom1.wad and a small soundfont, in its root); everything the user adds
+# or makes is on RDOOMDATA (/data, the rest of the card: WADs/, SoundFonts/,
+# rdoom.env with their own settings, and rdoom/: the menu's settings,
+# saves, sight tables), which a newer image written onto the card leaves
+# be. (A card without RDOOMDATA, too small for one: all on RDOOMBOOT.)
+#
+# Reads settings from RDOOMBOOT's rdoom.env, then RDOOMDATA's (the user's,
+# if any), then rdoom/settings.env, which the boot menu's Options pages
+# write (so those win), and runs, depending on RDOOM_APP:
 #
 #   loader (default)  the boot menu (rdoom-loader). Choosing a WAD starts
 #                     DOOM with it; quitting DOOM comes back to the menu.
@@ -17,7 +24,16 @@
 # panel; after logout init restarts this script. Program output goes to
 # /tmp/rdoom-loader.log and /tmp/rdoom.log (shown on screen if DOOM fails).
 
-SETTINGS=/boot/rdoom/settings.env
+BOOT=/boot
+DATA=/data
+# the user's folder: settings, saves, sight tables (RDOOMDATA's: made by
+# /usr/sbin/rdoom-data with its WADs/ folder)
+if [ -d "$DATA/WADs" ]; then
+	USERDIR=$DATA
+else
+	USERDIR=$BOOT
+fi
+SETTINGS=$USERDIR/rdoom/settings.env
 # Settings files are shell code. A file with a syntax error (an unclosed
 # quote, say, after editing it by hand) would stop this shell outright,
 # and init would restart it forever: check first, and skip a bad file.
@@ -31,7 +47,8 @@ source_checked() {
 	fi
 }
 load_settings() {
-	source_checked /boot/rdoom.env
+	source_checked "$BOOT/rdoom.env"
+	[ "$USERDIR" = "$DATA" ] && source_checked "$DATA/rdoom.env"
 	source_checked "$SETTINGS"
 }
 load_settings
@@ -49,25 +66,49 @@ export RDOOM_ROTATE RDOOM_FIT RDOOM_MODE RDOOM_VSYNC RDOOM_DRM_DEVICE RDOOM_NOVE
 	RDOOM_MOUSE_SHIFT RDOOM_ALWAYS_RUN RDOOM_DISPLAY_WAIT \
 	RDOOM_UNCAPPED RDOOM_HIRES RDOOM_BUFFERED RDOOM_STATS RDOOM_SHOW_FPS RDOOM_CPU_GOVERNOR RDOOM_SCALE_BANDS RDOOM_AUDIO RDOOM_AUDIO_CARD RDOOM_AUDIO_HW_DB \
 	RDOOM_AUDIO_LATENCY_MS RDOOM_AUDIO_DEVICE \
-	RDOOM_MUSIC RDOOM_SOUNDFONT RDOOM_MUSIC_GAIN RDOOM_MUSIC_REVERB \
+	RDOOM_MUSIC RDOOM_SOUNDFONT RDOOM_MUSIC_GAIN RDOOM_STREAM_GAIN RDOOM_MUSIC_REVERB \
 	RDOOM_MUSIC_REVERB_LEVEL RDOOM_LOADER_DIM
 export RDOOM_LOADER_SETTINGS="$SETTINGS"
 
 # DOOM keeps its settings (~/.doomrc) in $HOME and its savegames in a
 # folder per game under RDOOM_SAVEDIR (saves/doom2, saves/doom + sigil...;
-# see D_SetSaveDir): both on the SD card's boot partition so they survive
-# and can be backed up from any PC.
-export HOME=/boot/rdoom
-export DOOMWADDIR=/boot/WADs
-export RDOOM_SOUNDFONT_DIR=/boot/SoundFonts
+# see D_SetSaveDir), the sight tables under rdoom/cache: all in the user's
+# folder, so they survive a newer image and can be backed up from any PC.
+export HOME=$USERDIR/rdoom
 export RDOOM_SAVEDIR="$HOME/saves"
 
-# The boot partition is mounted read-only (fstab) and made writable only
-# while a file is written: DOOM and the menu do so themselves (bootrw.h,
-# given RDOOM_BOOT_MOUNT), this script with boot_rw. Only on the device
-# (never remount a PC's /boot while testing on one).
+# The WADs and soundfonts: RDOOMDATA's folders and the built-in ones in
+# RDOOMBOOT's root, as one folder each: links to them all, in RAM (/run).
+# RDOOMDATA's first, where both have a name.
+merge_folder() {	# merge_folder WADs|SoundFonts PATTERN...: RDOOMDATA's, RDOOMBOOT's
+	out=/run/rdoom/$1
+	sub=$1
+	shift
+	rm -rf "$out"
+	mkdir -p "$out"
+	for f in "$DATA/$sub"/*; do
+		[ -e "$f" ] || continue
+		[ -e "$out/${f##*/}" ] || ln -s "$f" "$out/${f##*/}"
+	done
+	for p in "$@"; do
+		for f in "$BOOT"/$p; do
+			[ -f "$f" ] || continue
+			[ -e "$out/${f##*/}" ] || ln -s "$f" "$out/${f##*/}"
+		done
+	done
+}
+merge_folder WADs '*.wad' '*.WAD' '*.Wad'
+merge_folder SoundFonts '*.sf2' '*.SF2' '*.Sf2'
+export DOOMWADDIR=/run/rdoom/WADs
+export RDOOM_SOUNDFONT_DIR=/run/rdoom/SoundFonts
+
+# The user's partition (RDOOMDATA, or RDOOMBOOT without one) is mounted
+# read-only and made writable only while a file is written: DOOM and the
+# menu do so themselves (bootrw.h, given RDOOM_BOOT_MOUNT), this script
+# with boot_rw. Only on the device (never remount a PC's folders while
+# testing on one).
 if [ -e /etc/rdoom-version ]; then
-	export RDOOM_BOOT_MOUNT=/boot
+	export RDOOM_BOOT_MOUNT=$USERDIR
 fi
 boot_rw() {	# boot_rw rw|ro
 	[ -n "${RDOOM_BOOT_MOUNT:-}" ] && mount -o "remount,$1" "$RDOOM_BOOT_MOUNT" 2>/dev/null
@@ -145,7 +186,7 @@ no_game() {
 		printf '\033[2J\033[H\033[?25l\n\n'
 		printf '    RASPBERRY DOOM: NO GAME FOUND\n\n'
 		printf '    There is no DOOM game (IWAD) in the WADs folder.\n\n'
-		printf '    Put the SD card in a computer, open the RDOOMBOOT drive and\n'
+		printf '    Put the SD card in a computer, open the RDOOMDATA drive and\n'
 		printf '    copy DOOM.WAD, DOOM2.WAD or the shareware doom1.wad into\n'
 		printf '    its WADs folder. Then put the card back and power on again.\n'
 	} > /dev/tty1 2>/dev/null

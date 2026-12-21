@@ -198,7 +198,7 @@ void S_Init
   mus_paused = 0;
 
   // Note that sounds have not been cached (yet).
-  for (i=1 ; i<NUMSFX ; i++)
+  for (i=1 ; i<num_sfx ; i++)
     S_sfx[i].lumpnum = S_sfx[i].usefulness = -1;
 }
 
@@ -272,8 +272,8 @@ void S_LevelMusic (void)
     if (gameepisode > 5)
     {
 	char name[9];
-	snprintf (name, sizeof(name), "D_E%dM%d", gameepisode, gamemap);
-	if (W_CheckNumForName (name) >= 0)
+	if (snprintf (name, sizeof(name), "D_E%dM%d", gameepisode, gamemap)
+	    < (int)sizeof(name) && W_CheckNumForName (name) >= 0)
 	{
 	    S_ChangeMusicLump (name, true);
 	    nextcleanup = 15;
@@ -325,7 +325,7 @@ S_StartSoundAtVolume
   	   sfx_id, S_sfx[sfx_id].name );*/
   
   // check for bogus sound #
-  if (sfx_id < 1 || sfx_id > NUMSFX)
+  if (sfx_id < 1 || sfx_id >= num_sfx)
     I_Error("Bad sfx #: %d", sfx_id);
   
   sfx = &S_sfx[sfx_id];
@@ -586,7 +586,7 @@ void S_UpdateSounds(void* listener_p)
     // DOS 8bit remains. 
     /*if (gametic > nextcleanup)
     {
-	for (i=1 ; i<NUMSFX ; i++)
+	for (i=1 ; i<num_sfx ; i++)
 	{
 	    if (S_sfx[i].usefulness < 1
 		&& S_sfx[i].usefulness > -1)

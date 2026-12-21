@@ -159,12 +159,14 @@ M_WriteFile
 	*(slash == dir ? slash + 1 : slash) = 0;
     else
 	strcpy (dir, ".");
+#ifndef _WIN32	// (Windows can't open a folder to flush it)
     handle = open (dir, O_RDONLY);
     if (handle != -1)
     {
 	fsync (handle);
 	close (handle);
     }
+#endif
     rb_writable (0);	// read-only again: flushed, and the card is clean
     return true;
 }
@@ -402,23 +404,38 @@ void M_SaveDefaults (void)
 
     // RDOOM: built in memory and written with M_WriteFile (safe against
     // a power cut), and only when it changed (fewer SD card writes)
-    f = open_memstream (&text, &size);
-    if (!f)
-	return;
-		
+    // (v1.9.0: in a buffer of our own, not open_memstream: Windows has none)
     for (i=0 ; i<numdefaults ; i++)
     {
+	char	line[512];
+	int	n;
+
 	if (!defaults[i].defaultstring)
 	{
 	    v = *(int *) defaults[i].location;
-	    fprintf (f,"%s\t\t%i\n",defaults[i].name,v);
+	    n = snprintf (line, sizeof(line), "%s\t\t%i\n",defaults[i].name,v);
 	} else {
-	    fprintf (f,"%s\t\t\"%s\"\n",defaults[i].name,
-		     * (char **) (defaults[i].location));
+	    n = snprintf (line, sizeof(line), "%s\t\t\"%s\"\n",defaults[i].name,
+			  * (char **) (defaults[i].location));
 	}
+	if (n < 0)
+	    continue;
+	if (n >= (int)sizeof(line))
+	    n = sizeof(line) - 1;
+	{
+	    char* grown = realloc (text, size + n + 1);
+	    if (!grown)
+	    {
+		free (text);
+		return;
+	    }
+	    text = grown;
+	}
+	memcpy (text + size, line, n + 1);
+	size += n;
     }
-	
-    fclose (f);
+    if (!text)
+	return;
 
     // the old file, read without M_ReadFile (which stops DOOM with
     // I_Error on a read problem: quitting must not fail over this)
@@ -533,6 +550,13 @@ void M_LoadDefaults (void)
 	e = getenv ("RDOOM_UNCAPPED");
 	if (e && *e)
 	    uncapped = atoi (e) != 0;
+	// (the loop never waiting, as a browser drives it: for tests here)
+	e = getenv ("RDOOM_NONBLOCKING");
+	if (e && *e)
+	{
+	    extern boolean d_nonblocking;	// d_main.c
+	    d_nonblocking = atoi (e) != 0;
+	}
     }
 }
 

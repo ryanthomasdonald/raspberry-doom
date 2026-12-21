@@ -1,6 +1,7 @@
 # rdoom-sight (tools/rdoom-sight): Raspberry DOOM's sight tables, built on
-# a Mac or a Linux PC. Built and checked here (scripts/sight-check.sh: the
-# Pi's tables, to the byte), and attached to each published release.
+# a Mac, a Linux PC or (v1.9.0) a Windows PC. Built and checked here
+# (scripts/sight-check.sh: the Pi's tables, to the byte), and attached to
+# each published release.
 name: rdoom-sight
 
 on:
@@ -10,6 +11,8 @@ on:
       - 'DOOM/linuxdoom-1.10/**'
       - 'src/loader/**'
       - 'src/platform/bootrw.h'
+      - 'src/platform/w32compat.*'
+      - 'src/platform/w32/**'
       - 'scripts/sight-check.sh'
       - '.github/workflows/rdoom-sight.yml'
   workflow_dispatch:
@@ -70,9 +73,53 @@ jobs:
           name: rdoom-sight-linux-x86_64
           path: rdoom-sight-linux-x86_64.tar.gz
 
+  # Windows: cross-compiled with mingw-w64 (one static .exe), then checked
+  # on a Windows runner (Git Bash runs sight-check.sh)
+  windows-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: mingw-w64 and its zlib
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 libz-mingw-w64-dev
+      - name: Build
+        run: make -C tools/rdoom-sight windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rdoom-sight-windows-exe
+          path: tools/rdoom-sight/build/windows/rdoom-sight.exe
+
+  windows:
+    needs: windows-build
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: rdoom-sight-windows-exe
+          path: exe
+      - name: Check
+        run: scripts/sight-check.sh exe/rdoom-sight.exe
+      - name: Package
+        run: |
+          mkdir -p pkg/rdoom-sight
+          cp exe/rdoom-sight.exe tools/rdoom-sight/README.txt pkg/rdoom-sight/
+          cd pkg && 7z a -tzip ../rdoom-sight-windows.zip rdoom-sight
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rdoom-sight-windows
+          path: rdoom-sight-windows.zip
+
   release:
     if: github.event_name == 'release'
-    needs: [macos, linux]
+    needs: [macos, linux, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -87,4 +134,5 @@ jobs:
           gh release upload "${{ github.event.release.tag_name }}" \
             dl/rdoom-sight-macos/rdoom-sight-macos.zip \
             dl/rdoom-sight-linux-x86_64/rdoom-sight-linux-x86_64.tar.gz \
+            dl/rdoom-sight-windows/rdoom-sight-windows.zip \
             --repo "${{ github.repository }}" --clobber

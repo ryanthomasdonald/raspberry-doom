@@ -12,6 +12,9 @@ mkdir -p "${TARGET_DIR}/boot"
 sed -i '/^\/dev\/mmcblk0p1/d' "${TARGET_DIR}/etc/fstab"
 echo '/dev/mmcblk0p1	/boot	vfat	ro,noatime,flush,umask=022	0	0' \
 	>> "${TARGET_DIR}/etc/fstab"
+# The card's data partition (RDOOMDATA) is mounted at /data by
+# /usr/sbin/rdoom-data (inittab), when there is one.
+mkdir -p "${TARGET_DIR}/data"
 # The root filesystem is never remounted read-write (see inittab).
 sed -i 's|^/dev/root\([[:space:]]*/[[:space:]]*ext2[[:space:]]*\)rw,|/dev/root\1ro,|' \
 	"${TARGET_DIR}/etc/fstab"

@@ -1,0 +1,74 @@
+# rdoom-tge (tools/tge): the builder for DOOM: The Gallery Experience.
+# Built here, then run for real: it fetches TGE at the commit it knows and
+# builds from it, and the result is checked. Nothing it builds is kept or
+# published (TGE's files stay TGE's: each player's builder fetches them).
+name: rdoom-tge
+
+on:
+  push:
+    paths:
+      - 'tools/tge/**'
+      - '.github/workflows/rdoom-tge.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make -C tools/tge CFLAGS="-O2 -Werror"
+      - name: Fetch TGE and build from it
+        run: |
+          mkdir -p out
+          tools/tge/build/rdoom-tge out/tge.wad 2>&1 | tee out/log.txt
+          ! grep -q warning out/log.txt     # (every file the version it knows)
+      - name: A second run uses the fetched zip
+        run: |
+          tools/tge/build/rdoom-tge out/tge2.wad | tee out/log2.txt
+          ! grep -q fetching out/log2.txt
+          cmp out/tge.wad out/tge2.wad
+      - name: The game of its own (an IWAD, with the shareware's basics)
+        run: |
+          tools/tge/build/rdoom-tge --iwad WADs/doom1.wad out/doom_tge.wad
+          python3 - out/doom_tge.wad <<'EOF'
+          import struct, sys
+          d = open(sys.argv[1], 'rb').read()
+          assert d[:4] == b'IWAD'
+          n, o = struct.unpack('<ii', d[4:12])
+          names = [d[o + 16 * i + 8:o + 16 * i + 16].rstrip(b'\0').decode() for i in range(n)]
+          maps = [x for x in names if len(x) == 4 and x[0] == 'E' and x[2] == 'M']
+          assert maps == ['E1M1'], maps
+          assert not [x for x in names if x.startswith('DEMO')]
+          assert names.count('D_E1M1') == 1 and 'PLAYPAL' in names and 'TEXTURE1' in names
+          sizes = {d[o + 16 * i + 8:o + 16 * i + 16].rstrip(b'\0').decode():
+                   struct.unpack('<i', d[o + 16 * i + 4:o + 16 * i + 8])[0] for i in range(n)}
+          assert sizes['PLAYPAL'] == 14 * 768 and sizes['COLORMAP'] == 34 * 256
+          tge = [x for x in names if x[0] in 'FP' and x[1:] in ('WALLPAP', 'WOOD', 'CONCRET')]
+          assert len(tge) >= 4, tge        # (its own textures and flats)
+          print(f'IWAD: {n} lumps, {len(d)} bytes')
+          EOF
+      - name: Check the WAD
+        run: |
+          python3 - out/tge.wad <<'EOF'
+          import struct, sys
+          d = open(sys.argv[1], 'rb').read()
+          assert d[:4] == b'PWAD'
+          n, o = struct.unpack('<ii', d[4:12])
+          lumps = {}
+          for i in range(n):
+              p, l, name = struct.unpack('<ii8s', d[o + 16 * i:o + 16 * i + 16])
+              lumps[name.rstrip(b'\0').decode()] = d[p:p + l]
+          sectors = len(lumps['SECTORS']) // 26
+          lines = len(lumps['LINEDEFS']) // 14
+          print(f'{n} lumps; E1M1: {sectors} sectors, {lines} lines')
+          assert 300 <= sectors <= 400 and 1000 <= lines <= 2500
+          ogg = lumps['D_E1M1']
+          assert ogg[:4] == b'OggS' and ogg[28:36] == b'OpusHead'
+          gain = struct.unpack('<h', ogg[44:46])[0] / 256
+          print(f'D_E1M1: {len(ogg)} bytes of Ogg Opus, output gain {gain:+.2f} dB')
+          assert gain > 0
+          EOF

@@ -34,6 +34,8 @@ rcsid[] = "$Id: p_map.c,v 1.5 1997/02/03 22:45:11 b1 Exp $";
 
 #include "doomdef.h"
 #include "p_local.h"
+#include "p_mbf.h"	// RDOOM
+#include "deh.h"
 
 #include "s_sound.h"
 
@@ -62,6 +64,7 @@ fixed_t		tmdropoffz;
 // keep track of the line that lowers the ceiling,
 // so missiles don't explode against sky hack walls
 line_t*		ceilingline;
+line_t*		blockline;	// RDOOM: MBF's: the line that stopped the move
 
 // keep track of special lines as they are hit,
 // but don't process them until the move is proven valid
@@ -96,9 +99,25 @@ boolean PIT_StompThing (mobj_t* thing)
 	return true;
     }
     
-    // don't clip against self
+        // don't clip against self
     if (thing == tmthing)
 	return true;
+
+    // RDOOM: MBF's touchy things (mines) die when something solid of
+    // another kind touches them (killough 11/98)
+    if (mbf_features && (thing->flags & MF_TOUCHY)
+	&& (tmthing->flags & MF_SOLID) && thing->health > 0
+	&& ((thing->intflags & MIF_ARMED) || P_Sentient (thing))
+	&& (thing->type != tmthing->type || thing->type == MT_PLAYER)
+	&& thing->z + thing->height >= tmthing->z
+	&& tmthing->z + tmthing->height >= thing->z
+	&& ((thing->type ^ MT_PAIN) | (tmthing->type ^ MT_SKULL))
+	&& ((thing->type ^ MT_SKULL) | (tmthing->type ^ MT_PAIN)))
+    {
+	P_DamageMobj (thing, NULL, NULL, thing->health);
+	return true;
+    }
+    
     
     // monsters don't stomp things except on boss level
     if ( !tmthing->player && gamemap != 30)
@@ -142,6 +161,7 @@ P_TeleportMove
 
     newsubsec = R_PointInSubsector (x,y);
     ceilingline = NULL;
+    blockline = NULL;	// RDOOM: MBF
     
     // The base floor/ceiling is from the subsector
     // that contains the point.
@@ -168,8 +188,9 @@ P_TeleportMove
     // so link the thing into its new position
     P_UnsetThingPosition (thing);
 
-    thing->floorz = tmfloorz;
+        thing->floorz = tmfloorz;
     thing->ceilingz = tmceilingz;	
+    thing->dropoffz = tmdropoffz;	// RDOOM: MBF's (killough 11/98)
     thing->x = x;
     thing->y = y;
 
@@ -210,15 +231,30 @@ boolean PIT_CheckLine (line_t* ld)
     // so two special lines that are only 8 pixels apart
     // could be crossed in either order.
     
-    if (!ld->backsector)
+        if (!ld->backsector)
+    {
+	blockline = ld;		// RDOOM: MBF's bouncers bounce off it
 	return false;		// one sided line
+    }
 		
-    if (!(tmthing->flags & MF_MISSILE) )
+    // RDOOM: MBF's bouncers pass as missiles do (killough 8/10/98)
+    if (!(tmthing->flags & (MF_MISSILE | (mbf_features ? MF_BOUNCES : 0))))
     {
 	if ( ld->flags & ML_BLOCKING )
 	    return false;	// explicitly blocking everything
 
-	if ( !tmthing->player && ld->flags & ML_BLOCKMONSTERS )
+	// RDOOM: MBF21's player blocker
+	if (mbf21 && tmthing->player && (ld->flags & ML_BLOCKPLAYERS))
+	    return false;
+
+	// RDOOM: under MBF's rules monster blockers don't stop friends
+	// (killough 8/9/98); MBF21's land-monster blockers don't stop
+	// floating ones
+	if (!tmthing->player
+	    && !(mbf_features && (tmthing->flags & MF_FRIEND))
+	    && ((ld->flags & ML_BLOCKMONSTERS)
+		|| (mbf21 && (ld->flags & ML_BLOCKLANDMONSTERS)
+		    && !(tmthing->flags & MF_FLOAT))))
 	    return false;	// block monsters only
     }
 
@@ -226,14 +262,18 @@ boolean PIT_CheckLine (line_t* ld)
     P_LineOpening (ld);	
 	
     // adjust floor / ceiling heights
-    if (opentop < tmceilingz)
+        if (opentop < tmceilingz)
     {
 	tmceilingz = opentop;
 	ceilingline = ld;
+	blockline = ld;
     }
 
     if (openbottom > tmfloorz)
+    {
 	tmfloorz = openbottom;	
+	blockline = ld;
+    }	
 
     if (lowfloor < tmdropoffz)
 	tmdropoffz = lowfloor;
@@ -249,6 +289,24 @@ boolean PIT_CheckLine (line_t* ld)
     return true;
 }
 
+// RDOOM: MBF21's projectile groups (the species missiles don't hurt):
+// the target's group is its own type unless a patch set one; grouplessness
+// means its own kind hurt it too
+static boolean P_ProjectileImmune (mobj_t* target, mobj_t* source)
+{
+    int tg = target->info->projectile_group;
+
+    return (tg != PG_GROUPLESS || target == source)
+	&& ((tg == PG_DEFAULT && source->type == target->type)
+	    || (tg != PG_DEFAULT && tg == source->info->projectile_group));
+}
+
+// RDOOM: MBF's: a living thing that acts (killough 11/98)
+boolean P_Sentient (mobj_t* mo)
+{
+    return mo->health > 0 && mo->info->seestate != S_NULL;
+}
+
 //
 // PIT_CheckThing
 //
@@ -258,7 +316,8 @@ boolean PIT_CheckThing (mobj_t* thing)
     boolean		solid;
     int			damage;
 		
-    if (!(thing->flags & (MF_SOLID|MF_SPECIAL|MF_SHOOTABLE) ))
+        // RDOOM: MBF's touchy things too (killough 11/98)
+    if (!(thing->flags & (MF_SOLID|MF_SPECIAL|MF_SHOOTABLE|MF_TOUCHY) ))
 	return true;
     
     blockdist = thing->radius + tmthing->radius;
@@ -290,8 +349,11 @@ boolean PIT_CheckThing (mobj_t* thing)
     }
 
     
-    // missiles can hit other things
-    if (tmthing->flags & MF_MISSILE)
+        // missiles can hit other things
+    // (RDOOM: and MBF's non-solid bouncers, killough 8/10/98)
+    if (tmthing->flags & MF_MISSILE
+	|| (mbf_features && (tmthing->flags & MF_BOUNCES)
+	    && !(tmthing->flags & MF_SOLID)))
     {
 	// see if it went over / under
 	if (tmthing->z > thing->z + thing->height)
@@ -299,21 +361,38 @@ boolean PIT_CheckThing (mobj_t* thing)
 	if (tmthing->z+tmthing->height < thing->z)
 	    return true;		// underneath
 		
-	if (tmthing->target && (
-	    tmthing->target->type == thing->type || 
-	    (tmthing->target->type == MT_KNIGHT && thing->type == MT_BRUISER)||
-	    (tmthing->target->type == MT_BRUISER && thing->type == MT_KNIGHT) ) )
+		// (RDOOM: the species are MBF21's projectile groups: the Baron
+	// and the Hell Knight one, unless a patch says otherwise)
+	if (tmthing->target && P_ProjectileImmune (thing, tmthing->target))
 	{
 	    // Don't hit same species as originator.
 	    if (thing == tmthing->target)
 		return true;
 
-	    if (thing->type != MT_PLAYER)
+	    // (RDOOM: MBF's "Monsters Infight = 221": they hurt their own)
+	    if (thing->type != MT_PLAYER
+		&& !(mbf_features && deh_monsters_infight == 221))
 	    {
 		// Explode, but do no damage.
 		// Let players missile other players.
 		return false;
 	    }
+	}
+
+	// RDOOM: an MBF bouncer that isn't a missile does no damage and
+	// bounces back off solid things
+	if (!(tmthing->flags & MF_MISSILE))
+	{
+	    if (!(thing->flags & MF_SOLID))
+		return true;
+	    tmthing->momx = -tmthing->momx;
+	    tmthing->momy = -tmthing->momy;
+	    if (!(tmthing->flags & MF_NOGRAVITY))
+	    {
+		tmthing->momx >>= 2;
+		tmthing->momy >>= 2;
+	    }
+	    return false;
 	}
 	
 	if (! (thing->flags & MF_SHOOTABLE) )
@@ -322,6 +401,19 @@ boolean PIT_CheckThing (mobj_t* thing)
 	    return !(thing->flags & MF_SOLID);	
 	}
 	
+	// RDOOM: MBF21's rippers go through, hurting all they pass
+	if (mbf21 && (tmthing->flags2 & MF2_RIP))
+	{
+	    damage = ((P_Random() & 3) + 2) * tmthing->info->damage;
+	    if (!(thing->flags & MF_NOBLOOD))
+		P_SpawnBlood (tmthing->x, tmthing->y, tmthing->z, damage);
+	    if (tmthing->info->ripsound)
+		S_StartSound (tmthing, tmthing->info->ripsound);
+	    P_DamageMobj (thing, tmthing, tmthing->target, damage);
+	    numspechit = 0;
+	    return true;
+	}
+
 	// damage / explode
 	damage = ((P_Random()%8)+1)*tmthing->info->damage;
 	P_DamageMobj (thing, tmthing, tmthing->target, damage);
@@ -407,6 +499,7 @@ P_CheckPosition
 
     newsubsec = R_PointInSubsector (x,y);
     ceilingline = NULL;
+    blockline = NULL;	// RDOOM: MBF
     
     // The base floor / ceiling is from the subsector
     // that contains the point.
@@ -492,9 +585,13 @@ P_TryMove
 
 	// RDOOM: under Boom rules, things moved by their momentum may go
 	// over a dropoff (killough 3/15/98: P_XYMovement's tm_dropoff)
+		// (RDOOM: tm_dropoff 2 is MBF's dog jumping: down to 128 units,
+	// after a target below, killough 10/98)
 	if ( !(thing->flags&(MF_DROPOFF|MF_FLOAT))
 	     && tmfloorz - tmdropoffz > 24*FRACUNIT
-	     && !tm_dropoff )
+	     && !(tm_dropoff == 1
+		  || (tm_dropoff == 2 && tmfloorz - tmdropoffz <= 128*FRACUNIT
+		      && thing->target && thing->target->z <= tmdropoffz)) )
 	    return false;	// don't stand over a dropoff
     }
     
@@ -1208,6 +1305,7 @@ void P_UseLines (player_t*	player)
 mobj_t*		bombsource;
 mobj_t*		bombspot;
 int		bombdamage;
+int		bombdistance;	// RDOOM: MBF's: the radius, apart from damage
 
 
 //
@@ -1221,13 +1319,24 @@ boolean PIT_RadiusAttack (mobj_t* thing)
     fixed_t	dy;
     fixed_t	dist;
 	
-    if (!(thing->flags & MF_SHOOTABLE) )
+        // RDOOM: MBF's bouncers take damage too (killough 8/20/98)
+    if (!(thing->flags & (MF_SHOOTABLE | MF_BOUNCES)))
+	return true;
+
+    // RDOOM: MBF21's splash groups don't hurt their own
+    if (bombspot->info->splash_group != SG_DEFAULT
+	&& bombspot->info->splash_group == thing->info->splash_group)
 	return true;
 
     // Boss spider and cyborg
     // take no damage from concussion.
-    if (thing->type == MT_CYBORG
-	|| thing->type == MT_SPIDER)
+    // RDOOM: as MBF21's flags say (the two have NORADIUSDMG unless a
+    // patch says otherwise); MBF's grenades hurt anyone but a
+    // Cyberdemon's own kind
+    if (bombspot->flags & MF_BOUNCES
+	? thing->type == MT_CYBORG && bombsource && bombsource->type == MT_CYBORG
+	: (thing->flags2 & (MF2_NORADIUSDMG | MF2_BOSS))
+	  && !(bombspot->flags2 & MF2_FORCERADIUSDMG))
 	return true;	
 		
     dx = abs(thing->x - bombspot->x);
@@ -1239,13 +1348,16 @@ boolean PIT_RadiusAttack (mobj_t* thing)
     if (dist < 0)
 	dist = 0;
 
-    if (dist >= bombdamage)
+        if (dist >= bombdistance)
 	return true;	// out of range
 
     if ( P_CheckSight (thing, bombspot) )
     {
 	// must be in direct path
-	P_DamageMobj (thing, bombspot, bombsource, bombdamage - dist);
+	// (RDOOM: MBF21's falloff when the radius isn't the damage)
+	int damage = bombdamage == bombdistance ? bombdamage - dist
+	    : bombdamage * (bombdistance - dist) / bombdistance + 1;
+	P_DamageMobj (thing, bombspot, bombsource, damage);
     }
     
     return true;
@@ -1262,6 +1374,12 @@ P_RadiusAttack
   mobj_t*	source,
   int		damage )
 {
+    P_RadiusAttackMBF (spot, source, damage, damage);
+}
+
+// RDOOM: MBF's, with a radius of its own
+void P_RadiusAttackMBF (mobj_t* spot, mobj_t* source, int damage, int distance)
+{
     int		x;
     int		y;
     
@@ -1272,14 +1390,16 @@ P_RadiusAttack
     
     fixed_t	dist;
 	
-    dist = (damage+MAXRADIUS)<<FRACBITS;
+        dist = (distance+MAXRADIUS)<<FRACBITS;
     yh = (spot->y + dist - bmaporgy)>>MAPBLOCKSHIFT;
     yl = (spot->y - dist - bmaporgy)>>MAPBLOCKSHIFT;
     xh = (spot->x + dist - bmaporgx)>>MAPBLOCKSHIFT;
     xl = (spot->x - dist - bmaporgx)>>MAPBLOCKSHIFT;
     bombspot = spot;
     bombsource = source;
-    bombdamage = damage;
+        bombdamage = damage;
+    bombdistance = distance;
+	
 	
     for (y=yl ; y<=yh ; y++)
 	for (x=xl ; x<=xh ; x++)

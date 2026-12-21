@@ -1155,6 +1155,8 @@ void R_PrecacheLevel (void)
 	    sf = &sprites[i].spriteframes[j];
 	    for (k=0 ; k<8 ; k++)
 	    {
+		if (sf->lump[k] < 0)
+		    continue;	// RDOOM: a frame with no pictures
 		lump = firstspritelump + sf->lump[k];
 		spritememory += lumpinfo[lump].size;
 		W_CacheLumpNum(lump , PU_CACHE);

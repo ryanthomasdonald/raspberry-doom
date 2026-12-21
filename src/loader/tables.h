@@ -34,8 +34,11 @@ void tables_mark(const char *game, int state);
 
 /* A headless DOOM building the tables. */
 typedef struct {
-    pid_t pid;
+        pid_t pid;
     int fd;                     /* its stdout */
+#ifdef _WIN32
+    void *proc, *pipe;          /* (Windows: its process and stdout) */
+#endif
     char line[256];
     int linelen;
     int map, maps;              /* map `map` of `maps` (1-based) */

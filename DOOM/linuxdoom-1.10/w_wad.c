@@ -36,7 +36,9 @@ rcsid[] = "$Id: w_wad.c,v 1.5 1997/02/03 16:47:57 b1 Exp $";
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <alloca.h>
+#ifndef O_BINARY	// RDOOM: Windows has a real one (rdoom-sight)
 #define O_BINARY		0
+#endif
 #endif
 
 #include "doomtype.h"

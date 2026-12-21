@@ -1,0 +1,129 @@
+#!/bin/sh
+# rdoom-data - the card's data partition (v1.9.0), at every boot (inittab).
+#
+# The image holds two partitions: RDOOMBOOT (512 MiB, FAT32: the firmware,
+# settings, saves, and WADs) and the root filesystem. The rest of the card
+# is the data partition, RDOOMDATA (FAT32), with WADs/ and SoundFonts/
+# folders: made on the first boot, as large as the card allows.
+#
+#   1. rdoom-datapart adds it to the partition table (from 1 GiB to the end
+#      of the card; not if there is one already, or no room).
+#   2. Formatted when it's new: unless it holds a FAT or exFAT filesystem
+#      already (a newer image written onto the same card makes the same
+#      partition again, and the files in it are kept); anything else there
+#      is what the card held before the image (an old system's bytes, in
+#      no partition). One that was in the table already is formatted only
+#      if it's blank (the power went before it was). Nothing else ever is.
+#   3. Checked (fsck.fat) only when marked dirty (written to when the power
+#      went, or pulled from a computer mid-write), as a full check of a
+#      large card's tables takes seconds; then mounted read-only at /data,
+#      as /boot is. The launcher lists its WADs with RDOOMBOOT's.
+#
+# Never fatal: whatever goes wrong, the system boots, with RDOOMBOOT's
+# WADs. What happened is in /tmp/rdoom-data.log.
+
+# (overridable for tests on a computer: a loop device, another folder)
+DISK=${RDOOM_DATA_DISK:-/dev/mmcblk0}
+PART=${DISK}p3
+MNT=${RDOOM_DATA_MNT:-/data}
+LOG=${RDOOM_DATA_LOG:-/tmp/rdoom-data.log}
+exec >>"$LOG" 2>&1
+PATH=/usr/sbin:/usr/bin:/sbin:/bin:$PATH
+
+[ -b "$DISK" ] || { echo "no $DISK"; exit 0; }
+
+r=$(rdoom-datapart "$DISK") || { echo "rdoom-datapart failed"; exit 0; }
+echo "partition: $r"
+[ "$r" = "no room" ] && exit 0
+
+# (a partition just added: its device appears in a moment)
+i=0
+while [ ! -b "$PART" ] && [ $i -lt 30 ]; do
+	sleep 0.1
+	i=$((i + 1))
+done
+[ -b "$PART" ] || { echo "no $PART"; exit 0; }
+
+# the bytes at an offset, as an unsigned number (little-endian)
+num() {	# num <offset> <bytes>
+	dd if="$PART" bs=1 skip="$1" count="$2" 2>/dev/null | od -An -tu"$2" | tr -d ' \n'
+}
+
+# what's on it: FAT (its boot sector says FAT32 or FAT12/16), exFAT, some
+# other filesystem blkid knows, or nothing. (By the boot sector itself:
+# BusyBox's blkid names no types.)
+bytes() {	# bytes <offset> <count>
+	dd if="$PART" bs=1 skip="$1" count="$2" 2>/dev/null
+}
+if [ "$(bytes 82 5)" = FAT32 ] || [ "$(bytes 54 4)" = FAT1 ]; then
+	type=vfat
+elif [ "$(bytes 3 5)" = EXFAT ]; then
+	type=exfat
+elif [ -n "$(blkid "$PART" 2>/dev/null)" ]; then
+	type=other
+else
+	type=
+fi
+echo "filesystem: ${type:-none}"
+
+# 2. formatted, if new (and not a FAT or exFAT one: kept), or blank
+case "$r" in added*) added=1 ;; esac
+if { [ -n "$added" ] && [ "$type" != vfat ] && [ "$type" != exfat ]; } || [ -z "$type" ]; then
+	echo "formatting $PART"
+	mkfs.fat -F 32 -n RDOOMDATA "$PART" || { echo "mkfs.fat failed"; exit 0; }
+	NEW=1
+fi
+mkdir -p "$MNT" 2>/dev/null
+# (reformatted as exFAT on a computer: kept, and used as it is)
+if [ -z "$NEW" ] && [ "$type" = exfat ]; then
+	modprobe exfat 2>/dev/null
+	mount -t exfat -o ro,noatime,umask=022 "$PART" "$MNT" && echo "mounted $PART (exFAT) at $MNT"
+	exit 0
+fi
+if [ "$(dd if="$PART" bs=1 skip=82 count=5 2>/dev/null)" != FAT32 ]; then
+	echo "$PART isn't FAT32 (left as it is)"
+	exit 0
+fi
+
+# 3. checked if dirty: the boot sector's "dirty" flag (Linux's), or the
+# second FAT entry's "clean" bit cleared (Windows', macOS's)
+state=$(num 65 1)
+rsvd=$(num 14 2)
+bps=$(num 11 2)
+fat1=$(num $((rsvd * bps + 4)) 4)
+if [ $(( ${state:-0} & 1 )) -ne 0 ] || [ $(( ${fat1:-0} & 0x08000000 )) -eq 0 ]; then
+	echo "checking $PART (dirty)"
+	fsck.fat -a -w "$PART"
+fi
+
+mount -t vfat -o ro,noatime,flush,umask=022 "$PART" "$MNT" || { echo "mount failed"; exit 0; }
+
+# its folders (the first time, or if they were deleted)
+if [ -n "$NEW" ] || [ ! -d "$MNT/WADs" ] || [ ! -d "$MNT/SoundFonts" ]; then
+	mount -o remount,rw "$MNT" && {
+		mkdir -p "$MNT/WADs" "$MNT/SoundFonts"
+		[ -e "$MNT/README.txt" ] || cat > "$MNT/README.txt" <<'EOF'
+Raspberry DOOM: your games
+
+Put your WADs (DOOM.WAD, DOOM2.WAD, add-ons and their folders) in the
+WADs folder, and any soundfonts (.sf2) in the SoundFonts folder. The boot
+menu lists them together with the built-in ones (the shareware episode,
+a small soundfont) on the RDOOMBOOT drive.
+
+Everything else you make is here too, in the rdoom folder: the menu's
+settings, your saved games, the sight tables built for your WADs. To
+change a setting of rdoom.env (on RDOOMBOOT: the defaults), put the line
+in an rdoom.env of your own, here, next to this file.
+
+This drive is the rest of the SD card, made the first time the card
+started a Raspberry Pi. Writing a newer Raspberry DOOM image onto the
+same card rewrites only RDOOMBOOT: this drive, and all of the above, is
+found again on the next start. (Raspberry Pi Imager on Linux can erase
+the whole card first: copy this drive off before, to be safe.)
+EOF
+		sync
+		mount -o remount,ro "$MNT"
+	}
+fi
+echo "mounted $PART at $MNT"
+exit 0

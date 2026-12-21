@@ -2437,8 +2437,35 @@ void P_PlayerInSpecialSector (player_t* player)
         break;
       };
   }
-  else //jff 3/14/98 handle extended sector types for secrets and damage
+    else //jff 3/14/98 handle extended sector types for secrets and damage
   {
+    // RDOOM: MBF21's death sectors
+    if (mbf21 && (sector->special & DEATH_MASK))
+    {
+      int i;
+
+      switch ((sector->special & DAMAGE_MASK) >> DAMAGE_SHIFT)
+      {
+        case 0:
+          if (!player->powers[pw_invulnerability] && !player->powers[pw_ironfeet])
+            P_DamageMobj (player->mo, NULL, NULL, 10000);
+          break;
+        case 1:
+          P_DamageMobj (player->mo, NULL, NULL, 10000);
+          break;
+        case 2:
+        case 3:
+          for (i = 0; i < MAXPLAYERS; i++)
+            if (playeringame[i])
+              P_DamageMobj (players[i].mo, NULL, NULL, 10000);
+          if (((sector->special & DAMAGE_MASK) >> DAMAGE_SHIFT) == 2)
+            G_ExitLevel ();
+          else
+            G_SecretExitLevel ();
+          break;
+      }
+    }
+    else
     switch ((sector->special&DAMAGE_MASK)>>DAMAGE_SHIFT)
     {
       case 0: // no damage
@@ -2496,11 +2523,92 @@ int             levelTimeCount;
 dboolean         levelFragLimit;      // Ty 03/18/98 Added -frags support
 int             levelFragLimitCount; // Ty 03/18/98 Added -frags support
 
+//
+// RDOOM: see-through doors (SEETHRUDOOR, p_spec.h). Their state is the
+// line's special (8001 once used), blocking flag and sides' row offsets,
+// which saves keep: a used one rises a little each tic until it's out of
+// sight, and stops blocking once the player fits under it.
+//
+static line_t**	seethrudoors;
+static int	numseethrudoors;
+
+// (for r_interp.c: drawn between tics like scrolling walls)
+line_t** P_SeeThruDoors_List (int* n)
+{
+    *n = numseethrudoors;
+    return seethrudoors;
+}
+
+dboolean EV_SeeThruDoor (line_t* line, mobj_t* thing)
+{
+    if (!thing->player || line->special != SEETHRUDOOR || !(line->flags & ML_BLOCKING))
+	return false;
+    line->special = SEETHRUDOOR_OPENING;	// (still blocks: P_SeeThruDoors)
+    S_StartSound (&line->frontsector->soundorg, sfx_doropn);
+    return true;
+}
+
+// a see-through door on its way up (blocking still, or not any more)
+dboolean P_SeeThruDoorMoving (const line_t* l)
+{
+    return l->special == SEETHRUDOOR_OPENING
+	|| (l->special == SEETHRUDOOR && !(l->flags & ML_BLOCKING));
+}
+
+static void P_SeeThruDoors (void)
+{
+    int		i, k;
+
+    for (i = 0; i < numseethrudoors; i++)
+    {
+	line_t*	l = seethrudoors[i];
+
+	if (!P_SeeThruDoorMoving (l))
+	    continue;
+	for (k = 0; k < 2; k++)
+	{
+	    side_t*	sd;
+
+	    if (l->sidenum[k] == NO_INDEX)
+		continue;
+	    sd = &sides[l->sidenum[k]];
+	    if (!sd->midtexture)
+		continue;
+	    sd->rowoffset += VDOORSPEED;
+	    if (sd->rowoffset >= textureheight[sd->midtexture])
+		sd->midtexture = 0;	// (out of sight: gone)
+	}
+	// it lets the player by once its foot is a player's height up (its
+	// top is at the lower ceiling plus the row offset: the masked middle
+	// texture's rule)
+	if (l->flags & ML_BLOCKING)
+	{
+	    side_t*	sd = &sides[l->sidenum[0]];
+	    fixed_t	ceil = l->frontsector->ceilingheight, floor = l->frontsector->floorheight;
+
+	    if (l->backsector)
+	    {
+		if (l->backsector->ceilingheight < ceil)
+		    ceil = l->backsector->ceilingheight;
+		if (l->backsector->floorheight > floor)
+		    floor = l->backsector->floorheight;
+	    }
+	    if (!sd->midtexture
+		|| ceil + sd->rowoffset - textureheight[sd->midtexture] - floor
+		   >= mobjinfo[MT_PLAYER].height)
+		l->flags &= ~ML_BLOCKING;
+	}
+    }
+}
+
 void P_UpdateSpecials (void)
 {
   anim_t*     anim;
   int         pic;
   int         i;
+
+  P_SeeThruDoors ();	// RDOOM
+
   // Downcount level timer, exit level if elapsed
   if (levelTimer == true)
   {
@@ -2592,6 +2700,18 @@ void P_SpawnSpecials (void)
 {
   sector_t*   sector;
   int         i;
+
+  // RDOOM: the see-through doors
+  numseethrudoors = 0;
+  for (i = 0; i < numlines; i++)
+    if (lines[i].special == SEETHRUDOOR || lines[i].special == SEETHRUDOOR_OPENING)
+      numseethrudoors++;
+  seethrudoors = numseethrudoors
+    ? Z_Malloc (numseethrudoors * sizeof(*seethrudoors), PU_LEVEL, 0) : NULL;
+  numseethrudoors = 0;
+  for (i = 0; i < numlines; i++)
+    if (lines[i].special == SEETHRUDOOR || lines[i].special == SEETHRUDOOR_OPENING)
+      seethrudoors[numseethrudoors++] = &lines[i];
 
   // See if -timer needs to be used.
   levelTimer = false;
