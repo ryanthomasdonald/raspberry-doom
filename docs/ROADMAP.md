@@ -553,6 +553,14 @@ netem` on the host); a full match on two Pis.
 game from the menu, play a full level without desync, and both get back
 to the menu cleanly when one quits or the cable is pulled.
 
+Loose ends tied up on the way (v2.0.0 is the major version: the user's
+call to gather the deep technical fixes here):
+
+- **Done**: `scripts/release.sh` rebuilds dosfstools from scratch and
+  refuses an image without mkfs.fat, fsck.fat, rdoom-datapart, rdoom-data
+  or rdoom (v1.9.0's first release build lacked mkfs.fat: its build
+  folder predated the defconfig change; caught before shipping).
+
 ---
 
 ## v1.8.0: Hardening
@@ -982,14 +990,6 @@ no Asyncify.
 **To decide**: the music download budget (OPL only, or a soundfont
 too); whether the package carries Freedoom (releases only, never
 committed).
-
-Loose ends tied up on the way (v2.0.0 is the major version: the user's
-call to gather the deep technical fixes here):
-
-- **Done**: `scripts/release.sh` rebuilds dosfstools from scratch and
-  refuses an image without mkfs.fat, fsck.fat, rdoom-datapart, rdoom-data
-  or rdoom (v1.9.0's first release build lacked mkfs.fat: its build
-  folder predated the defconfig change; caught before shipping).
 
 ## After v2.0.0
 
