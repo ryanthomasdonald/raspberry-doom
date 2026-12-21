@@ -50,15 +50,29 @@ fi
 export RDOOM_RELEASE=1 RDOOM_BOARD="${BOARD}" RDOOM_VERSION="${VERSION}"
 # Local packages are copied into the build once: start them afresh so the
 # image holds exactly this checkout. config.txt/cmdline.txt are installed
-# by rpi-firmware, and post-build stamps the version.
+# by rpi-firmware, and post-build stamps the version. dosfstools too: a
+# build left from before a defconfig change keeps its old tool set (v1.9.0's
+# first release build had fsck.fat but no mkfs.fat).
 "${ROOT}/scripts/build.sh" rdoom-doom-dirclean rdoom-loader-dirclean \
-	rdoom-display-test-dirclean rpi-firmware-dirclean
+	rdoom-display-test-dirclean rpi-firmware-dirclean dosfstools-dirclean
 "${ROOT}/scripts/build.sh"
 "${ROOT}/scripts/build.sh" legal-info
 
 got="$(cut -d" " -f1 "${OUT}/target/etc/rdoom-version")"
 if [ "${got}" != "${VERSION}" ]; then
 	echo "release: the image says version '${got}', not '${VERSION}'" >&2
+	exit 1
+fi
+
+# What the card's first start needs to make RDOOMDATA, and the programs
+# the image is for: an image without them must not ship.
+missing=""
+for f in sbin/mkfs.fat sbin/fsck.fat usr/sbin/rdoom-datapart \
+	usr/sbin/rdoom-data usr/games/rdoom; do
+	[ -x "${OUT}/target/${f}" ] || missing="${missing} /${f}"
+done
+if [ -n "${missing}" ]; then
+	echo "release: the image lacks:${missing}" >&2
 	exit 1
 fi
 

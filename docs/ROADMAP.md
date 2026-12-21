@@ -983,6 +983,14 @@ no Asyncify.
 too); whether the package carries Freedoom (releases only, never
 committed).
 
+Loose ends tied up on the way (v2.0.0 is the major version: the user's
+call to gather the deep technical fixes here):
+
+- **Done**: `scripts/release.sh` rebuilds dosfstools from scratch and
+  refuses an image without mkfs.fat, fsck.fat, rdoom-datapart, rdoom-data
+  or rdoom (v1.9.0's first release build lacked mkfs.fat: its build
+  folder predated the defconfig change; caught before shipping).
+
 ## After v2.0.0
 
 - Gamepad support.
@@ -1020,7 +1028,9 @@ committed).
 
 ## Every release
 
-1. Feature branch from `main`; work; unit tests and
+1. Feature branch from `main`, named for the version and its goal
+   (`v2.0.0-multiplayer`: the user's call, so the Branches page reads
+   at a glance; the user deletes merged branches by hand); work; unit tests and
    `scripts/host-regress.sh --full` green; checked on the Pi by the
    user.
 2. A fine-toothed review before merging (the user's preference).
