@@ -775,7 +775,10 @@ Experience as a native add-on; and polish.
    - **Done** (the user: SIGIL II's MP3s play and sound right), at -7 dB
      by default (the user's call: 1 dB of headroom more than first
      tried). Ogg Opus too (libopusfile), for TGE's music.
-5. **DOOM: The Gallery Experience** (SCUM DOG, GPL-3, a Construct 3
+5. **Parked (the user's call, after its geometry passes): for after
+   v2.0.0.** The builder (tools/tge) and its engine support stay in the
+   tree, unannounced; what's left is listed at the end of this item.
+   **DOOM: The Gallery Experience** (SCUM DOG, GPL-3, a Construct 3
    game set in a remodelled E1M1), as a native add-on in the WADs list
    (not hidden: a fun thing on the side). Nothing of it is in this
    repository or the images: a **builder** (a desktop tool like
@@ -910,6 +913,58 @@ made it fast enough (the user's call, after v1.8.0).
 
 - Restructure the repo README: practical and fun first (what it is,
   screenshots, quick start, features), technical later.
+
+## The web build (a track of its own, alongside v2.0.0)
+
+**Goal** (the user, for their portfolio site, ryanthomasdonald/
+win95-portfolio-site, its ROADMAP's Phase 3): this engine in the browser
+as a versioned web package (`game.mjs`, `game.wasm`, `manifest.json` and
+the redistributable data files), built here, released per version; the
+site only downloads and hosts it. It replaces the site's js-dos windows.
+The six episodes (Ultimate DOOM and both Sigils): only the shareware's
+can be in the package; a visitor's own doom.wad and Sigils are picked
+from their computer, kept in the browser (IndexedDB), never uploaded.
+
+**How**: Emscripten; a "web" backend for src/platform beside the
+DRM/ALSA/evdev ones, the engine as it is; no SDL, no emulator, no
+threads (SharedArrayBuffer needs headers the site's host can't give),
+no Asyncify.
+1. **The loop one frame a call. Done**: D_DoomLoopInit, then D_DoomStep
+   from the browser's frame callback (emscripten_set_main_loop; the Pi
+   calls it for ever in D_DoomLoop). The screen melt is a state the step
+   draws a frame of, not a loop of its own; `d_nonblocking` (set by the
+   web backend; RDOOM_NONBLOCKING=1 for tests here) makes TryRunTics and
+   the melt return rather than wait in classic mode. Demos in sync both
+   ways, classic and smooth.
+2. **The web backend**: video as an 8-bit WebGL2 texture and the palette
+   a 256x1 one, a shader looking up and scaling (the scaler's 4:3 stretch
+   too); keys by KeyboardEvent.code turned into evdev codes (the key
+   tables as they are), the mouse by Pointer Lock; data fetched into
+   MEMFS, saves and settings in IndexedDB; the zone a fixed size (not
+   from sysinfo); no present thread, sight tables built ahead (in the
+   package), never in the browser. First milestone: the shareware,
+   silent.
+3. **Sound**: no SharedArrayBuffer, so an AudioWorklet can't call ra_mix
+   itself: the frame mixes a little ahead and posts blocks to it (some
+   50-80 ms of latency). Started by the first click. Music: OPL (an OPL
+   emulator and the WAD's GENMIDI: tiny, the DOS game's sound) by
+   default; soundfonts too (the user: get them working regardless): a
+   glib-free FluidSynth or a lighter SF2 player, the soundfont an
+   optional download (TimGM6mb ~6 MB). MP3/OGG as on the Pi.
+4. **The site's contract**: exports for load (with download progress),
+   pause/resume, resize (the site keeps the aspect; whole-pixel scales),
+   stop (CPU, audio and memory freed); manifest.json (version, native
+   resolution, aspect, files with sizes and checksums); the WAD picker;
+   a CI job building the package (emsdk) and a profiling build with
+   symbols. Flags to start from: -O3 -flto -sMODULARIZE -sEXPORT_ES6
+   -sALLOW_MEMORY_GROWTH (a fixed INITIAL_MEMORY once sizes are known),
+   -msimd128 to try.
+5. Later: a Web Worker with an OffscreenCanvas; heavy add-ons in the
+   browser against the Pi.
+
+**To decide**: the music download budget (OPL only, or a soundfont
+too); whether the package carries Freedoom (releases only, never
+committed).
 
 ## After v2.0.0
 

@@ -550,6 +550,13 @@ void M_LoadDefaults (void)
 	e = getenv ("RDOOM_UNCAPPED");
 	if (e && *e)
 	    uncapped = atoi (e) != 0;
+	// (the loop never waiting, as a browser drives it: for tests here)
+	e = getenv ("RDOOM_NONBLOCKING");
+	if (e && *e)
+	{
+	    extern boolean d_nonblocking;	// d_main.c
+	    d_nonblocking = atoi (e) != 0;
+	}
     }
 }
 

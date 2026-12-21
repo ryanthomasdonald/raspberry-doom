@@ -685,6 +685,8 @@ int	oldnettics;
 
 extern	boolean	advancedemo;
 
+extern boolean d_nonblocking;	// d_main.c
+
 void TryRunTics (void)
 {
     int		i;
@@ -728,8 +730,10 @@ void TryRunTics (void)
     // none is ready: return without running one, and the caller draws an
     // interpolated frame (paced by the display's vsync). Otherwise exactly
     // as before.
+    // (So too when the loop is driven from outside, d_nonblocking: it
+    // must never wait. A browser calls it once a display frame.)
     if (counts < 1)
-	counts = (uncapped && availabletics < 1) ? 0 : 1;
+	counts = ((uncapped || d_nonblocking) && availabletics < 1) ? 0 : 1;
 		
     frameon++;
 
