@@ -964,8 +964,11 @@ no Asyncify.
    package), never in the browser. First milestone: the shareware,
    silent.
 3. **Sound** (effects **done**: `audio_web.c`, the Pi's mixer fed to an
-   AudioWorklet 60 ms ahead, at 44.1 kHz; music next, the user's call
-   to go in stages): no SharedArrayBuffer, so an AudioWorklet can't call ra_mix
+   AudioWorklet 60 ms ahead, at 44.1 kHz. Music **done** with soundfonts:
+   the Pi's own music.c on FluidSynth 2.5.7 built for the browser, no OS
+   layer, no threads (`web/build-fluidsynth.sh`; wasm 595 -> 880 KB),
+   TimGM6mb fetched by the page into /boot/SoundFonts. OPL still to
+   decide, as a smaller default than a 6 MB soundfont): no SharedArrayBuffer, so an AudioWorklet can't call ra_mix
    itself: the frame mixes a little ahead and posts blocks to it (some
    50-80 ms of latency). Started by the first click. Music: OPL (an OPL
    emulator and the WAD's GENMIDI: tiny, the DOS game's sound) by

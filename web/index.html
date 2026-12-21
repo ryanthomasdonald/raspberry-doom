@@ -25,12 +25,18 @@ const canvas = document.getElementById('game');
 const params = new URLSearchParams(location.search);
 const wad = params.get('wad') || '../WADs/doom1.wad';
 
-const response = await fetch(wad);
-if (!response.ok) {
-  status.textContent = `Couldn't fetch ${wad} (${response.status})`;
-  throw new Error(status.textContent);
+// the music's soundfont (?sf=none for none: no music)
+const sf = params.get('sf') || '../SoundFonts/TimGM6mb.sf2';
+async function get(url) {
+  const response = await fetch(url);
+  if (!response.ok) {
+    status.textContent = `Couldn't fetch ${url} (${response.status})`;
+    throw new Error(status.textContent);
+  }
+  return new Uint8Array(await response.arrayBuffer());
 }
-const bytes = new Uint8Array(await response.arrayBuffer());
+const [bytes, sfBytes] = await Promise.all([
+  get(wad), sf === 'none' ? null : get(sf)]);
 
 const rdoom = await createRdoom({
   canvas,
@@ -39,6 +45,11 @@ const rdoom = await createRdoom({
 });
 const name = wad.split('/').pop().toLowerCase();
 rdoom.FS.writeFile('/' + name, bytes);
+if (sfBytes) {
+  // where the music looks for soundfonts (as on the Pi's card)
+  rdoom.FS.mkdirTree('/boot/SoundFonts');
+  rdoom.FS.writeFile('/boot/SoundFonts/' + sf.split('/').pop(), sfBytes);
+}
 status.textContent = 'Click the game to play (the mouse is captured; Esc lets it go).';
 setTimeout(() => { status.textContent = ''; }, 6000);
 canvas.focus();

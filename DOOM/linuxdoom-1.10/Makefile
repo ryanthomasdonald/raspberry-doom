@@ -66,7 +66,15 @@ INPUT		:= evdev
 MUSIC		:= music
 ifeq ($(VIDEO),web)
 INPUT		:= web
+# Music: the Pi's music.c on FluidSynth built for the browser
+# (FLUIDSYNTH_WEB=<prefix with include/ and lib/libfluidsynth.a>: see
+# web/build-fluidsynth.sh); without it, none (music_web.c)
+FLUIDSYNTH_WEB	?=
+ifeq ($(FLUIDSYNTH_WEB),)
 MUSIC		:= music_web
+else
+MUSIC		:= music
+endif
 override CFLAGS	:= $(filter-out -O2 -g,$(CFLAGS)) -O3
 # zlib (ZDoom's compressed nodes): Emscripten's own, downloaded on first
 # use; or, with ZLIB_SRC=<zlib's source folder>, its inflate files built
@@ -93,6 +101,10 @@ LIBS		:= -lm $(ZLIB) -sMODULARIZE=1 -sEXPORT_ES6=1 \
 		   -sINVOKE_RUN=0 -sEXIT_RUNTIME=0 -sFORCE_FILESYSTEM=1 \
 		   -sEXPORTED_RUNTIME_METHODS=FS,callMain \
 		   -sSTACK_SIZE=1MB
+ifneq ($(FLUIDSYNTH_WEB),)
+override CFLAGS	+= -I$(FLUIDSYNTH_WEB)/include
+LIBS		+= $(FLUIDSYNTH_WEB)/lib/libfluidsynth.a
+endif
 endif
 # Windows (VIDEO=none only): POSIX calls it lacks, from w32compat
 W32		?=
