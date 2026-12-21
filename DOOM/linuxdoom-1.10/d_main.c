@@ -532,11 +532,23 @@ void D_DoomStep (void)
 #endif
 }
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 void D_DoomLoop (void)
 {
     D_DoomLoopInit ();
+#ifdef __EMSCRIPTEN__
+    // The browser owns the loop: a step a frame from its frame callback
+    // (requestAnimationFrame), never waiting. This doesn't return: the
+    // call unwinds the stack and the page's event loop carries on.
+    d_nonblocking = true;
+    emscripten_set_main_loop (D_DoomStep, 0, 1);
+#else
     while (1)
 	D_DoomStep ();
+#endif
 }
 
 

@@ -69,7 +69,10 @@ void**			lumpcache;
 
 #define strcmpi	strcasecmp
 
-void strupr (char* s)
+// (named apart: some C libraries, the browser's among them, declare
+// their own strupr with another type)
+#define strupr W_StrUpr
+static void strupr (char* s)
 {
     while (*s) { *s = toupper(*s); s++; }
 }

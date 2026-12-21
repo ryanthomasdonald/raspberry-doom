@@ -15,6 +15,9 @@
 #                        for rdoom-sight (tools/rdoom-sight; Linux, macOS)
 #   ... W32=1            and for Windows, with mingw-w64 (rdoom-sight's
 #                        "make windows": src/platform/w32compat.h)
+#   make VIDEO=web       the browser build (Emscripten: emcc on the PATH):
+#                        build-web/rdoom.mjs + rdoom.wasm, an ES module the
+#                        page imports (web/ has a test page)
 #
 # Cross-compiling (Buildroot) only needs CC, CFLAGS, PKG_CONFIG and
 # PLATFORM_DIR overridden.
@@ -30,6 +33,9 @@ ifeq ($(VIDEO),drm)
 AUDIO		?= alsa
 else ifeq ($(VIDEO),none)
 AUDIO		:= none
+else ifeq ($(VIDEO),web)
+AUDIO		:= web
+CC		:= emcc
 else
 AUDIO		?= wav
 endif
@@ -55,6 +61,39 @@ override CFLAGS	+= -std=gnu11 -fsigned-char -fno-strict-aliasing -fcommon -fwrap
 # leaves stale objects with the old layout (and silently desyncs demos).
 override CFLAGS	+= -MMD -MP
 LIBS		:= -lm -lpthread -lz
+# Keyboard and mouse: evdev, or the page's events in the browser
+INPUT		:= evdev
+MUSIC		:= music
+ifeq ($(VIDEO),web)
+INPUT		:= web
+MUSIC		:= music_web
+override CFLAGS	:= $(filter-out -O2 -g,$(CFLAGS)) -O3
+# zlib (ZDoom's compressed nodes): Emscripten's own, downloaded on first
+# use; or, with ZLIB_SRC=<zlib's source folder>, its inflate files built
+# here (where the download isn't reachable)
+ZLIB_SRC	?=
+# The Linux key codes (KEY_*) the page's keys are turned into: the build
+# machine's own kernel header, as on the Pi (Emscripten has none)
+override CFLAGS	+= -I$(O)/inc
+WEB_HEADERS	:= $(O)/inc/linux/input-event-codes.h
+ifeq ($(ZLIB_SRC),)
+ZLIB		:= -sUSE_ZLIB=1
+override CFLAGS	+= $(ZLIB)
+else
+ZLIB		:=
+override CFLAGS	+= -I$(ZLIB_SRC)
+ZLIB_OBJS	:= $(addprefix $(O)/zlib_,adler32.o crc32.o inffast.o inflate.o inftrees.o zutil.o)
+endif
+# No threads (SharedArrayBuffer needs headers a plain host can't give):
+# pthread_create fails, and the scaler and the sight-table builder do
+# without. The page starts main itself once the WAD is in the file system.
+LIBS		:= -lm $(ZLIB) -sMODULARIZE=1 -sEXPORT_ES6=1 \
+		   -sEXPORT_NAME=createRdoom -sENVIRONMENT=web \
+		   -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=128MB \
+		   -sINVOKE_RUN=0 -sEXIT_RUNTIME=0 -sFORCE_FILESYSTEM=1 \
+		   -sEXPORTED_RUNTIME_METHODS=FS,callMain \
+		   -sSTACK_SIZE=1MB
+endif
 # Windows (VIDEO=none only): POSIX calls it lacks, from w32compat
 W32		?=
 ifeq ($(W32),1)
@@ -66,7 +105,7 @@ LIBS		+= $(shell $(PKG_CONFIG) --libs alsa)
 endif
 
 # Music: FluidSynth renders the MUS scores with a General MIDI soundfont
-ifneq ($(VIDEO),none)
+ifeq ($(filter none web,$(VIDEO)),)
 override CFLAGS	+= $(shell $(PKG_CONFIG) --cflags fluidsynth)
 LIBS		+= $(shell $(PKG_CONFIG) --libs fluidsynth)
 # Ogg Opus music (v1.9.0), when libopusfile is there (always on the Pi)
@@ -176,10 +215,26 @@ OBJS +=					\
 		$(O)/platform_doomkeys.o
 endif
 
+ifeq ($(VIDEO),web)
+all: $(O)/rdoom.mjs
+
+$(O)/rdoom.mjs: $(OBJS) $(ZLIB_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) $(ZLIB_OBJS) -o $@ $(LIBS)
+
+$(O)/inc/linux/input-event-codes.h: /usr/include/linux/input-event-codes.h
+	mkdir -p $(dir $@)
+	cp $< $@
+
+$(O)/platform_doomkeys.o $(O)/platform_input.o: $(WEB_HEADERS)
+
+$(O)/zlib_%.o: $(ZLIB_SRC)/%.c | $(O)
+	$(CC) -O3 -I$(ZLIB_SRC) -c $< -o $@
+else
 all: $(O)/rdoom
 
 $(O)/rdoom: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) -o $@ $(LIBS)
+endif
 
 $(O)/%.o: %.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -190,7 +245,7 @@ $(O)/platform_video.o: $(PLATFORM_DIR)/video_$(VIDEO).c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_pq.o: $(PLATFORM_DIR)/present_queue.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(O)/platform_input.o: $(PLATFORM_DIR)/input_evdev.c | $(O)
+$(O)/platform_input.o: $(PLATFORM_DIR)/input_$(INPUT).c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_mixer.o: $(PLATFORM_DIR)/mixer.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -198,7 +253,7 @@ $(O)/platform_audio.o: $(PLATFORM_DIR)/audio_$(AUDIO).c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_mus.o: $(PLATFORM_DIR)/mus.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(O)/platform_music.o: $(PLATFORM_DIR)/music.c | $(O)
+$(O)/platform_music.o: $(PLATFORM_DIR)/$(MUSIC).c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_stream.o: $(PLATFORM_DIR)/stream.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@

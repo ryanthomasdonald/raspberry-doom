@@ -517,7 +517,7 @@ typedef struct
 // that the game, the scaler bands and the sound leave free.
 static void IdlePriority (void)
 {
-#ifdef SCHED_IDLE
+#if defined(SCHED_IDLE) && !defined(__EMSCRIPTEN__)
     struct sched_param	sp = { 0 };
     pthread_setschedparam (pthread_self (), SCHED_IDLE, &sp);
 #endif

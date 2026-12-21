@@ -105,6 +105,9 @@ boolean NetListen (void);
 // NETWORKING
 //
 
+#ifndef IPPORT_USERRESERVED
+#define IPPORT_USERRESERVED	5000	// (the browser's libc lacks it)
+#endif
 int	DOOMPORT =	(IPPORT_USERRESERVED +0x1d );
 
 int			sendsocket;

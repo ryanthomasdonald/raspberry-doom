@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Raspberry DOOM (web test page)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #aaa;
+               font: 14px sans-serif; }
+  #game { display: block; width: 100vw; height: 100vh; }
+  #status { position: fixed; left: 8px; bottom: 6px; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="status">Loading...</div>
+<script type="module">
+// A bare page for testing the web build: serve the repository's root
+// (python3 -m http.server) after "make VIDEO=web" and open /web/.
+// The site's own page does the same: load the module, put the WADs in
+// its file system, start main with DOOM's arguments.
+import createRdoom from '../DOOM/linuxdoom-1.10/build-web/rdoom.mjs';
+
+const status = document.getElementById('status');
+const canvas = document.getElementById('game');
+const params = new URLSearchParams(location.search);
+const wad = params.get('wad') || '../WADs/doom1.wad';
+
+const response = await fetch(wad);
+if (!response.ok) {
+  status.textContent = `Couldn't fetch ${wad} (${response.status})`;
+  throw new Error(status.textContent);
+}
+const bytes = new Uint8Array(await response.arrayBuffer());
+
+const rdoom = await createRdoom({
+  canvas,
+  print: (text) => console.log(text),
+  printErr: (text) => console.warn(text),
+});
+const name = wad.split('/').pop().toLowerCase();
+rdoom.FS.writeFile('/' + name, bytes);
+status.textContent = 'Click the game to play (the mouse is captured; Esc lets it go).';
+setTimeout(() => { status.textContent = ''; }, 6000);
+canvas.focus();
+const args = ['-iwad', '/' + name];
+for (const a of (params.get('args') || '').split(' ').filter(Boolean))
+  args.push(a);
+window.rdoom = rdoom;
+rdoom.callMain(args);
+</script>
+</body>
+</html>
