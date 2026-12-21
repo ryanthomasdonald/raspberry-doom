@@ -250,6 +250,24 @@ lv=$(sort "$sfl/soundfont-levels.txt" | tr '\n' ',')
 	&& ok "audio: a +2 dB, b 0 dB (new), back to a: +2 dB ($lv)" \
 	|| bad "audio: per-soundfont levels: '$s1' then '$s2', file '$lv'"
 
+# a soundfont's level before any is chosen: its default (sflevel.h):
+# the bundled TimGM6mb alone -> -4 dB; a level already in the settings
+# file (an upgrade, no levels file yet) is kept; with the user's own
+# soundfont beside it (AUTO plays that) -> 0 dB
+sfd="${WORK}/sfd"; rm -rf "$sfd"; mkdir -p "$sfd/a/sf" "$sfd/b/sf" "$sfd/c/sf"
+: > "$sfd/a/sf/TimGM6mb.sf2"; : > "$sfd/b/sf/TimGM6mb.sf2"
+: > "$sfd/c/sf/TimGM6mb.sf2"; : > "$sfd/c/sf/SC-55.sf2"
+echo "RDOOM_MUSIC_GAIN=2" > "$sfd/b/settings.env"
+for d in a b c; do
+	run_menu "$sfd/$d" "$sfd/$d/sf|wait,down,down,enter,down,enter,back,back"
+done
+d1=$(sh -c ". '$sfd/a/settings.env'; echo \$RDOOM_MUSIC_GAIN")
+d2=$(sh -c ". '$sfd/b/settings.env'; echo \$RDOOM_MUSIC_GAIN")
+d3=$(sh -c "[ -f '$sfd/c/settings.env' ] && . '$sfd/c/settings.env'; echo \${RDOOM_MUSIC_GAIN:-0}")
+[ "$d1" = "-4" ] && [ "$d2" = "2" ] && [ "$d3" = "0" ] \
+	&& ok "audio: TimGM6mb starts at -4 dB, a saved level is kept, the user's soundfont 0 dB" \
+	|| bad "audio: default levels: TimGM6mb '$d1' (want -4), saved '$d2' (want 2), SC-55 '$d3' (want 0)"
+
 # the MP3/OGG level (the page's last row: up wraps to it) stops at -12 dB
 mus="${WORK}/mus"; rm -rf "$mus"; mkdir -p "$mus"
 run_menu "$mus" "${ROOT}/SoundFonts|wait,down,down,enter,down,enter,up,left,left,left,left,left,left,left,left,left,left,left,left,left,left,back,back"
