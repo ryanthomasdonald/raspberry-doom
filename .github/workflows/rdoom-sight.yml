@@ -2,6 +2,13 @@
 # a Mac, a Linux PC or (v1.9.0) a Windows PC. Built and checked here
 # (scripts/sight-check.sh: the Pi's tables, to the byte), and attached to
 # each published release.
+#
+# Each platform attaches its own download as soon as it's built and
+# checked: none waits for another. (v1.9.0's were all lost when GitHub
+# found no Apple Silicon runner for the macOS job: the one step that
+# attached the three never ran.) macOS builds on two kinds of runner at
+# once, Apple Silicon and Intel; both make the same universal program,
+# and the first to finish attaches it.
 name: rdoom-sight
 
 on:
@@ -15,30 +22,53 @@ on:
       - 'src/platform/w32/**'
       - 'scripts/sight-check.sh'
       - '.github/workflows/rdoom-sight.yml'
+  # "Run workflow" in the Actions tab: with a tag (e.g. v1.9.0), that
+  # release's code is built and its downloads attached (or re-attached)
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and attach to (empty: just build and check)'
+        required: false
+        default: ''
   release:
     types: [published]
 
 permissions:
   contents: read
 
+env:
+  # the release being built: published now, or named by hand (empty: none)
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
 jobs:
   macos:
-    runs-on: macos-latest   # (Apple Silicon; builds for macOS 12+)
+    strategy:
+      fail-fast: false
+      matrix:
+        # Apple Silicon (often queued: GitHub's capacity) and Intel
+        runner: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
+          ref: ${{ env.TAG }}
           fetch-depth: 0          # (git describe: the version)
       - name: Build (Apple Silicon + Intel, macOS 12 and later)
         run: make -C tools/rdoom-sight universal
-      - name: Check Apple Silicon
-        run: scripts/sight-check.sh tools/rdoom-sight/build/arm64/rdoom-sight
-      - name: Check Intel (Rosetta)
+      - name: Check (the halves this Mac can run)
         run: |
-          if arch -x86_64 /usr/bin/true 2>/dev/null; then
-            arch -x86_64 scripts/sight-check.sh tools/rdoom-sight/build/x86_64/rdoom-sight
+          if [ "$(uname -m)" = arm64 ]; then
+            scripts/sight-check.sh tools/rdoom-sight/build/arm64/rdoom-sight
+            if arch -x86_64 /usr/bin/true 2>/dev/null; then
+              arch -x86_64 scripts/sight-check.sh tools/rdoom-sight/build/x86_64/rdoom-sight
+            else
+              echo "::warning::no Rosetta on this runner: Intel half not run"
+            fi
           else
-            echo "::warning::no Rosetta on this runner: Intel half not run"
+            scripts/sight-check.sh tools/rdoom-sight/build/x86_64/rdoom-sight
+            echo "::notice::Intel runner: the Apple Silicon half was built, not run"
           fi
       - name: Package
         run: |
@@ -47,16 +77,30 @@ jobs:
           cp tools/rdoom-sight/build/rdoom-sight tools/rdoom-sight/README.txt pkg/rdoom-sight/
           codesign --force -s - pkg/rdoom-sight/rdoom-sight
           (cd pkg && ditto -c -k --keepParent rdoom-sight ../rdoom-sight-macos.zip)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
-          name: rdoom-sight-macos
+          name: rdoom-sight-macos-${{ matrix.runner }}
           path: rdoom-sight-macos.zip
+      - name: Attach to the release (the first Mac to finish)
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' \
+              | grep -qx rdoom-sight-macos.zip; then
+            echo "already attached (the other Mac was first)"
+          else
+            gh release upload "$TAG" rdoom-sight-macos.zip --repo "$GITHUB_REPOSITORY" --clobber
+          fi
 
   linux:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
+          ref: ${{ env.TAG }}
           fetch-depth: 0
       - name: Build
         run: make -C tools/rdoom-sight
@@ -68,24 +112,30 @@ jobs:
           cp tools/rdoom-sight/build/rdoom-sight tools/rdoom-sight/README.txt pkg/rdoom-sight/
           strip pkg/rdoom-sight/rdoom-sight
           tar -C pkg -czf rdoom-sight-linux-x86_64.tar.gz rdoom-sight
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: rdoom-sight-linux-x86_64
           path: rdoom-sight-linux-x86_64.tar.gz
+      - name: Attach to the release
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" rdoom-sight-linux-x86_64.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
 
   # Windows: cross-compiled with mingw-w64 (one static .exe), then checked
   # on a Windows runner (Git Bash runs sight-check.sh)
   windows-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
+          ref: ${{ env.TAG }}
           fetch-depth: 0
       - name: mingw-w64 and its zlib
         run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 libz-mingw-w64-dev
       - name: Build
         run: make -C tools/rdoom-sight windows
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: rdoom-sight-windows-exe
           path: tools/rdoom-sight/build/windows/rdoom-sight.exe
@@ -93,15 +143,19 @@ jobs:
   windows:
     needs: windows-build
     runs-on: windows-latest
+    permissions:
+      contents: write
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.x'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           name: rdoom-sight-windows-exe
           path: exe
@@ -112,27 +166,12 @@ jobs:
           mkdir -p pkg/rdoom-sight
           cp exe/rdoom-sight.exe tools/rdoom-sight/README.txt pkg/rdoom-sight/
           cd pkg && 7z a -tzip ../rdoom-sight-windows.zip rdoom-sight
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: rdoom-sight-windows
           path: rdoom-sight-windows.zip
-
-  release:
-    if: github.event_name == 'release'
-    needs: [macos, linux, windows]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: dl
       - name: Attach to the release
+        if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "${{ github.event.release.tag_name }}" \
-            dl/rdoom-sight-macos/rdoom-sight-macos.zip \
-            dl/rdoom-sight-linux-x86_64/rdoom-sight-linux-x86_64.tar.gz \
-            dl/rdoom-sight-windows/rdoom-sight-windows.zip \
-            --repo "${{ github.repository }}" --clobber
+        run: gh release upload "$TAG" rdoom-sight-windows.zip --repo "$GITHUB_REPOSITORY" --clobber

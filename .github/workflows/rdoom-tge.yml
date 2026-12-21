@@ -18,7 +18,7 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build
         run: make -C tools/tge CFLAGS="-O2 -Werror"
       - name: Fetch TGE and build from it

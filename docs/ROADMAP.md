@@ -567,6 +567,15 @@ call to gather the deep technical fixes here):
   for it the CC 91 reverb modulator reaches 150% (~56% at CC 40, as the
   SC-55). Loudest passages after both: -8.8 LUFS against -8.7. To hear
   on the Pi with the v2.0.0 test images.
+- **Done**: rdoom-sight's release downloads. v1.9.0 got none: GitHub
+  found no Apple Silicon runner for the macOS job ("not acquired",
+  cancelled after 15 minutes), and the one step that attached all three
+  needed every platform. Now each platform attaches its own as soon as
+  it's built and checked; macOS builds on Apple Silicon and Intel
+  runners at once (the same universal program; the first attaches it);
+  "Run workflow" with a tag builds that release's code and attaches its
+  downloads (v1.9.0's were added that way). Actions moved to their
+  Node 24 versions (the "Node.js 20 is deprecated" warnings).
 - **Done**: `scripts/release.sh` rebuilds dosfstools from scratch and
   refuses an image without mkfs.fat, fsck.fat, rdoom-datapart, rdoom-data
   or rdoom (v1.9.0's first release build lacked mkfs.fat: its build
