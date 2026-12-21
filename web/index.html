@@ -38,8 +38,17 @@ async function get(url) {
 const [bytes, sfBytes] = await Promise.all([
   get(wad), sf === 'none' ? null : get(sf)]);
 
+// Settings as the Pi's rdoom.env and the boot menu's settings file give
+// them, e.g. ?env=RDOOM_MUSIC_GAIN=3,RDOOM_MUSIC_REVERB_LEVEL=40 (unset,
+// DOOM's defaults are the Pi's)
+const env = {};
+for (const kv of (params.get('env') || '').split(',').filter(Boolean)) {
+  const i = kv.indexOf('=');
+  if (i > 0) env[kv.slice(0, i)] = kv.slice(i + 1);
+}
 const rdoom = await createRdoom({
   canvas,
+  preRun: [(m) => Object.assign(m.ENV, env)],
   print: (text) => console.log(text),
   printErr: (text) => console.warn(text),
 });
