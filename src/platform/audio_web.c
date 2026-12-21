@@ -111,9 +111,10 @@ registerProcessor('rdoom-out', RdoomOut);
 
     /* sound starts with the user's first gesture (the browsers' rule) */
     function resume() {
-        if (ctx.state !== 'running')
+        if (ctx.state !== 'running' && !A.paused)
             ctx.resume();
     }
+    A.resume = resume;
     ['pointerdown', 'keydown', 'touchstart'].forEach(function (t) {
         window.addEventListener(t, resume, { capture: true });
     });
@@ -121,6 +122,10 @@ registerProcessor('rdoom-out', RdoomOut);
     var mix = Module['_rdoom_web_audio_mix'];
     function pump() {
         var now = performance.now();
+        if (A.paused) {                 /* the window minimized: all still */
+            A.lastT = now;
+            return;
+        }
         if (ctx.state === 'running' && A.node) {
             var t = ctx.currentTime;
             var played = Math.floor(t * rate);
@@ -160,6 +165,9 @@ EM_JS(void, web_audio_shutdown, (void), {
     if (!A)
         return;
     clearInterval(A.timer);
+    ['pointerdown', 'keydown', 'touchstart'].forEach(function (t) {
+        window.removeEventListener(t, A.resume, { capture: true });
+    });
     if (A.node)
         A.node.disconnect();
     A.ctx.close();

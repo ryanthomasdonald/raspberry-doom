@@ -83,7 +83,32 @@ EM_JS(int, web_gl_init, (int w, int h), {
     gl.uniform1i(gl.getUniformLocation(prog, 'img'), 0);
     gl.uniform1i(gl.getUniformLocation(prog, 'pal'), 1);
     gl.bindVertexArray(gl.createVertexArray());
-    Module['rdoomGL'] = { gl: gl, w: w, h: h, pal: new Uint8Array(1024) };
+    var g = { gl: gl, w: w, h: h, pal: new Uint8Array(1024), devW: 0, devH: 0 };
+    Module['rdoomGL'] = g;
+    /* The canvas's size in real screen pixels. A page may magnify it with
+     * CSS zoom or transforms, which clientWidth doesn't count: the
+     * observer's device-pixel box is exact (Chrome, Firefox); elsewhere
+     * the rendered box times the pixel ratio. */
+    if (window.ResizeObserver) {
+        g.observer = new ResizeObserver(function (entries) {
+            var e = entries[entries.length - 1];
+            var b = e.devicePixelContentBoxSize && e.devicePixelContentBoxSize[0];
+            if (b) {
+                g.devW = b.inlineSize;
+                g.devH = b.blockSize;
+            } else {
+                var rc = canvas.getBoundingClientRect();
+                var dpr = window.devicePixelRatio || 1;
+                g.devW = Math.round(rc.width * dpr);
+                g.devH = Math.round(rc.height * dpr);
+            }
+        });
+        try {
+            g.observer.observe(canvas, { box: 'device-pixel-content-box' });
+        } catch (e) {
+            g.observer.observe(canvas);
+        }
+    }
     return 0;
 });
 
@@ -106,9 +131,15 @@ EM_JS(void, web_gl_present, (const uint8_t *src), {
     var gl = g.gl;
     var canvas = gl.canvas;
     /* the canvas's own pixels follow its size on the page */
-    var dpr = window.devicePixelRatio || 1;
-    var cw = Math.max(1, Math.round(canvas.clientWidth * dpr));
-    var ch = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    var cw = g.devW, ch = g.devH;
+    if (!cw || !ch) {
+        var rc = canvas.getBoundingClientRect();
+        var dpr = window.devicePixelRatio || 1;
+        cw = Math.round(rc.width * dpr);
+        ch = Math.round(rc.height * dpr);
+    }
+    cw = Math.max(1, cw);
+    ch = Math.max(1, ch);
     if (canvas.width !== cw || canvas.height !== ch) {
         canvas.width = cw;
         canvas.height = ch;
@@ -182,6 +213,62 @@ void rv_present(const uint8_t *src)
 {
     if (ok)
         web_gl_present(src);
+}
+
+/* ---- the page's controls (exported: Module._rdoom_web_stop, ...) ----
+ * stop: the window closed: no more frames, sound off, the GL context and
+ * observers let go (the module can then be dropped; a new one starts a
+ * new game). pause: the window minimized (1) or back (0). */
+EM_JS(void, web_gl_release, (void), {
+    var g = Module['rdoomGL'];
+    if (!g)
+        return;
+    if (g.observer)
+        g.observer.disconnect();
+    var lose = g.gl.getExtension('WEBGL_lose_context');
+    if (lose)
+        lose.loseContext();
+    if (document.pointerLockElement === g.gl.canvas)
+        document.exitPointerLock();
+    Module['rdoomGL'] = null;
+});
+
+EM_JS(void, web_audio_pause, (int paused), {
+    var A = Module['rdoomAudio'];
+    if (!A)
+        return;
+    A.paused = !!paused;
+    if (paused)
+        A.ctx.suspend();
+    else
+        A.ctx.resume();
+});
+
+extern void ra_shutdown(void);
+
+EMSCRIPTEN_KEEPALIVE
+void rdoom_web_stop(void)
+{
+    emscripten_cancel_main_loop();
+    ra_shutdown();
+    web_gl_release();
+    ok = 0;
+}
+
+EMSCRIPTEN_KEEPALIVE
+void rdoom_web_pause(int paused)
+{
+    if (paused) {
+        emscripten_pause_main_loop();
+        EM_ASM({
+            var g = Module['rdoomGL'];
+            if (g && document.pointerLockElement === g.gl.canvas)
+                document.exitPointerLock();
+        });
+    } else {
+        emscripten_resume_main_loop();
+    }
+    web_audio_pause(paused);
 }
 
 void rv_present32(const uint32_t *src) { (void)src; }
