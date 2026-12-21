@@ -858,13 +858,18 @@ Experience as a native add-on; and polish.
      the courtyard's doorway, rotated
      boxes' flats (DOOM's don't turn), walls' vertical alignment (TGE's
      z-tiling factor), TGE's title and menu art.
-6. Boom loose ends: demo insurance, recording Boom-format demos.
-7. Slime trails at linedef-shared points (PrBoom+'s rule, demos exact).
-8. The ThreadSanitizer report (v1.4.0), if seen again.
+6. Moved to the v1.x patches (the user's call, to ship v1.9.0 and go on
+   to v2.0.0): Boom loose ends (demo insurance, recording Boom-format
+   demos); slime trails at linedef-shared points; the ThreadSanitizer
+   report (v1.4.0), if seen again.
 9. Small items: the credit band over other IWADs' title art; the two
    `-Wformat-truncation` warnings; the README restructure (practical and
    fun first, the v1.8.0 screenshots); the "build tables?" page's hint
    over the dimmed badge.
+   - **Done**: the README: what it is, screenshots (the release notes'
+     own, linked: none in the repository), highlights, quick start, then
+     playing, hardware and, last, under the hood; and RDOOMDATA where
+     the boot partition was still named for the user's files.
    - **Done**: the `-Wformat-truncation` warnings (five with today's
      GCC): paths that don't fit are skipped rather than cut short, and
      text cut on purpose says so. The credit band: cleared only on a
@@ -911,8 +916,9 @@ made it fast enough (the user's call, after v1.8.0).
 
 ## v1.x.y patches (whenever convenient)
 
-- Restructure the repo README: practical and fun first (what it is,
-  screenshots, quick start, features), technical later.
+- Boom loose ends: demo insurance, recording Boom-format demos.
+- Slime trails at linedef-shared points (PrBoom+'s rule, demos exact).
+- The ThreadSanitizer report (v1.4.0), if seen again.
 
 ## The web build (a track of its own, alongside v2.0.0)
 

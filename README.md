@@ -15,6 +15,38 @@ ported to talk directly to the kernel: DRM/KMS for video, evdev for
 keyboard and mouse, ALSA for sound, and FluidSynth with a General MIDI
 soundfont for the music. No X11, Wayland or SDL.
 
+## Screenshots
+
+<table>
+<tr>
+<td><img src="https://github.com/user-attachments/assets/4923c341-c804-44f8-99d0-dae8885c144a" alt="Deus Vult MAP05's giant room in high detail" width="100%"></td>
+<td><img src="https://github.com/user-attachments/assets/9047fe4b-ef40-4753-ba2b-fa97f09d4db8" alt="Ancient Aliens" width="100%"></td>
+</tr>
+<tr>
+<td><img src="https://github.com/user-attachments/assets/5ab3c4bf-d400-4fe2-9ed6-8466d4a7c447" alt="The boot menu's WADs list" width="100%"></td>
+<td><img src="https://github.com/user-attachments/assets/613af5a1-6bc0-4aa6-9292-62071e935f20" alt="Six episodes: The Ultimate DOOM and both SIGILs" width="100%"></td>
+</tr>
+</table>
+
+## Highlights
+
+* **Power on, play.** The Pi boots straight into a DOOM-styled menu in a
+  few seconds; pull the plug when you're done, nothing is lost.
+* **Smooth.** 60 FPS by default, drawn between DOOM's 35 game tics (the
+  classic 35 FPS is one setting away), and a high-detail mode at 640x400.
+* **Sharp on any screen.** Always 4:3 at full height, with exact 5x6
+  pixels on 1920x1200 and no shimmer anywhere else.
+* **Music as it should sound.** Any General MIDI soundfont (an SC-55 one
+  sounds like the original), MP3 and OGG soundtracks, reverb and chorus.
+* **Your whole game shelf.** The Ultimate DOOM, DOOM II, Final DOOM,
+  SIGIL and SIGIL II as episodes 5 and 6, and community add-ons dropped in
+  as folders: Boom, MBF and MBF21 maps, UMAPINFO, DEHACKED, huge maps.
+* **Huge maps at speed.** Sight tables built from the menu, or on your Mac,
+  PC or Linux box with `rdoom-sight`.
+* **Your files stay yours.** Games, saves and settings live on their own
+  drive on the card, `RDOOMDATA`, kept when you write a newer image.
+* **Coming in v2.0.0:** LAN multiplayer between Pis.
+
 ## Quick start
 
 You need a Raspberry Pi 4 or 5, a microSD card (1 GB or more), an HDMI
@@ -57,190 +89,9 @@ TV with speakers, or a USB sound card.
 When you're done, just pull the plug: nothing is lost (see
 "SD card layout"). Each game keeps its own six save slots. Controls are a
 modern WASD layout with the mouse; see [Controls](#controls).
+## Playing
 
-## Target hardware
-
-The goal is hardware anyone can put together cheaply from standard parts:
-
-| Part    | Main target | Deluxe option |
-|---------|-------------|---------------|
-| Board   | **Raspberry Pi 4 Model B** (any RAM size) | Raspberry Pi 5 (its own image) |
-| Display | **Any 1920x1200 HDMI monitor** | same; or the Raspberry Pi Touch Display 2, 10.1" (1200x1920 DSI) |
-| Sound   | **The Pi 4's built-in 3.5 mm jack**; no extra hardware | Pi 5: HDMI audio, or a USB sound card (it has no jack) |
-| Input   | USB keyboard + USB mouse | same |
-
-Any other HDMI screen works too, always in 4:3 at its full height (see
-below): a 1080p TV or monitor gets 1440x1080. The Pi 5 image has the
-same features and settings as the Pi 4's. Its sound goes to the screen's
-speakers over HDMI, or to a USB sound card when one is plugged in
-(`RDOOM_AUDIO_CARD=auto`); verified on hardware with v1.6.0. For the
-Touch Display 2, uncomment its two lines in the boot partition's
-`config.txt`.
-
-### 4:3 on every screen
-
-DOOM renders at 320x200 and was designed for a 4:3 CRT, which means its pixels
-were 20% taller than wide. So the picture is always 4:3 and always fills the
-screen's height (or its width, on the rare screen narrower than 4:3):
-
-* **1920x1200**: exact integer factors, **5x horizontally and 6x
-  vertically = 1600x1200**, with 160-pixel pillarbox bars and no
-  interpolation of any kind. Every game pixel is an identical 5x6 block.
-* **Everything else** (1080p: 4.5x5.4 = 1440x1080; 1440p: 1920x1440; 720p:
-  960x720...): each game pixel is still a solid block of exact copies, and
-  only the one screen pixel where two game pixels meet is blended, weighted
-  by how much of each it covers and mixed in linear light. That keeps the
-  picture as sharp as the screen allows, without the "shimmer" of plain
-  stretching, whose blocks alternate between two widths (a thin line's
-  brightness varies 20% with plain stretching at 1080p, under 0.2% here).
-  It costs well under 2 ms a frame; the Pi 4 holds 60 FPS at 1080p.
-
-The Touch Display 2 (deluxe option) is natively *portrait* (1200x1920), so the
-scaler also rotates the image by 90 degrees. Both happen in one pass at no extra cost (see
-`src/platform/scale.c`). A "square pixels" mode (whole-number factors with
-square pixels: 6x6 = 1920x1200, 5x5 = 1600x1000 on 1080p) is also
-available.
-
-Development notes (status, design decisions, traps already found, test plan): [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
-
-## Repository layout
-
-```
-DOOM/                     id Software source release (GPL-2.0)
-  linuxdoom-1.10/         the engine, ported (changes marked RDOOM)
-    i_video_rdoom.c       DOOM <-> src/platform glue (video + input)
-    i_sound_rdoom.c       DOOM <-> src/platform glue (sound)
-src/platform/             hardware layer shared by all our programs
-  scale.c                 4:3 scaler (exact or area-filtered) + rotation (unit tested)
-  video_drm.c             DRM/KMS output: dumb buffers, vsync page flips
-  input_evdev.c           USB keyboard/mouse via evdev, hotplug via inotify
-  mixer.c                 sound effect mixer (16 voices, 44.1 kHz stereo)
-  audio_alsa.c            sound output via alsa-lib (Pi 4 jack, HDMI, USB)
-  cardpick.h              which sound card to use (unit tested)
-  audio_wav.c             host-only stand-in that records the mix to a WAV
-  mus.c                   DOOM MUS music sequencer (pure C, unit tested)
-  music.c                 music through FluidSynth + a soundfont, mixed in
-  video_ppm.c             host-only fake panel that writes PPM images
-src/loader/               rdoom-loader, the boot menu (WAD list, options)
-src/display-test/         bring-up app (test pattern + input echo)
-src/tests/                host tests for the scaler, mixer and MUS sequencer
-src/tools/musrender.c     host tool: render a WAD's music to WAV (try soundfonts)
-buildroot/                Buildroot external tree (BR2_EXTERNAL)
-  configs/                raspberry_doom_pi5_defconfig, raspberry_doom_pi4_defconfig
-  board/common/           inittab, launcher, rdoom.env, image scripts, kernel bits
-  board/pi5/, board/pi4/  per-board config.txt and cmdline.txt (and Pi 5
-                          rdoom.env defaults)
-  package/                our Buildroot packages
-SoundFonts/                soundfonts for the music (bundled: TimGM6mb.sf2, GPL-2)
-scripts/build.sh          one-command image build
-scripts/host-regress.sh   regression checks without hardware (--full: ~3 min)
-scripts/sight-check.sh    rdoom-sight builds the Pi's tables, to the byte (CI)
-tools/rdoom-sight/        sight tables built on a Mac or PC, onto the card
-tools/gdb/                world-state fingerprint used by the checks
-docs/DEVELOPMENT.md       development notes
-```
-
-## Building the SD card image
-
-You need a Linux machine (or WSL2/VM) with the usual
-[Buildroot prerequisites](https://buildroot.org/downloads/manual/manual.html#requirement-mandatory)
-(`build-essential`, `rsync`, `cpio`, `unzip`, `bc`, `file`, `wget`, `libssl-dev`, ...).
-
-```bash
-scripts/build.sh
-```
-
-The first build downloads Buildroot (pinned and hash-checked), a prebuilt
-cross toolchain and the Raspberry Pi kernel, then builds everything. Every
-WAD in the repository's `WADs/` folder goes onto the SD card (see
-`WADs/README.md`). It takes a while; later builds are incremental. The result is
-`output-pi4/images/sdcard.img`. Write it to a microSD card with Raspberry Pi
-Imager ("Use custom") or `dd`.
-
-For the Raspberry Pi 5:
-
-```bash
-RDOOM_BOARD=pi5 scripts/build.sh
-```
-
-That one lands in `output-pi5/images/sdcard.img`. Both boards share the
-download cache.
-
-These are **development images**: they have a root login (password
-`doom`) on the serial console, over SSH and on the panel after DOOM exits,
-plus debugging tools. For an image to give to other people:
-
-```bash
-RDOOM_RELEASE=1 scripts/build.sh
-```
-
-The release image (`output-pi4-release/images/sdcard.img`; with
-`RDOOM_BOARD=pi5`, `output-pi5-release/`) adds
-`buildroot/configs/release.fragment`: no login anywhere, no network or SSH,
-no debugging tools. It runs DOOM and nothing else.
-
-`scripts/release.sh v1.0.0` (on a clean checkout of the tag) builds what a
-GitHub release publishes, in `dist/`, and `RDOOM_BOARD=pi5
-scripts/release.sh v1.0.0` the same for the Pi 5: for each board the
-compressed release image, a sources archive (Buildroot's `legal-info`: the source code, licences and
-a manifest of every package in the image), and one `SHA256SUMS` for
-both boards' files. The image
-records its version in `/etc/rdoom-version`.
-
-Other Buildroot targets go through the same script, for example
-`scripts/build.sh menuconfig`, `scripts/build.sh linux-menuconfig` or
-`scripts/build.sh rdoom-display-test-rebuild all`.
-
-### SD card layout
-
-* **Partition 1 (FAT32, `RDOOMBOOT`, 512 MB)**: the system's: firmware
-  config, kernel, device trees, `rdoom.env` (the default settings), and
-  what the very first game needs, in its root: the shareware `doom1.wad`
-  and the small `TimGM6mb.sf2` (with its licence). Nothing of the user's:
-  writing a newer image rewrites it. (Any other `.wad` or `.sf2` put in its
-  root is listed too.)
-* **Partition 2 (ext4)**: the root filesystem, mounted **read-only**: the
-  power can be pulled at any time without harming it.
-* **Partition 3 (FAT32, `RDOOMDATA`, the rest of the card; v1.9.0)**:
-  everything of the user's: `WADs/`, `SoundFonts/`, an optional
-  `rdoom.env` of their own (its lines override partition 1's), and
-  `rdoom/` (the menu's settings, savegames, sight tables, the last game
-  played). Not in the image: made on the card's first start by
-  `/usr/sbin/rdoom-data` (`rdoom-datapart` adds it to the partition table,
-  from 1 GiB to 16 MiB before the card's end, up to the MBR's 2 TiB; then
-  it's formatted, only if new and not already FAT or exFAT, or blank). As
-  it always starts at 1 GiB, writing a newer image onto the card makes the
-  same partition again, as large as the filesystem found there, and all
-  of it is kept. Mounted read-only at `/data`; the launcher lists its
-  `WADs/` and `SoundFonts/` together with partition 1's built-in ones
-  (links in `/run/rdoom`, partition 3's first where both have a name).
-  Checked (`fsck.fat`) when marked dirty. (A card too small for it, under
-  about 1.1 GB: the user's folder is on partition 1.)
-
-**Upgrading**: write the newer image onto the same card, as the first
-time. Only `RDOOMBOOT` (and the system) are rewritten; on the next start
-`RDOOMDATA` is found again, with all of the above. (Raspberry Pi Imager
-on Windows and macOS leaves it be. On Linux, with a card reader that
-supports it, Imager erases the whole card first: copy `RDOOMDATA` off
-before, to be safe.)
-
-Only the user's partition is ever written (settings, savegames, the last
-WAD played), always to a temporary file that is flushed to the card and
-then renamed over the old one; it's checked and repaired (`fsck.fat`)
-when the power went while it was being written. Partition 1 is checked
-and repaired at every start.
-The boot is quiet: the screen stays black until the menu appears (boot
-messages go to the serial console only).
-
-## Current status
-
-**DOOM runs on a Raspberry Pi 4 with an HDMI monitor.** It boots straight
-into the game, has run stably through overnight demo loops and repeated power
-cycles, renders at a smooth 60 FPS, and plays sound effects through the
-headphone jack with music through FluidSynth and a General MIDI soundfont
-(verified on hardware, including a user-supplied SC-55 soundfont). The Pi 5
-image (HDMI monitor, sound over HDMI or USB) is verified on hardware too
-(v1.6.0).
+### The boot menu
 
 The image boots into the **loader**, a boot menu drawn with DOOM's own title
 picture (dimmed, in true colour), menu lettering, fonts, skull cursor and
@@ -251,8 +102,8 @@ badge takes the place of id's logo; both are drawn by the menu itself:
 
 * **Multiplayer**: LAN play between Pis is coming in v2.0.0; for now the
   item shows a "coming in v2.0.0" page.
-* **WADs** lists every `.wad` in `WADs/` on the boot partition, and every
-  add-on folder in it (see [Add-ons](#add-ons)); Enter starts DOOM with
+* **WADs** lists every `.wad` in `RDOOMDATA`'s `WADs` folder (and the
+  built-in shareware), and every add-on folder in it (see [Add-ons](#add-ons)); Enter starts DOOM with
   it and every current setting. Quitting DOOM returns to the menu, with
   the cursor on the last game played.
   The first time you start a WAD whose maps ship without a sight table
@@ -292,7 +143,7 @@ badge takes the place of id's logo; both are drawn by the menu itself:
     `Pause` keep their own jobs and can't be bound. Then the three mouse
     buttons (each fires, strafes, walks forward, uses, runs or does
     nothing; Left/Right) and **Reset to defaults**
-  They are saved to `rdoom/settings.env` on the boot partition, which is
+  They are saved to `rdoom/settings.env` on `RDOOMDATA`, which is
   read after `rdoom.env` (delete it to go back to `rdoom.env`'s values).
 * Keys: Up/Down (Page Up/Down, Home/End in the list), Enter, Left/Right,
   Backspace = back.
@@ -380,7 +231,6 @@ the boot menu, everything else plays as before. Each release is tried on
 a set of well-known add-ons (Ancient Aliens, Speed of Doom, Community
 Chest 2, Alien Vendetta, Eternal Doom, Deus Vult and others); if one
 misbehaves, an issue on GitHub naming it helps.
-
 ### Sight tables on a computer: `rdoom-sight`
 
 Building a big add-on's sight tables (see **WADs** above) takes a Pi
@@ -408,7 +258,6 @@ Linux, on both kinds of Mac and on Windows). From the source: `make -C
 tools/rdoom-sight` (`make universal` on a Mac; Apple's Command Line Tools,
 `xcode-select --install`, are all it needs; `make windows` cross-compiles
 the Windows program with mingw-w64).
-
 ### Controls
 
 The default bindings follow a modern FPS layout. Mouse turning is
@@ -431,16 +280,17 @@ horizontal only ("novert"; see `RDOOM_NOVERT`).
 Every one of these can be changed on the boot menu's **Controls** page
 (Options > Controls). They live in DOOM's own `rdoom/.doomrc` on the boot
 partition, which the menu edits and DOOM rewrites when you quit.
-
 ### Settings: `rdoom.env`
 
-`rdoom.env` on the boot partition is read at every start:
+`rdoom.env` on `RDOOMBOOT` is read at every start, then an `rdoom.env`
+of your own on `RDOOMDATA`, if you make one (its lines win, and it
+survives re-writing the image):
 
 | Setting | Meaning |
 |---------|---------|
 | `RDOOM_APP` | `loader` (default: the boot menu), `doom` (straight into the first IWAD) or `test` (display/input test pattern) |
 | `RDOOM_LOADER_DIM` | boot menu background brightness in percent (default `30`) |
-| `RDOOM_ARGS` | extra DOOM arguments, e.g. `-skill 4`, `-warp 1 1`, `-file /boot/WADs/mod.wad`. Not `-iwad` with the boot menu: it would override the menu's choice (with `RDOOM_APP=doom`, `-iwad /boot/WADs/doom2.wad` picks the game) |
+| `RDOOM_ARGS` | extra DOOM arguments, e.g. `-skill 4`, `-warp 1 1`, `-file /data/WADs/mod.wad`. Not `-iwad` with the boot menu: it would override the menu's choice (with `RDOOM_APP=doom`, `-iwad /data/WADs/doom2.wad` picks the game) |
 | `RDOOM_ROTATE` | `0`/`90`/`180`/`270`; empty = automatic (portrait panel gets 90). Set `270` if the picture is upside down |
 | `RDOOM_FIT` | `aspect` (4:3 at the screen's full height: 1600x1200 on 1920x1200, 1440x1080 on 1080p) or `square` (whole-number square pixels: 6x6 = 1920x1200) |
 | `RDOOM_MODE` | display mode, e.g. `1920x1080`; empty = automatic: the screen's own, except 4K screens and modes below 50 Hz, which get the largest mode up to 2560x1600 at 60 Hz |
@@ -467,13 +317,12 @@ partition, which the menu edits and DOOM rewrites when you quit.
 | `RDOOM_NOVERT` | `1` (default) = mouse only turns and never walks; `0` = original behaviour |
 | `RDOOM_MOUSE_SHIFT` | mouse speed as a power of two (default 1 = x2; `0` halves it, `2` doubles it) |
 
-DOOM's own settings (`.doomrc`) and savegames are kept in `rdoom/` on the
-boot partition. Every game has its own savegame folder, named after its
+DOOM's own settings (`.doomrc`) and savegames are kept in `rdoom/` on
+`RDOOMDATA`. Every game has its own savegame folder, named after its
 WADs: `rdoom/saves/doom`, `rdoom/saves/doom2`, `rdoom/saves/doom + sigil_v1_23`
 and so on, each with DOOM's six slots. (Saves from before this change are
 left in `rdoom/saves/`; to keep one, move it into its game's folder from a
 PC.)
-
 ### The stats panel (`RDOOM_STATS=verbose`)
 
 A panel in the top-right corner of the game image, drawn in square screen
@@ -515,7 +364,6 @@ The frame that carries a level start (or the intermission's start) is left
 out of FPS and WORST: it does about 10 ms of one-off loading on a Pi 4 while
 the picture stands still, so it isn't stutter you can see. Every 10 seconds the same numbers go to `/tmp/rdoom.log` as one line (the video lines once, at the start, as a `video:` line). The
 panel's font is the project author's own 5x5 design.
-
 ### The display test (`RDOOM_APP=test`)
 
 This is a 320x200 test pattern drawn through the same scaler, DRM and input
@@ -528,6 +376,61 @@ code DOOM uses. It's useful the first time the panel is connected:
 * a round cyan circle, which means the 4:3 aspect is correct
 * the panel mode and chosen scale printed on screen
 * a cursor that follows the mouse and arrow keys, plus the last key pressed
+## Hardware
+
+The goal is hardware anyone can put together cheaply from standard parts:
+
+| Part    | Main target | Deluxe option |
+|---------|-------------|---------------|
+| Board   | **Raspberry Pi 4 Model B** (any RAM size) | Raspberry Pi 5 (its own image) |
+| Display | **Any 1920x1200 HDMI monitor** | same; or the Raspberry Pi Touch Display 2, 10.1" (1200x1920 DSI) |
+| Sound   | **The Pi 4's built-in 3.5 mm jack**; no extra hardware | Pi 5: HDMI audio, or a USB sound card (it has no jack) |
+| Input   | USB keyboard + USB mouse | same |
+
+Any other HDMI screen works too, always in 4:3 at its full height (see
+below): a 1080p TV or monitor gets 1440x1080. The Pi 5 image has the
+same features and settings as the Pi 4's. Its sound goes to the screen's
+speakers over HDMI, or to a USB sound card when one is plugged in
+(`RDOOM_AUDIO_CARD=auto`); verified on hardware with v1.6.0. For the
+Touch Display 2, uncomment its two lines in the boot partition's
+`config.txt`.
+
+### 4:3 on every screen
+
+DOOM renders at 320x200 and was designed for a 4:3 CRT, which means its pixels
+were 20% taller than wide. So the picture is always 4:3 and always fills the
+screen's height (or its width, on the rare screen narrower than 4:3):
+
+* **1920x1200**: exact integer factors, **5x horizontally and 6x
+  vertically = 1600x1200**, with 160-pixel pillarbox bars and no
+  interpolation of any kind. Every game pixel is an identical 5x6 block.
+* **Everything else** (1080p: 4.5x5.4 = 1440x1080; 1440p: 1920x1440; 720p:
+  960x720...): each game pixel is still a solid block of exact copies, and
+  only the one screen pixel where two game pixels meet is blended, weighted
+  by how much of each it covers and mixed in linear light. That keeps the
+  picture as sharp as the screen allows, without the "shimmer" of plain
+  stretching, whose blocks alternate between two widths (a thin line's
+  brightness varies 20% with plain stretching at 1080p, under 0.2% here).
+  It costs well under 2 ms a frame; the Pi 4 holds 60 FPS at 1080p.
+
+The Touch Display 2 (deluxe option) is natively *portrait* (1200x1920), so the
+scaler also rotates the image by 90 degrees. Both happen in one pass at no extra cost (see
+`src/platform/scale.c`). A "square pixels" mode (whole-number factors with
+square pixels: 6x6 = 1920x1200, 5x5 = 1600x1000 on 1080p) is also
+available.
+
+Development notes (status, design decisions, traps already found, test plan): [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
+## Under the hood
+
+### Status
+
+**DOOM runs on a Raspberry Pi 4 with an HDMI monitor.** It boots straight
+into the game, has run stably through overnight demo loops and repeated power
+cycles, renders at a smooth 60 FPS, and plays sound effects through the
+headphone jack with music through FluidSynth and a General MIDI soundfont
+(verified on hardware, including a user-supplied SC-55 soundfont). The Pi 5
+image (HDMI monitor, sound over HDMI or USB) is verified on hardware too
+(v1.6.0).
 
 ### What the engine port changed
 
@@ -561,7 +464,133 @@ in the source. In short:
   evdev); the external sound server is replaced by an in-process mixer
   (ALSA) and the never-released DMX music code by a MUS sequencer driving
   FluidSynth
+### Repository layout
 
+```
+DOOM/                     id Software source release (GPL-2.0)
+  linuxdoom-1.10/         the engine, ported (changes marked RDOOM)
+    i_video_rdoom.c       DOOM <-> src/platform glue (video + input)
+    i_sound_rdoom.c       DOOM <-> src/platform glue (sound)
+src/platform/             hardware layer shared by all our programs
+  scale.c                 4:3 scaler (exact or area-filtered) + rotation (unit tested)
+  video_drm.c             DRM/KMS output: dumb buffers, vsync page flips
+  input_evdev.c           USB keyboard/mouse via evdev, hotplug via inotify
+  mixer.c                 sound effect mixer (16 voices, 44.1 kHz stereo)
+  audio_alsa.c            sound output via alsa-lib (Pi 4 jack, HDMI, USB)
+  cardpick.h              which sound card to use (unit tested)
+  audio_wav.c             host-only stand-in that records the mix to a WAV
+  mus.c                   DOOM MUS music sequencer (pure C, unit tested)
+  music.c                 music through FluidSynth + a soundfont, mixed in
+  video_ppm.c             host-only fake panel that writes PPM images
+src/loader/               rdoom-loader, the boot menu (WAD list, options)
+src/display-test/         bring-up app (test pattern + input echo)
+src/tests/                host tests for the scaler, mixer and MUS sequencer
+src/tools/musrender.c     host tool: render a WAD's music to WAV (try soundfonts)
+buildroot/                Buildroot external tree (BR2_EXTERNAL)
+  configs/                raspberry_doom_pi5_defconfig, raspberry_doom_pi4_defconfig
+  board/common/           inittab, launcher, rdoom.env, image scripts, kernel bits
+  board/pi5/, board/pi4/  per-board config.txt and cmdline.txt (and Pi 5
+                          rdoom.env defaults)
+  package/                our Buildroot packages
+SoundFonts/                soundfonts for the music (bundled: TimGM6mb.sf2, GPL-2)
+scripts/build.sh          one-command image build
+scripts/host-regress.sh   regression checks without hardware (--full: ~3 min)
+scripts/sight-check.sh    rdoom-sight builds the Pi's tables, to the byte (CI)
+tools/rdoom-sight/        sight tables built on a Mac or PC, onto the card
+tools/gdb/                world-state fingerprint used by the checks
+docs/DEVELOPMENT.md       development notes
+```
+### Building the SD card image
+
+You need a Linux machine (or WSL2/VM) with the usual
+[Buildroot prerequisites](https://buildroot.org/downloads/manual/manual.html#requirement-mandatory)
+(`build-essential`, `rsync`, `cpio`, `unzip`, `bc`, `file`, `wget`, `libssl-dev`, ...).
+
+```bash
+scripts/build.sh
+```
+
+The first build downloads Buildroot (pinned and hash-checked), a prebuilt
+cross toolchain and the Raspberry Pi kernel, then builds everything. Every
+WAD in the repository's `WADs/` folder goes onto the SD card (see
+`WADs/README.md`). It takes a while; later builds are incremental. The result is
+`output-pi4/images/sdcard.img`. Write it to a microSD card with Raspberry Pi
+Imager ("Use custom") or `dd`.
+
+For the Raspberry Pi 5:
+
+```bash
+RDOOM_BOARD=pi5 scripts/build.sh
+```
+
+That one lands in `output-pi5/images/sdcard.img`. Both boards share the
+download cache.
+
+These are **development images**: they have a root login (password
+`doom`) on the serial console, over SSH and on the panel after DOOM exits,
+plus debugging tools. For an image to give to other people:
+
+```bash
+RDOOM_RELEASE=1 scripts/build.sh
+```
+
+The release image (`output-pi4-release/images/sdcard.img`; with
+`RDOOM_BOARD=pi5`, `output-pi5-release/`) adds
+`buildroot/configs/release.fragment`: no login anywhere, no network or SSH,
+no debugging tools. It runs DOOM and nothing else.
+
+`scripts/release.sh v1.0.0` (on a clean checkout of the tag) builds what a
+GitHub release publishes, in `dist/`, and `RDOOM_BOARD=pi5
+scripts/release.sh v1.0.0` the same for the Pi 5: for each board the
+compressed release image, a sources archive (Buildroot's `legal-info`: the source code, licences and
+a manifest of every package in the image), and one `SHA256SUMS` for
+both boards' files. The image
+records its version in `/etc/rdoom-version`.
+
+Other Buildroot targets go through the same script, for example
+`scripts/build.sh menuconfig`, `scripts/build.sh linux-menuconfig` or
+`scripts/build.sh rdoom-display-test-rebuild all`.
+
+#### SD card layout
+
+* **Partition 1 (FAT32, `RDOOMBOOT`, 512 MB)**: the system's: firmware
+  config, kernel, device trees, `rdoom.env` (the default settings), and
+  what the very first game needs, in its root: the shareware `doom1.wad`
+  and the small `TimGM6mb.sf2` (with its licence). Nothing of the user's:
+  writing a newer image rewrites it. (Any other `.wad` or `.sf2` put in its
+  root is listed too.)
+* **Partition 2 (ext4)**: the root filesystem, mounted **read-only**: the
+  power can be pulled at any time without harming it.
+* **Partition 3 (FAT32, `RDOOMDATA`, the rest of the card; v1.9.0)**:
+  everything of the user's: `WADs/`, `SoundFonts/`, an optional
+  `rdoom.env` of their own (its lines override partition 1's), and
+  `rdoom/` (the menu's settings, savegames, sight tables, the last game
+  played). Not in the image: made on the card's first start by
+  `/usr/sbin/rdoom-data` (`rdoom-datapart` adds it to the partition table,
+  from 1 GiB to 16 MiB before the card's end, up to the MBR's 2 TiB; then
+  it's formatted, only if new and not already FAT or exFAT, or blank). As
+  it always starts at 1 GiB, writing a newer image onto the card makes the
+  same partition again, as large as the filesystem found there, and all
+  of it is kept. Mounted read-only at `/data`; the launcher lists its
+  `WADs/` and `SoundFonts/` together with partition 1's built-in ones
+  (links in `/run/rdoom`, partition 3's first where both have a name).
+  Checked (`fsck.fat`) when marked dirty. (A card too small for it, under
+  about 1.1 GB: the user's folder is on partition 1.)
+
+**Upgrading**: write the newer image onto the same card, as the first
+time. Only `RDOOMBOOT` (and the system) are rewritten; on the next start
+`RDOOMDATA` is found again, with all of the above. (Raspberry Pi Imager
+on Windows and macOS leaves it be. On Linux, with a card reader that
+supports it, Imager erases the whole card first: copy `RDOOMDATA` off
+before, to be safe.)
+
+Only the user's partition is ever written (settings, savegames, the last
+WAD played), always to a temporary file that is flushed to the card and
+then renamed over the old one; it's checked and repaired (`fsck.fat`)
+when the power went while it was being written. Partition 1 is checked
+and repaired at every start.
+The boot is quiet: the screen stays black until the menu appears (boot
+messages go to the serial console only).
 ### Testing without hardware
 
 ```bash
@@ -577,7 +606,6 @@ images (see `src/platform/video_ppm.c` for the `RDOOM_FAKE_*` variables). The
 shareware demos (`-timedemo demo1`, `demo2` and `demo3`) run to completion
 under AddressSanitizer. The aarch64 build, run under `qemu-aarch64`, renders
 frames bit-identical to the x86-64 build.
-
 ### Known limitations
 
 * **Music sounds like the soundfont.** DOOM's music is note data, composed
@@ -626,8 +654,8 @@ frames bit-identical to the x86-64 build.
   would have), and keeps running cleanly under AddressSanitizer. Saves
   from v1.1.0 to v1.6.0 still load.
 * **Power-off**: there is no shutdown step: just pull the plug. The system
-  partition is read-only, and so is the `RDOOMBOOT` partition except for
-  the moment a save or a setting is written: then it is made writable,
+  partition is read-only, and so are `RDOOMBOOT` and `RDOOMDATA` except
+  for the moment a save or a setting is written (on `RDOOMDATA`): then it is made writable,
   the file is written to a temporary file, flushed and renamed over the
   old one, and the partition goes read-only again (which also clears
   FAT's "in use" mark). So a cut mid-save keeps the previous save, and a
@@ -664,7 +692,6 @@ frames bit-identical to the x86-64 build.
 * After changing `DOOM/` or `src/`, rebuild those packages with
   `scripts/build.sh rdoom-doom-rebuild rdoom-display-test-rebuild all`.
   Buildroot copies local sources only once.
-
 ## Roadmap
 
 1. **Platform bring-up** (done; verified on a Pi 4 over HDMI, the Pi 5 DSI
@@ -705,14 +732,15 @@ frames bit-identical to the x86-64 build.
     scaling), sight tables built from the menu or on a computer
     (rdoom-sight), the video lines on the stats panel, and the deep-pit
     crash fixed.
-15. **v1.9.0**: MBF and MBF21 support; MP3 and OGG music; DOOM: The
-    Gallery Experience as an add-on (built on your computer from its own
-    repository); rdoom-sight for Windows; smoother strafe turning.
-16. **v2.0.0**: LAN multiplayer between two Pis.
+15. **v1.9.0**: MBF and MBF21 support; MP3 and OGG music; the whole SD
+    card (`RDOOMDATA`, kept when the image is re-written); rdoom-sight for
+    Windows; far-off scenery in huge maps drawn right.
+16. **v2.0.0**: LAN multiplayer between Pis.
 
-Later: gamepad support; two keys per action; the Touch Display 2 on the
-Pi 5. Every release ships a Pi 4 and a Pi 5 image. The detailed plan is
-in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Alongside: a build for web browsers (WebAssembly). Later: gamepad
+support; two keys per action; the Touch Display 2 on the Pi 5; DOOM: The
+Gallery Experience as an add-on. Every release ships a Pi 4 and a Pi 5
+image. The detailed plan is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Licence
 
