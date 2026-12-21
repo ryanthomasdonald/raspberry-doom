@@ -556,6 +556,17 @@ to the menu cleanly when one quits or the cable is pulled.
 Loose ends tied up on the way (v2.0.0 is the major version: the user's
 call to gather the deep technical fixes here):
 
+- **Done** (from the web build, approved by ear there by the user): the
+  bundled TimGM6mb balanced against the SC-55 v1.2b the game was tuned
+  with (`src/platform/sflevel.h`). Its music level starts at -4 dB (the
+  boot menu shows it; a level already chosen is kept; rdoom.env's
+  RDOOM_MUSIC_GAIN ships empty): song by song the two differ either way
+  (-7 to +10 LU over Ultimate DOOM's 32 songs, musrender), but its
+  loudest passages ran 3.6 dB above the SC-55's. And its reverb: the
+  SC-55 builds a 50% send into nearly every instrument, TimGM6mb ~9%, so
+  for it the CC 91 reverb modulator reaches 150% (~56% at CC 40, as the
+  SC-55). Loudest passages after both: -8.8 LUFS against -8.7. To hear
+  on the Pi with the v2.0.0 test images.
 - **Done**: `scripts/release.sh` rebuilds dosfstools from scratch and
   refuses an image without mkfs.fat, fsck.fat, rdoom-datapart, rdoom-data
   or rdoom (v1.9.0's first release build lacked mkfs.fat: its build

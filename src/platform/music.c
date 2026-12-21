@@ -351,6 +351,24 @@ int rm_init(void)
         return -1;
     }
 
+    /* the soundfont's reverb under CC 91 (sflevel.h): a drier one gets
+     * more, so all sound alike under the same reverb */
+    int amount = sf_reverb_cc_amount(R.sf_name);
+    if (amount != SF_REVERB_CC_DEFAULT) {
+        fluid_mod_t *mod = new_fluid_mod();
+        if (mod) {
+            fluid_mod_set_source1(mod, 91, FLUID_MOD_CC | FLUID_MOD_LINEAR |
+                                           FLUID_MOD_UNIPOLAR | FLUID_MOD_POSITIVE);
+            fluid_mod_set_source2(mod, 0, 0);
+            fluid_mod_set_dest(mod, GEN_REVERBSEND);
+            fluid_mod_set_amount(mod, amount);
+            fluid_synth_add_default_mod(R.synth, mod, FLUID_SYNTH_OVERWRITE);
+            delete_fluid_mod(mod);
+            fprintf(stderr, "music: reverb send under CC 91 up to %d%%\n",
+                    amount / 10);
+        }
+    }
+
     /* RDOOM_MUSIC_GAIN: the Audio page's MUSIC LEVEL for this soundfont;
      * none given (the browser, or rdoom.env's empty default without the
      * menu): the soundfont's own default (sflevel.h) */
