@@ -968,7 +968,12 @@ no Asyncify.
    the Pi's own music.c on FluidSynth 2.5.7 built for the browser, no OS
    layer, no threads (`web/build-fluidsynth.sh`; wasm 595 -> 880 KB),
    TimGM6mb fetched by the page into /boot/SoundFonts. OPL still to
-   decide, as a smaller default than a 6 MB soundfont): no SharedArrayBuffer, so an AudioWorklet can't call ra_mix
+   decide, as a smaller default than a 6 MB soundfont). Balance (for the
+   Pi too): TimGM6mb starts at -4 dB (`src/platform/sflevel.h`; a level
+   already chosen is kept): song by song it and the SC-55 v1.2b differ
+   either way (-7 to +10 LU over Ultimate DOOM's 32 songs), but its
+   loudest passages ran 3.6 dB above the SC-55's; the user's call, after
+   hearing Ultimate DOOM with the SC-55 in the browser: no SharedArrayBuffer, so an AudioWorklet can't call ra_mix
    itself: the frame mixes a little ahead and posts blocks to it (some
    50-80 ms of latency). Started by the first click. Music: OPL (an OPL
    emulator and the WAD's GENMIDI: tiny, the DOS game's sound) by
