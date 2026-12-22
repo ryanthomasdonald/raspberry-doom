@@ -1710,6 +1710,11 @@ boolean M_Responder (event_t* ev)
 	return true;
     }
     
+#ifdef __EMSCRIPTEN__
+    if (quitting)		// answered: no more keys
+	return true;
+#endif
+
     // Take care of any messages that need input
     if (messageToPrint)
     {
@@ -1725,8 +1730,14 @@ boolean M_Responder (event_t* ev)
 	// Elsewhere quitting never comes back here. The click below would
 	// cut the quit sound off: both have no origin, and DOOM plays one
 	// such sound at a time (S_StopSound (NULL)).
+	// And the prompt stays up until the page closes the window, as
+	// everywhere else: this frame is still to be drawn (then no more).
 	if (quitting)
+	{
+	    messageToPrint = 1;
+	    menuactive = true;
 	    return true;
+	}
 #endif
 			
 	menuactive = false;
