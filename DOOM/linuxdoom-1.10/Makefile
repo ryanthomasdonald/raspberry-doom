@@ -92,6 +92,8 @@ ZLIB		:=
 override CFLAGS	+= -I$(ZLIB_SRC)
 ZLIB_OBJS	:= $(addprefix $(O)/zlib_,adler32.o crc32.o inffast.o inflate.o inftrees.o zutil.o)
 endif
+# Saves and settings kept in the browser (IndexedDB)
+WEB_JS		:= ../../web/rdoom-web.js
 # No threads (SharedArrayBuffer needs headers a plain host can't give):
 # pthread_create fails, and the scaler and the sight-table builder do
 # without. The page starts main itself once the WAD is in the file system.
@@ -100,7 +102,7 @@ LIBS		:= -lm $(ZLIB) -sMODULARIZE=1 -sEXPORT_ES6=1 \
 		   -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=128MB \
 		   -sINVOKE_RUN=0 -sEXIT_RUNTIME=0 -sFORCE_FILESYSTEM=1 \
 		   -sEXPORTED_RUNTIME_METHODS=FS,ENV,callMain \
-		   -sSTACK_SIZE=1MB
+		   -sSTACK_SIZE=1MB --post-js $(WEB_JS)
 ifneq ($(FLUIDSYNTH_WEB),)
 override CFLAGS	+= -I$(FLUIDSYNTH_WEB)/include
 LIBS		+= $(FLUIDSYNTH_WEB)/lib/libfluidsynth.a
@@ -230,7 +232,7 @@ endif
 ifeq ($(VIDEO),web)
 all: $(O)/rdoom.mjs
 
-$(O)/rdoom.mjs: $(OBJS) $(ZLIB_OBJS)
+$(O)/rdoom.mjs: $(OBJS) $(ZLIB_OBJS) $(WEB_JS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) $(ZLIB_OBJS) -o $@ $(LIBS)
 
 $(O)/inc/linux/input-event-codes.h: /usr/include/linux/input-event-codes.h

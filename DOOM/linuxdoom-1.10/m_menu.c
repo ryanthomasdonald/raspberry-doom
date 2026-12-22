@@ -1284,6 +1284,13 @@ void M_QuitResponse(int ch)
 	    S_StartSound(NULL,quitsounds2[(gametic>>2)&7]);
 	else
 	    S_StartSound(NULL,quitsounds[(gametic>>2)&7]);
+#ifdef __EMSCRIPTEN__
+	{
+	    extern void I_QuitAfter (int count);	// i_system.c
+	    I_QuitAfter (105);
+	    return;
+	}
+#endif
 	I_WaitVBL(105);
     }
     I_Quit ();

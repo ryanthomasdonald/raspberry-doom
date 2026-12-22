@@ -985,6 +985,12 @@ no Asyncify.
    default; soundfonts too (the user: get them working regardless): a
    glib-free FluidSynth or a lighter SF2 player, the soundfont an
    optional download (TimGM6mb ~6 MB). MP3/OGG as on the Pi.
+   **Quit and saves done** (after raspberry-quake's): Quit Game plays its
+   sound, then calls Module.rdoomQuit() (the site closes the window); a
+   fatal error, Module.rdoomError(message). What M_WriteFile writes
+   (saves, .doomrc) is copied to IndexedDB (`web/rdoom-web.js`) and put
+   back by Module.rdoomRestore() before callMain; settings are written on
+   close, and when the page is hidden or left.
 4. **The site's contract**: exports for load (with download progress),
    pause/resume, resize (the site keeps the aspect; whole-pixel scales),
    stop (CPU, audio and memory freed); manifest.json (version, native

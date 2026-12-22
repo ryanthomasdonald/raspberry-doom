@@ -48,7 +48,11 @@ for (const kv of (params.get('env') || '').split(',').filter(Boolean)) {
 }
 const rdoom = await createRdoom({
   canvas,
-  preRun: [(m) => Object.assign(m.ENV, env)],
+  // a save folder per game, as on the Pi
+  preRun: [(m) => Object.assign(m.ENV,
+    { HOME: '/home/web_user', RDOOM_SAVEDIR: '/saves' }, env)],
+  rdoomQuit: () => { status.textContent = 'DOOM has quit.'; },
+  rdoomError: (m) => { status.textContent = 'DOOM: ' + m; },
   print: (text) => console.log(text),
   printErr: (text) => console.warn(text),
 });
@@ -66,6 +70,7 @@ const args = ['-iwad', '/' + name];
 for (const a of (params.get('args') || '').split(' ').filter(Boolean))
   args.push(a);
 window.rdoom = rdoom;
+await rdoom.rdoomRestore();     // settings and saves, from IndexedDB
 rdoom.callMain(args);
 </script>
 </body>

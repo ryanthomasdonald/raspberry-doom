@@ -104,6 +104,10 @@ M_DrawText
 
 
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 //
 // M_WriteFile
 //
@@ -168,6 +172,13 @@ M_WriteFile
     }
 #endif
     rb_writable (0);	// read-only again: flushed, and the card is clean
+#ifdef __EMSCRIPTEN__
+    // the page's file system goes with the page: keep the file in the
+    // browser (web/rdoom-web.js)
+    EM_ASM ({
+	if (Module['rdoomStoreFile']) Module['rdoomStoreFile'](UTF8ToString($0));
+    }, name);
+#endif
     return true;
 }
 

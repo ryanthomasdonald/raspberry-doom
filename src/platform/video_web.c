@@ -20,6 +20,11 @@
 static rv_config C;
 static int ok;
 
+/* The game is up: its settings loaded, its main loop going (D_DoomLoop
+ * sets it), until it quits, fails or is stopped. */
+int rdoom_web_running;
+extern void M_SaveDefaults(void);       /* m_misc.c */
+
 EM_JS(int, web_gl_init, (int w, int h), {
     var canvas = Module['canvas'];
     if (!canvas)
@@ -101,6 +106,12 @@ EM_JS(int, web_gl_init, (int w, int h), {
         g.observer = new ResizeObserver(function () { g.measure(); });
         g.observer.observe(canvas);
     }
+    g.hidden = function (e) {
+        if (e.type === 'pagehide' || document.visibilityState === 'hidden')
+            Module['_rdoom_web_save']();
+    };
+    document.addEventListener('visibilitychange', g.hidden);
+    window.addEventListener('pagehide', g.hidden);
     return 0;
 });
 
@@ -206,13 +217,26 @@ void rv_present(const uint8_t *src)
 /* ---- the page's controls (exported: Module._rdoom_web_stop, ...) ----
  * stop: the window closed: no more frames, sound off, the GL context and
  * observers let go (the module can then be dropped; a new one starts a
- * new game). pause: the window minimized (1) or back (0). */
+ * new game). pause: the window minimized (1) or back (0). save: the
+ * settings written now, if they changed (kept in the browser by
+ * web/rdoom-web.js); stop does it too, and so does hiding the page, as a
+ * closed tab gives no other notice. Only while the game is up: before its
+ * settings are loaded they'd be blank, and would replace the real ones. */
+EMSCRIPTEN_KEEPALIVE
+void rdoom_web_save(void)
+{
+    if (rdoom_web_running)
+        M_SaveDefaults();
+}
+
 EM_JS(void, web_gl_release, (void), {
     var g = Module['rdoomGL'];
     if (!g)
         return;
     if (g.observer)
         g.observer.disconnect();
+    document.removeEventListener('visibilitychange', g.hidden);
+    window.removeEventListener('pagehide', g.hidden);
     var lose = g.gl.getExtension('WEBGL_lose_context');
     if (lose)
         lose.loseContext();
@@ -237,6 +261,8 @@ extern void ra_shutdown(void);
 EMSCRIPTEN_KEEPALIVE
 void rdoom_web_stop(void)
 {
+    rdoom_web_save();
+    rdoom_web_running = 0;
     emscripten_cancel_main_loop();
     ra_shutdown();
     web_gl_release();
@@ -246,6 +272,8 @@ void rdoom_web_stop(void)
 EMSCRIPTEN_KEEPALIVE
 void rdoom_web_pause(int paused)
 {
+    if (!rdoom_web_running)     /* quit or failed: nothing to resume */
+        return;
     if (paused) {
         emscripten_pause_main_loop();
         EM_ASM({

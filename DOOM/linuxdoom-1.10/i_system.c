@@ -154,6 +154,48 @@ void I_Init (void)
     //  I_InitGraphics();
 }
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+extern int	rdoom_web_running;	// platform/video_web.c
+
+//
+// RDOOM: a browser has no process to end: no more frames, the page told
+// (Module.rdoomQuit(), or Module.rdoomError(message)), and the C stack
+// unwound without running any more of the game. Doesn't return.
+//
+static void WebLeave (const char* message)
+{
+    rdoom_web_running = 0;
+    emscripten_cancel_main_loop ();
+    EM_ASM ({
+	if ($0) {
+	    if (Module['rdoomError']) Module['rdoomError'](UTF8ToString($0));
+	} else if (Module['rdoomQuit'])
+	    Module['rdoomQuit']();
+    }, message);
+    emscripten_exit_with_live_runtime ();
+}
+
+static void QuitNow (void* arg)
+{
+    if (rdoom_web_running)	// (not closed by the page meanwhile)
+	I_Quit ();
+}
+
+//
+// I_QuitAfter
+// RDOOM: quit in <count> 70ths of a second, the picture still and the quit
+// sound playing. Sleeping (I_WaitVBL) would stop the page, and the sound
+// with it: the page's own timer feeds the audio.
+//
+void I_QuitAfter (int count)
+{
+    emscripten_pause_main_loop ();
+    emscripten_async_call (QuitNow, NULL, count * 1000 / 70);
+}
+#endif
+
 //
 // I_Quit
 //
@@ -164,6 +206,9 @@ void I_Quit (void)
     I_ShutdownMusic();
     M_SaveDefaults ();
     I_ShutdownGraphics();
+#ifdef __EMSCRIPTEN__
+    WebLeave (NULL);
+#endif
     exit(0);
 }
 
@@ -227,6 +272,17 @@ void I_Error (char *error, ...)
 
     D_QuitNetGame ();
     I_ShutdownGraphics();
+#ifdef __EMSCRIPTEN__
+    {
+	static char	message[512];
+
+	va_start (argptr,error);
+	vsnprintf (message, sizeof(message), error, argptr);
+	va_end (argptr);
+	I_ShutdownSound ();
+	WebLeave (message);
+    }
+#endif
     
     exit(-1);
 }

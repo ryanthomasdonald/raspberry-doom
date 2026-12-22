@@ -544,6 +544,10 @@ void D_DoomLoop (void)
     // (requestAnimationFrame), never waiting. This doesn't return: the
     // call unwinds the stack and the page's event loop carries on.
     d_nonblocking = true;
+    {
+	extern int rdoom_web_running;	// platform/video_web.c
+	rdoom_web_running = 1;
+    }
     emscripten_set_main_loop (D_DoomStep, 0, 1);
 #else
     while (1)
