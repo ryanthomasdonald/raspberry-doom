@@ -24,7 +24,8 @@
  *   RDOOM_LOADER_SETTINGS  the Options pages' file (default
  *                          /boot/rdoom/settings.env)
  *   RDOOM_LOADER_SCRIPT    testing: keys to press instead of the keyboard,
- *                          e.g. "down,enter,wait,back"
+ *                          e.g. "down,enter,wait,back"; "quit" ends the
+ *                          menu (else it stays a while for what follows)
  * Exit status: 0 = a WAD was chosen, 1 = error (the launcher falls back to
  * starting DOOM directly).
  */
@@ -274,6 +275,11 @@ static key next_scripted(int frame)
         script = end ? end + 1 : script + n;
         if (L.capture)
             capture_key(code);
+        return K_NONE;
+    }
+    if (n == 4 && strncmp(script, "quit", 4) == 0) {   /* tests: the end */
+        script = "";
+        raise(SIGTERM);
         return K_NONE;
     }
     static const struct { const char *s; key k; } T[] = {

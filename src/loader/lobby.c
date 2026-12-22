@@ -892,8 +892,8 @@ static void draw_lobby(void)
     if (q->has == LAN_HASNOT && B.missing) {
         snprintf(s, sizeof(s), "%s", missing_text());
         ui_fit(s, 300);
-        ui_centred(s, 142, 1.0f);
-        ui_centred("COPY THE HOST'S TO YOUR WADS FOLDER", 154, 0.8f);
+        ui_centred(s, 133, 1.0f);
+        ui_centred("COPY THE HOST'S TO YOUR WADS FOLDER", 141, 0.8f);
         ui_hint("BACKSPACE: LEAVE");
     } else if (q->has == LAN_CHECKING) {
         ui_centred("LOOKING FOR THE HOST'S GAME ON YOUR CARD...", 146, 0.8f);

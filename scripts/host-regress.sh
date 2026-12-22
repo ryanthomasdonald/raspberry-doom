@@ -191,7 +191,7 @@ rm -f "${WORK}/settings.env"
 RDOOM_UNCAPPED=1 RDOOM_ALWAYS_RUN=1 RDOOM_SHOW_FPS=1 DOOMWADDIR="${ROOT}/WADs" \
 	RDOOM_SOUNDFONT_DIR="${ROOT}/SoundFonts" RDOOM_LOADER_SETTINGS="${WORK}/settings.env" \
 	RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \
-	RDOOM_LOADER_SCRIPT="wait,down,down,enter,enter,right,back,down,enter,up,up,right,back,down,enter,left,back,back" \
+	RDOOM_LOADER_SCRIPT="wait,down,down,enter,enter,right,back,down,enter,up,up,right,back,down,enter,left,back,back,quit" \
 	timeout 60 "${ROOT}/src/tests/loader-ppm" > "${WORK}/options.txt" 2>&1 || true
 # Only the options changed in the menu are saved (scaling was not touched,
 # so it stays with rdoom.env: unset here); an FPS counter switched on
@@ -211,7 +211,7 @@ ctl="${WORK}/ctl"; rm -rf "$ctl"; mkdir -p "$ctl"
 run_menu() {	# run_menu <home> <script>
 	HOME="$1" DOOMWADDIR="${ROOT}/WADs" RDOOM_LOADER_SETTINGS="$1/settings.env" \
 	RDOOM_SOUNDFONT_DIR="${2%%|*}" RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 \
-	RDOOM_FAKE_FRAME=999999 RDOOM_LOADER_SCRIPT="${2#*|}" \
+	RDOOM_FAKE_FRAME=999999 RDOOM_LOADER_SCRIPT="${2#*|},quit" \
 		timeout 60 "${ROOT}/src/tests/loader-ppm" > "$1/menu.txt" 2>&1 || true
 }
 run_menu "$ctl" "${ROOT}/SoundFonts|wait,down,down,enter,down,down,enter,down,down,down,down,down,down,down,down,down,enter,raw:18,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,right,right,right,back,back"
