@@ -1274,6 +1274,10 @@ int     quitsounds2[8] =
 
 
 
+#ifdef __EMSCRIPTEN__
+static boolean	quitting;	// the quit sound is playing (I_QuitAfter)
+#endif
+
 void M_QuitResponse(int ch)
 {
     if (ch != 'y')
@@ -1287,6 +1291,7 @@ void M_QuitResponse(int ch)
 #ifdef __EMSCRIPTEN__
 	{
 	    extern void I_QuitAfter (int count);	// i_system.c
+	    quitting = true;
 	    I_QuitAfter (105);
 	    return;
 	}
@@ -1716,6 +1721,13 @@ boolean M_Responder (event_t* ev)
 	messageToPrint = 0;
 	if (messageRoutine)
 	    messageRoutine(ch);
+#ifdef __EMSCRIPTEN__
+	// Elsewhere quitting never comes back here. The click below would
+	// cut the quit sound off: both have no origin, and DOOM plays one
+	// such sound at a time (S_StopSound (NULL)).
+	if (quitting)
+	    return true;
+#endif
 			
 	menuactive = false;
 	S_StartSound(NULL,sfx_swtchx);
