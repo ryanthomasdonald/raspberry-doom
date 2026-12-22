@@ -511,6 +511,25 @@ echo "$so" | grep -q "E1M1 *built" && [ "$(head -1 "$cg/menu.txt" 2>/dev/null)" 
 	&& ok "rdoom-sight: builds a card's tables; the Pi's DOOM and menu take them as built" \
 	|| bad "rdoom-sight: '$(echo "$so" | tail -3 | tr '\n' ' ')' DOOM '$sb' menu '$sm'"
 
+echo ">>> Network games (v2.0.0): the same world on every machine, every tic"
+# several DOOMs over loopback (scripts/lan-test.py); every case with --full
+lan() {
+	local out
+	out=$(LAN_SECS="$1" "${ROOT}/scripts/lan-test.py" "${@:2}" || true)
+	while IFS= read -r l; do
+		case "$l" in
+		*PASS*) ok "${l#*PASS  }" ;;
+		*) bad "${l#*FAIL  }" ;;
+		esac
+	done <<< "$out"
+}
+lan 8 coop2 leave broken
+if [ "${FULL}" = 1 ]; then
+	lan 14 dm4 classic
+	lan 14 mixed loss hostgone
+	lan 14 cable late differ
+fi
+
 echo ">>> Smooth framerate on a simulated 60 Hz panel"
 for mode in 1 0; do
 	RDOOM_UNCAPPED=$mode RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_STATS=1 \

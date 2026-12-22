@@ -55,6 +55,10 @@ void rv_present32(const uint32_t *src);
  * drawn early and waits inside rv_present, adding a refresh of latency.
  * Optional: rv_present still waits itself if needed. */
 void rv_wait_ready(void);
+/* Something to do about once a millisecond while waiting for the screen
+ * there, on the caller's thread (a network game's packets and ticcmds:
+ * most of a frame's time goes in that wait). NULL: nothing. */
+void rv_set_idle(void (*fn)(void));
 void rv_shutdown(void);
 
 /* Draw `ov` (w x h screen pixels, premultiplied 0xAARRGGBB) over the top

@@ -132,6 +132,26 @@ void pq_drain(void)
     pthread_mutex_unlock(&Q.m);
 }
 
+void pq_drain_idle(void (*idle)(void))
+{
+    if (!Q.started)
+        return;
+    double t0 = now_s();
+    int busy;
+    for (;;) {
+        pthread_mutex_lock(&Q.m);
+        busy = Q.busy;
+        if (!busy)
+            Q.waited += now_s() - t0;
+        pthread_mutex_unlock(&Q.m);
+        if (!busy)
+            return;
+        idle();
+        struct timespec ms = { 0, 1000000 };
+        nanosleep(&ms, NULL);
+    }
+}
+
 void pq_stop(void)
 {
     if (!Q.started)

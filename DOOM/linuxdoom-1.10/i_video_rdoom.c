@@ -20,6 +20,8 @@
 #include "i_video.h"
 #include "v_video.h"
 #include "d_main.h"
+#include "d_net.h"
+#include "d_lan.h"
 #include "r_interp.h"
 #include "doomdef.h"
 
@@ -197,6 +199,9 @@ void I_StartFrame (void)
     // RDOOM: wait for the previous frame to reach the screen *before*
     // building and drawing this one, so what we draw is as fresh as
     // possible when it is shown (one refresh of latency instead of two).
+    // (In a network game the wait keeps the packets and ticcmds going, as
+    // drawing does: NetUpdate, R_RenderPlayerView.)
+    rv_set_idle (lan_game && uncapped ? NetUpdate : NULL);
     rv_wait_ready ();
 }
 

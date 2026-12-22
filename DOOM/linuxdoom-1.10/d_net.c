@@ -37,6 +37,7 @@ static const char rcsid[] = "$Id: d_net.c,v 1.3 1997/02/03 22:01:47 b1 Exp $";
 #include "doomdef.h"
 #include "doomstat.h"
 #include "r_interp.h"
+#include "d_lan.h"
 
 #define	NCMD_EXIT		0x80000000
 #define	NCMD_RETRANSMIT		0x40000000
@@ -369,6 +370,13 @@ void GetPackets (void)
 // Builds ticcmds for console player,
 // sends out a packet
 //
+// RDOOM: the clock tics are built by, in tics: I_GetTime, but in a network
+// game the one kept in step with the host's (d_lan.c)
+static int NetTime (void)
+{
+    return lan_game ? (int)(LAN_TimeUS () * TICRATE / 1000000) : I_GetTime ();
+}
+
 int      gametime;
 static int oldentertics;	// RDOOM: file scope so it can be resynced
 
@@ -376,14 +384,13 @@ static int oldentertics;	// RDOOM: file scope so it can be resynced
 // RDOOM: forget about time that passed while nothing could run: loading
 // a level and the screen melt that follows. Originally the game then
 // fast-forwarded several tics in one frame to "catch up", a visible jump
-// that is much more obvious at 60 FPS. Single player only; the tics
-// themselves (and so demos) are unaffected.
+// that is much more obvious at 60 FPS. The tics themselves (and so demos)
+// are unaffected. (In a network game too: who runs which tic when is
+// settled by d_lan.c, not by counting the clock.)
 //
 void D_ResyncTicClock (void)
 {
-    if (netgame)
-	return;
-    gametime = oldentertics = I_GetTime () / ticdup;
+    gametime = oldentertics = NetTime () / ticdup;
 }
 
 //
@@ -403,6 +410,9 @@ fixed_t D_FracTic (void)
     long long	shown = (long long)(gametime - (maketic - gametic) / ticdup) * ticdup;
     long long	f = now - shown * 1000000LL;
 
+    if (lan_game)
+	return LAN_FracTic (gametic - 1);
+
     if (f < 0)
 	return 0;
     if (f >= 1000000)
@@ -419,7 +429,7 @@ void NetUpdate (void)
     int				gameticdiv;
     
     // check time
-    nowtime = I_GetTime ()/ticdup;
+    nowtime = NetTime ()/ticdup;
     newtics = nowtime - gametime;
     gametime = nowtime;
 	
@@ -456,8 +466,17 @@ void NetUpdate (void)
 	    extern long long	g_tictime;
 
 	    g_tictime = (long long)(nowtime - newtics + 1 + i) * ticdup * 1000000LL / TICRATE;
+	    if (lan_game)	// (by this machine's own clock)
+		g_tictime -= LAN_TimeUS () - I_GetTimeUSPublic ();
 	}
 	G_BuildTiccmd (&localcmds[maketic%BACKUPTICS]);
+	if (lan_game)
+	{
+	    extern long long	g_tictime;
+
+	    LAN_TestInput (maketic, &localcmds[maketic%BACKUPTICS]);
+	    LAN_MadeTic (maketic, &localcmds[maketic%BACKUPTICS], g_tictime);
+	}
 	maketic++;
     }
 
@@ -465,6 +484,9 @@ void NetUpdate (void)
     if (singletics)
 	return;         // singletic update is syncronous
     
+    if (lan_game)
+	goto listen;
+
     // send the packet to the other nodes
     for (i=0 ; i<doomcom->numnodes ; i++)
 	if (nodeingame[i])
@@ -494,109 +516,16 @@ void NetUpdate (void)
     
     // listen for other packets
   listen:
+    if (lan_game)
+    {
+	LAN_Update ();
+	nettics[0] = LAN_Tics ();
+	return;
+    }
     GetPackets ();
 }
 
 
-
-//
-// CheckAbort
-//
-void CheckAbort (void)
-{
-    event_t *ev;
-    int		stoptic;
-	
-    stoptic = I_GetTime () + 2; 
-    while (I_GetTime() < stoptic) 
-	I_StartTic (); 
-	
-    I_StartTic ();
-    for ( ; eventtail != eventhead 
-	      ; eventtail = (eventtail+1)&(MAXEVENTS-1) ) 
-    { 
-	ev = &events[eventtail]; 
-	if (ev->type == ev_keydown && ev->data1 == KEY_ESCAPE)
-	    I_Error ("Network game synchronization aborted.");
-    } 
-}
-
-
-//
-// D_ArbitrateNetStart
-//
-void D_ArbitrateNetStart (void)
-{
-    int		i;
-    boolean	gotinfo[MAXNETNODES];
-	
-    autostart = true;
-    memset (gotinfo,0,sizeof(gotinfo));
-	
-    if (doomcom->consoleplayer)
-    {
-	// listen for setup info from key player
-	printf ("listening for network start info...\n");
-	while (1)
-	{
-	    CheckAbort ();
-	    if (!HGetPacket ())
-		continue;
-	    if (netbuffer->checksum & NCMD_SETUP)
-	    {
-		if (netbuffer->player != VERSION)
-		    I_Error ("Different DOOM versions cannot play a net game!");
-		startskill = netbuffer->retransmitfrom & 15;
-		deathmatch = (netbuffer->retransmitfrom & 0xc0) >> 6;
-		nomonsters = (netbuffer->retransmitfrom & 0x20) > 0;
-		respawnparm = (netbuffer->retransmitfrom & 0x10) > 0;
-		startmap = netbuffer->starttic & 0x3f;
-		startepisode = netbuffer->starttic >> 6;
-		return;
-	    }
-	}
-    }
-    else
-    {
-	// key player, send the setup info
-	printf ("sending network start info...\n");
-	do
-	{
-	    CheckAbort ();
-	    for (i=0 ; i<doomcom->numnodes ; i++)
-	    {
-		netbuffer->retransmitfrom = startskill;
-		if (deathmatch)
-		    netbuffer->retransmitfrom |= (deathmatch<<6);
-		if (nomonsters)
-		    netbuffer->retransmitfrom |= 0x20;
-		if (respawnparm)
-		    netbuffer->retransmitfrom |= 0x10;
-		netbuffer->starttic = startepisode * 64 + startmap;
-		netbuffer->player = VERSION;
-		netbuffer->numtics = 0;
-		HSendPacket (i, NCMD_SETUP);
-	    }
-
-#if 1
-	    for(i = 10 ; i  &&  HGetPacket(); --i)
-	    {
-		if((netbuffer->player&0x7f) < MAXNETNODES)
-		    gotinfo[netbuffer->player&0x7f] = true;
-	    }
-#else
-	    while (HGetPacket ())
-	    {
-		gotinfo[netbuffer->player&0x7f] = true;
-	    }
-#endif
-
-	    for (i=1 ; i<doomcom->numnodes ; i++)
-		if (!gotinfo[i])
-		    break;
-	} while (i < doomcom->numnodes);
-    }
-}
 
 //
 // D_CheckNetGame
@@ -623,8 +552,14 @@ void D_CheckNetGame (void)
     
     netbuffer = &doomcom->data;
     consoleplayer = displayplayer = doomcom->consoleplayer;
-    if (netgame)
-	D_ArbitrateNetStart ();
+
+    // RDOOM: a network game (d_lan.c)? To the rest of this file it's one
+    // node, whose tics are the complete sets.
+    if (LAN_Start ())
+	for (doomcom->numplayers = i = 0 ; i<MAXPLAYERS ; i++)
+	    doomcom->numplayers += playeringame[i];
+    else
+	playeringame[0] = true;
 
     printf ("startskill %i  deathmatch: %i  startmap: %i  startepisode: %i\n",
 	    startskill, deathmatch, startmap, startepisode);
@@ -635,8 +570,6 @@ void D_CheckNetGame (void)
     if (maxsend<1)
 	maxsend = 1;
 			
-    for (i=0 ; i<doomcom->numplayers ; i++)
-	playeringame[i] = true;
     for (i=0 ; i<doomcom->numnodes ; i++)
 	nodeingame[i] = true;
 	
@@ -658,7 +591,9 @@ void D_QuitNetGame (void)
     if (debugfile)
 	fclose (debugfile);
 		
-    if (!netgame || !usergame || consoleplayer == -1 || demoplayback)
+    if (lan_game)
+	LAN_Leave ();
+    if (!netgame || lan_game || !usergame || consoleplayer == -1 || demoplayback)
 	return;
 	
     // send a bunch of packets for security
@@ -698,7 +633,7 @@ void TryRunTics (void)
     int		numplaying;
     
     // get real tics		
-    entertic = I_GetTime ()/ticdup;
+    entertic = NetTime ()/ticdup;
     realtics = entertic - oldentertics;
     oldentertics = entertic;
     
@@ -742,7 +677,12 @@ void TryRunTics (void)
 		 "=======real: %i  avail: %i  game: %i\n",
 		 realtics, availabletics,counts);
 
-    if (!demoplayback)
+    if (lan_game)
+    {
+	if (nettics[0] <= gametic)
+	    LAN_NoteWait (gametic);
+    }
+    else if (!demoplayback)
     {	
 	// ideally nettics[0] should be 1 - 3 tics above lowtic
 	// if we are consistantly slower, speed up time
@@ -784,7 +724,7 @@ void TryRunTics (void)
 	    I_Error ("TryRunTics: lowtic < gametic");
 				
 	// don't stay in here forever -- give the menu a chance to work
-	if (I_GetTime ()/ticdup - entertic >= 20)
+	if (NetTime ()/ticdup - entertic >= 20)
 	{
 	    M_Ticker ();
 	    return;
@@ -808,6 +748,8 @@ void TryRunTics (void)
 	    if (advancedemo)
 		D_DoAdvanceDemo ();
 	    M_Ticker ();
+	    if (lan_game)
+		LAN_BeginTic (gametic);
 	    G_Ticker ();
 	    gametic++;
 	    

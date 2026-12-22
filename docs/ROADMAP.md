@@ -526,6 +526,38 @@ the chat key a setting too (or reserve it) so a binding can't open chat.
    board (rendering isn't shared); stats overlay shows ping and
    retransmits.
 
+**Done so far**
+
+*The engine's network play* (work item 2, `d_lan.c`): id's driver
+replaced, its rules kept. Lockstep as ever, but the host (player 1)
+collects everyone's ticcmds for a tic and sends out the complete set;
+all play exactly the sets, who's in the game included, so a player
+leaves at the same tic everywhere (id's peers each decided for
+themselves, and with 3 or 4 players the worlds could part). The host
+leaving ends the game: everyone goes back to the lobby, with a message.
+- `-lanhost <players>` / `-lanjoin <address> <player>`, `-lanport`,
+  `-lansession`: what the lobby will start DOOM with. The host's skill,
+  map, mode and options go to everyone (all episodes: id's start packet
+  had two bits for it); different WADs or rules are refused.
+- Packets checked (length, checksum, session) before use; everything not
+  acknowledged goes in each, so a lost one costs milliseconds. Fuzzed
+  under ASan: 225,000 bad packets, no complaint.
+- A client's clock runs just far enough ahead of the host's for its
+  ticcmds to arrive in time, and the wait for the screen keeps the
+  network going (`rv_set_idle`): its view is drawn ~4 ms behind (32 ms
+  before that).
+- A word five times a second from a thread, so a big map loading isn't
+  taken for a pulled cable: 5 s of silence and the player is out.
+- 16 bits of the whole world with every ticcmd: out of step is noticed
+  within 12 tics and the game ends, saying so.
+- Found by the tests: respawning at a deathmatch start facing 180
+  degrees or more read outside the sine tables (1993; a crash on 64-bit).
+- Tests: `scripts/lan-test.py` (2 to 4 players, Smooth and Classic mixed,
+  10% loss with delays, leaving, a dead cable, the host gone, a late
+  start), the world compared every tic; soaks of a timed 4-player
+  deathmatch and Eviternity II co-op; the Pi's ARM build (under qemu)
+  and the PC's in one game: the same world.
+
 **Decided**: up to 4 players (DOOM's maximum). v2.0.0 does the simplest
 safe network setup (Ethernet up only for multiplayer); player names and
 network options come in a later "multiplayer improvements" minor release

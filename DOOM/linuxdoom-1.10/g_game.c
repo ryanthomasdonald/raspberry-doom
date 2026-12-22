@@ -71,6 +71,7 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 
 
 
+#include "d_lan.h"
 #include "g_game.h"
 #include "umapinfo.h"	// RDOOM
 #include "p_boom.h"	// RDOOM: Boom demos
@@ -829,6 +830,7 @@ boolean G_Responder (event_t* ev)
 //
 void G_Ticker (void) 
 { 
+    short	check = 0;
     int		i;
     int		buf; 
     ticcmd_t*	cmd;
@@ -879,6 +881,9 @@ void G_Ticker (void)
     // get commands, check consistancy,
     // and build new consistancy check
     buf = (gametic/ticdup)%BACKUPTICS; 
+    // RDOOM: in a network game, the world so far in 16 bits (d_lan.c)
+    if (lan_game)
+	check = LAN_Check ();
  
     for (i=0 ; i<MAXPLAYERS ; i++)
     {
@@ -908,10 +913,15 @@ void G_Ticker (void)
 		if (gametic > BACKUPTICS 
 		    && consistancy[i][buf] != cmd->consistancy) 
 		{ 
+		    if (lan_game)
+			LAN_OutOfStep (i, gametic);
+		    else
 		    I_Error ("consistency failure (%i should be %i)",
 			     cmd->consistancy, consistancy[i][buf]); 
 		} 
-		if (players[i].mo) 
+		if (lan_game)
+		    consistancy[i][buf] = check;
+		else if (players[i].mo) 
 		    consistancy[i][buf] = players[i].mo->x; 
 		else 
 		    consistancy[i][buf] = rndindex; 
@@ -1080,8 +1090,10 @@ G_CheckSpot
     if (!players[playernum].mo)
     {
 	// first spawn of level, before corpses
+	// (RDOOM: not those who left the game: theirs is long freed)
 	for (i=0 ; i<playernum ; i++)
-	    if (players[i].mo->x == mthing->x << FRACBITS
+	    if (playeringame[i] && players[i].mo
+		&& players[i].mo->x == mthing->x << FRACBITS
 		&& players[i].mo->y == mthing->y << FRACBITS)
 		return false;	
 	return true;
@@ -1101,7 +1113,11 @@ G_CheckSpot
 	
     // spawn a teleport fog 
     ss = R_PointInSubsector (x,y); 
-    an = ( ANG45 * (mthing->angle/45) ) >> ANGLETOFINESHIFT; 
+    // RDOOM: unsigned. The product was a signed int: facing 180 degrees or
+    // more it went negative, and the fog's place was read from outside the
+    // tables (1993: some other memory; today: a crash). Demos don't mind
+    // where the fog is.
+    an = ( (unsigned)ANG45 * (mthing->angle/45) ) >> ANGLETOFINESHIFT; 
  
     mo = P_SpawnMobj (x+20*finecosine[an], y+20*finesine[an] 
 		      , ss->sector->floorheight 

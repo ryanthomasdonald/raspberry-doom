@@ -37,6 +37,8 @@ void pq_submit(const uint8_t *src, const uint32_t pal[256],
 /* Wait until the queued frame is on its way to the screen (the presenter
  * is idle). */
 void pq_drain(void);
+/* The same, calling idle() about once a millisecond meanwhile. */
+void pq_drain_idle(void (*idle)(void));
 
 /* Drain, then end the presenter thread. */
 void pq_stop(void);

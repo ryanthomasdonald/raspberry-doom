@@ -400,14 +400,27 @@ static void on_flip(int fd, unsigned seq, unsigned sec, unsigned usec,
     V.flip_pending = 0;
 }
 
-static void wait_flip(void)
+static void (*idle_fn)(void);    /* (while the caller waits: rv_set_idle) */
+
+void rv_set_idle(void (*fn)(void))
+{
+    idle_fn = fn;
+}
+
+static void wait_flip_idle(void (*idle)(void))
 {
     drmEventContext ev = { .version = 2, .page_flip_handler = on_flip };
     struct pollfd pfd = { .fd = V.fd, .events = POLLIN };
+    int left = 100;
     while (V.flip_pending) {
-        int r = poll(&pfd, 1, 100);
+        int step = idle ? 1 : 100;
+        int r = poll(&pfd, 1, step);
         if (r < 0 && errno != EINTR)
             break;
+        if (r == 0 && (left -= step) > 0) {
+            idle();
+            continue;
+        }
         if (r == 0) {       /* no vblank within 100ms: don't hang forever */
             V.flip_pending = 0;
             break;
@@ -456,13 +469,24 @@ void rv_set_overlay(const uint32_t *ov, int w, int h)
     rs_set_overlay(&V.sc, ov, w, h);
 }
 
+static void wait_flip(void)
+{
+    wait_flip_idle(NULL);
+}
+
 void rv_wait_ready(void)
 {
-    if (V.buffered)
-        return;     /* the presenter waits for the screen, not the caller */
+    if (V.buffered) {
+        /* the presenter waits for the screen, not the caller; but in a
+         * network game wait for it here, where the wait can be used,
+         * rather than in rv_present */
+        if (idle_fn)
+            pq_drain_idle(idle_fn);
+        return;
+    }
     if (V.fd >= 0) {
         double t0 = now_s();
-        wait_flip();
+        wait_flip_idle(idle_fn);
         double w = now_s() - t0;
         pthread_mutex_lock(&T_lock);
         T.wait_ready += w;
