@@ -69,6 +69,10 @@ export RDOOM_ROTATE RDOOM_FIT RDOOM_MODE RDOOM_VSYNC RDOOM_DRM_DEVICE RDOOM_NOVE
 	RDOOM_MUSIC RDOOM_SOUNDFONT RDOOM_MUSIC_GAIN RDOOM_STREAM_GAIN RDOOM_MUSIC_REVERB \
 	RDOOM_MUSIC_REVERB_LEVEL RDOOM_LOADER_DIM
 export RDOOM_LOADER_SETTINGS="$SETTINGS"
+# Multiplayer (v2.0.0): the menu's network switch, and where DOOM says why
+# a network game ended (the lobby shows it)
+[ -x /usr/sbin/rdoom-net ] && export RDOOM_NET_CMD=/usr/sbin/rdoom-net
+export RDOOM_LANRESULT=/tmp/rdoom-lanresult
 
 # DOOM keeps its settings (~/.doomrc) in $HOME and its savegames in a
 # folder per game under RDOOM_SAVEDIR (saves/doom2, saves/doom + sigil...;
@@ -166,7 +170,8 @@ run_doom() {
 	cpu_governor "${RDOOM_CPU_GOVERNOR:-performance}"
 	blank
 	# shellcheck disable=SC2086 # RDOOM_ARGS is deliberately word-split
-	/usr/games/rdoom $RDOOM_ARGS "$@" > /tmp/rdoom.log 2>&1
+	# ($rate: a frame rate the lobby set, for this game only)
+	env ${rate:+"RDOOM_UNCAPPED=$rate"} /usr/games/rdoom $RDOOM_ARGS "$@" > /tmp/rdoom.log 2>&1
 	st=$?
 	boot_rw ro	# (in case DOOM died mid-write)
 	cpu_governor ondemand
@@ -204,13 +209,16 @@ if [ "$MODE" = loader ]; then
 		RDOOM_LOADER_LAST=$(cat "$LAST" 2>/dev/null) \
 			/usr/bin/rdoom-loader > /tmp/rdoom-loader.log 2>&1
 		lst=$?
-		wad=; kind=; base=; key=; deh=
+		wad=; kind=; base=; key=; deh=; lan=; rate=
 		set --		# the add-on's other WADs, then its patch
 		if [ $lst -eq 0 ] && [ -r "$CHOICE" ]; then
 			# the WAD, IWAD or PWAD, and for a PWAD the IWAD it needs;
 			# then (v1.6.0) "file <path>" for WADs loaded after it
 			# (map fixes, SIGIL II after SIGIL), "deh <path>" for its
-			# DeHackEd patch, "key <...>" for the menu entry
+			# DeHackEd patch, "key <...>" for the menu entry; for a
+			# network game (v2.0.0) "lan", then "arg <...>" for each
+			# of DOOM's options and "env RDOOM_UNCAPPED=<0|1>" when
+			# the lobby sets the frame rate
 			{
 				read -r wad; read -r kind; read -r base
 				while read -r what rest; do
@@ -218,19 +226,23 @@ if [ "$MODE" = loader ]; then
 					file) set -- "$@" "$rest" ;;
 					deh) deh=$rest ;;
 					key) key=$rest ;;
+					lan) lan=" " ;;
+					arg) lan="$lan $rest" ;;
+					env) rate=${rest#RDOOM_UNCAPPED=} ;;
 					esac
 				done
 			} < "$CHOICE"
 		fi
 		[ -n "$deh" ] && set -- "$@" -deh "$deh"
-		[ -n "$key" ] || key=$wad
+		# (a game joined on another Pi doesn't move the WADs menu)
+		[ -n "$key" ] || [ -n "$lan" ] || key=$wad
 		# the menu's Options pages may have just changed settings:
 		# read them again so this game gets them
 		load_settings
 		if [ -n "$wad" ]; then
 			# written safely (the power can be pulled any time):
 			# a temporary file, flushed, renamed over the old one
-			if [ "$(cat "$LAST" 2>/dev/null)" != "$key" ]; then
+			if [ -n "$key" ] && [ "$(cat "$LAST" 2>/dev/null)" != "$key" ]; then
 				boot_rw rw
 				echo "$key" > "$LAST.tmp" 2>/dev/null && sync \
 					&& mv -f "$LAST.tmp" "$LAST" && sync
@@ -238,12 +250,13 @@ if [ "$MODE" = loader ]; then
 			fi
 			# (-deh, when there is one, comes last: after -file's
 			# names, which DOOM reads until the next -option)
+			# shellcheck disable=SC2086 # $lan: options, word-split
 			if [ "$kind" = PWAD ] && [ -n "$base" ]; then
-				run_doom -iwad "$base" -file "$wad" "$@"
+				run_doom -iwad "$base" -file "$wad" "$@" $lan
 			elif [ "$kind" = PWAD ]; then
-				run_doom -file "$wad" "$@"
+				run_doom -file "$wad" "$@" $lan
 			else
-				run_doom -iwad "$wad"
+				run_doom -iwad "$wad" "$@" $lan
 			fi
 		elif [ $lst -eq 2 ]; then
 			# no game at all (DOOM itself would only say "Game mode

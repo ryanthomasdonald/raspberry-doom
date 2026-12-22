@@ -529,6 +529,23 @@ if [ "${FULL}" = 1 ]; then
 	lan 14 mixed loss hostgone
 	lan 14 cable late differ
 fi
+# the boot menu's lobby: menus and DOOMs together, twice through
+lobby() {
+	local out
+	out=$("${ROOT}/scripts/lobby-test.py" "$@" || true)
+	while IFS= read -r l; do
+		case "$l" in
+		*PASS*) ok "${l#*PASS  }" ;;
+		*) bad "${l#*FAIL  }" ;;
+		esac
+	done <<< "$out"
+}
+if [ "${FULL}" = 1 ]; then
+	lobby match2 match4
+	lobby missing other version
+else
+	lobby match2 missing version
+fi
 
 echo ">>> Smooth framerate on a simulated 60 Hz panel"
 for mode in 1 0; do

@@ -52,9 +52,11 @@ export RDOOM_RELEASE=1 RDOOM_BOARD="${BOARD}" RDOOM_VERSION="${VERSION}"
 # image holds exactly this checkout. config.txt/cmdline.txt are installed
 # by rpi-firmware, and post-build stamps the version. dosfstools too: a
 # build left from before a defconfig change keeps its old tool set (v1.9.0's
-# first release build had fsck.fat but no mkfs.fat).
+# first release build had fsck.fat but no mkfs.fat); so with busybox (zcip,
+# since v2.0.0).
 "${ROOT}/scripts/build.sh" rdoom-doom-dirclean rdoom-loader-dirclean \
-	rdoom-display-test-dirclean rpi-firmware-dirclean dosfstools-dirclean
+	rdoom-display-test-dirclean rpi-firmware-dirclean dosfstools-dirclean \
+	busybox-dirclean
 "${ROOT}/scripts/build.sh"
 "${ROOT}/scripts/build.sh" legal-info
 
@@ -68,7 +70,7 @@ fi
 # the image is for: an image without them must not ship.
 missing=""
 for f in sbin/mkfs.fat sbin/fsck.fat usr/sbin/rdoom-datapart \
-	usr/sbin/rdoom-data usr/games/rdoom; do
+	usr/sbin/rdoom-data usr/games/rdoom usr/sbin/rdoom-net sbin/zcip; do
 	[ -x "${OUT}/target/${f}" ] || missing="${missing} /${f}"
 done
 if [ -n "${missing}" ]; then

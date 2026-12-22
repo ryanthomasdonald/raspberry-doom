@@ -558,10 +558,42 @@ leaving ends the game: everyone goes back to the lobby, with a message.
   deathmatch and Eviternity II co-op; the Pi's ARM build (under qemu)
   and the PC's in one game: the same world.
 
+*The lobby* (work items 3 to 5, `src/loader/lan.c` the talking,
+`lobby.c` the screens): Multiplayer > Host Game (a WAD, its settings,
+the lobby) or Find Game (the games heard; "Join" can't be written: DOOM's
+menu lettering has no J).
+- The host calls its game out once a second; a player says who and how it
+  is, the host answers with the whole lobby, both several times a second.
+  Nothing is said only once, so lost packets don't matter. UDP 5030 (the
+  call) and one port of the system's choosing; DOOM's own is 5029.
+- Everything is matched by what's in the file (size and a 64-bit
+  signature; over 32 MB, samples of it), whatever its name: IWAD, add-on,
+  its fix WADs, its DeHackEd patch. "YOU DON'T HAVE X" and "YOUR X ISN'T
+  THE SAME AS THE HOST'S" say which. Another Raspberry DOOM version is
+  refused.
+- Maps offered are those with places for the players (two co-op starts,
+  four deathmatch starts).
+- After the game everyone is back in the same lobby, the reason on
+  screen; the settings are kept, the host can change them or the WAD.
+  Changing anything makes everyone unready.
+- Each match has its own number, so nothing late from the last one can
+  touch the next.
+
+*The network* (work item 1, `/usr/sbin/rdoom-net`): up on entering
+Multiplayer, down on leaving it; a link-local address always (BusyBox
+`zcip`), the router's too when there is one; no route out, no DNS.
+
+- Tests: `scripts/lobby-test.py` (menus with scripted keys and real
+  DOOMs: agree, play, back, play again; 2 and 4 players; the refusals).
+  The launcher, network script and BusyBox tried in network namespaces,
+  on a virtual cable and on a switch with a DHCP server. The lobby fuzzed
+  under ASan.
+
 **Decided**: up to 4 players (DOOM's maximum). v2.0.0 does the simplest
 safe network setup (Ethernet up only for multiplayer); player names and
 network options come in a later "multiplayer improvements" minor release
-after v2.0.0.
+after v2.0.0. So does the host handing the game over when it leaves
+with others still playing (user, 2026-12-22): in v2.0.0 that ends it.
 
 **Decided** (fairness): three lobby styles, the host's choice: *Free*
 (each player picks Classic or Smooth), *All Classic*, *All Smooth*. The

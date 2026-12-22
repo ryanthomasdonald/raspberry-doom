@@ -1,0 +1,2 @@
+# (v2.0.0) rdoom-net: an address of its own for a Pi with no router
+CONFIG_ZCIP=y

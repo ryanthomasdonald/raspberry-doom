@@ -5,6 +5,7 @@
  *
  * Menu tree (DOOM's own lettering, sounds and skull cursor):
  *   WADs     -> the WADs folder, listed in the small HUD font; Enter plays
+ *   Multiplayer -> network games: host or join, the lobby (lobby.c)
  *   Options  -> Video, Audio, Bindings: settings in the small font,
  *               changed with Left/Right (Enter also flips on/off choices,
  *               but not stepped values), saved when leaving the
@@ -40,6 +41,8 @@
 #include "video.h"
 #include "wad.h"
 #include "tables.h"
+#include "ui.h"
+#include "lobby.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -60,8 +63,6 @@
 
 typedef enum { MENU_MAIN, MENU_WADS, MENU_MULTI, MENU_OPTIONS,
                MENU_VIDEO, MENU_AUDIO, MENU_CONTROLS, MENU_COUNT } menu_id;
-typedef enum { K_NONE, K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END,
-               K_ENTER, K_BACK, K_LEFT, K_RIGHT } key;
 
 static const char *MAIN_ITEMS[] = { "WADs", "Multiplayer", "Options" };
 static const char *OPTION_ITEMS[] = { "Video", "Audio", "Controls" };
@@ -101,8 +102,6 @@ static struct {
     int launch;                 /* the build is done: start the game */
     char tgame[256];            /* its name (the tables' folder) */
 } L;
-
-enum { SND_MOVE, SND_SELECT, SND_BACK, SND_NOPE, SND_CHANGE, SND_COUNT };
 
 static double now(void)
 {
@@ -491,9 +490,9 @@ static void draw_page(menu_id m, const char *title)
     hint("LEFT/RIGHT: CHANGE   BACKSPACE: BACK");
 }
 
-static void draw_wads(void)
+static void draw_wads(const char *title, const char *enter)
 {
-    heading("WADs");
+    heading(title);
     if (!L.nmods) {
         small_centred("NO WADS FOUND", 80, 1.0f);
         small_centred("PUT .WAD FILES IN THE WADS FOLDER", 92, 0.85f);
@@ -534,7 +533,7 @@ static void draw_wads(void)
     char pos[64];
     snprintf(pos, sizeof(pos), "%d OF %d", cur + 1, L.nmods);
     small_centred(pos, 168, 0.55f);
-    hint("ENTER: PLAY   BACKSPACE: BACK");
+    hint(enter);
 }
 
 /* ---------------------------------------------------------------- Controls */
@@ -766,14 +765,10 @@ static void draw(double t)
         hint("ENTER: SELECT   BACKSPACE: BACK");
         break;
     case MENU_WADS:
-        draw_wads();
+        draw_wads("WADs", "ENTER: PLAY   BACKSPACE: BACK");
         break;
     case MENU_MULTI:
-        /* a place for LAN play: the lobby (host, join, ready) comes in
-         * v2.0.0 (docs/ROADMAP.md) */
-        heading("Multiplayer");
-        small_centred("COMING IN V2.0.0", 96, 1.0f);
-        hint("BACKSPACE: BACK");
+        lobby_draw(t);
         break;
     case MENU_VIDEO:
         draw_page(L.menu, "Video");
@@ -839,11 +834,15 @@ static void change(int dir)
         play(SND_CHANGE);
 }
 
-static int write_choice(int i)
+static const char *choice_path(void)
 {
     const char *out = getenv("RDOOM_LOADER_CHOICE");
-    if (!out || !*out)
-        out = "/tmp/rdoom-choice";
+    return out && *out ? out : "/tmp/rdoom-choice";
+}
+
+static int write_choice(int i)
+{
+    const char *out = choice_path();
     const mod_entry *m = &L.mods[i];
     const char *path = m->path;
     char base[512], why1[64], why2[64], bpath[1024];
@@ -1001,6 +1000,88 @@ static int tables_key(key k)
     return 0;
 }
 
+/* ------------------------------------------------- for the lobby (ui.h) */
+
+void ui_heading(const char *s) { heading(s); }
+void ui_big_items(const char *const *it, int n, int base, int c, double t)
+{
+    big_items(it, n, base, c, t);
+}
+void ui_text(int x, int y, const char *s, float b) { art_small_text(&L.art, L.fb, x, y, s, b); }
+int  ui_width(const char *s) { return art_small_width(&L.art, s); }
+void ui_centred(const char *s, int y, float b) { small_centred(s, y, b); }
+void ui_fit(char *s, int max_w) { fit_text(s, max_w); }
+void ui_hint(const char *s) { hint(s); }
+void ui_notice(const char *a, const char *b, const char *c) { notice(a, b, c); }
+void ui_play(int id) { play(id); }
+void ui_wads_draw(const char *title, const char *h) { draw_wads(title, h); }
+
+static void wads_move(key k)
+{
+    int n = L.nmods, *c = &L.cur[MENU_WADS];
+    int t = k == K_HOME ? 0 : k == K_END ? n - 1 :
+            *c + (k == K_PGDN ? LIST_ROWS : -LIST_ROWS);
+    t = t < 0 ? 0 : t >= n ? n - 1 : t;
+    if (t != *c)
+        play(SND_MOVE);
+    *c = t;
+}
+
+void ui_wads_key(key k)
+{
+    int n = L.nmods, *c = &L.cur[MENU_WADS];
+    if (n <= 0)
+        return;
+    if (k == K_UP || k == K_DOWN) {
+        *c = (*c + (k == K_DOWN ? 1 : n - 1)) % n;
+        play(SND_MOVE);
+    } else if (k == K_PGUP || k == K_PGDN || k == K_HOME || k == K_END)
+        wads_move(k);
+}
+
+const mod_entry *ui_wads_picked(void)
+{
+    return L.nmods ? &L.mods[L.cur[MENU_WADS]] : NULL;
+}
+
+int ui_entry_iwad(const mod_entry *m, char *iwad, size_t n, char *why1, char *why2,
+                  size_t why_n)
+{
+    char base[512];
+    if (m->why1[0]) {
+        snprintf(why1, why_n, "%s", m->why1);
+        snprintf(why2, why_n, "%s", m->why2);
+        return -1;
+    }
+    if (m->iwad)
+        snprintf(iwad, n, "%s", m->path);
+    else {
+        if (addon_base(L.dir, L.wads, L.nwads, m->path, base, sizeof(base), why1, why2,
+                       why_n) != 0)
+            return -1;
+        snprintf(iwad, n, "%s/%s", L.dir, base);
+    }
+    return 0;
+}
+
+const char *ui_file(int k)
+{
+    static __thread char path[1024];
+    if (k < L.nwads) {
+        wad_path(path, sizeof(path), L.wads[k]);
+        return path;
+    }
+    k -= L.nwads;
+    for (int i = 0; i < L.nmods; i++) {
+        const mod_entry *m = &L.mods[i];
+        int n = 1 + m->nextra + (m->deh[0] != 0);
+        if (k < n)
+            return k == 0 ? m->path : k <= m->nextra ? m->extra[k - 1] : m->deh;
+        k -= n;
+    }
+    return NULL;
+}
+
 static int handle(key k)
 {
     if (L.tables != TB_NONE)
@@ -1009,6 +1090,11 @@ static int handle(key k)
      * (e.g. "... IS NOW UNBOUND") never makes the key do something else */
     if (now() < L.msg_until) {
         L.msg_until = 0;
+        return 0;
+    }
+    if (L.menu == MENU_MULTI) {
+        if (lobby_key(k) == LOBBY_LEAVE)
+            L.menu = MENU_MAIN;
         return 0;
     }
     int n = count(L.menu), *c = &L.cur[L.menu];
@@ -1024,14 +1110,8 @@ static int handle(key k)
     case K_PGDN:
     case K_HOME:
     case K_END:
-        if (L.menu == MENU_WADS && n > 0) {
-            int t = k == K_HOME ? 0 : k == K_END ? n - 1 :
-                    *c + (k == K_PGDN ? LIST_ROWS : -LIST_ROWS);
-            t = t < 0 ? 0 : t >= n ? n - 1 : t;
-            if (t != *c)
-                play(SND_MOVE);
-            *c = t;
-        }
+        if (L.menu == MENU_WADS && n > 0)
+            wads_move(k);
         break;
     case K_LEFT:
     case K_RIGHT:
@@ -1052,6 +1132,8 @@ static int handle(key k)
         if (L.menu == MENU_MAIN) {
             L.menu = *c == 0 ? MENU_WADS : *c == 1 ? MENU_MULTI : MENU_OPTIONS;
             play(SND_SELECT);
+            if (L.menu == MENU_MULTI)
+                lobby_enter();
         } else if (L.menu == MENU_OPTIONS) {
             L.menu = MENU_VIDEO + *c;
             play(SND_SELECT);
@@ -1172,6 +1254,8 @@ int main(void)
         fprintf(stderr, "loader: no display\n");
         return 1;
     }
+    if (lobby_resume())                 /* back from a network game */
+        L.menu = MENU_MULTI, L.cur[MENU_MAIN] = 1;
     script = getenv("RDOOM_LOADER_SCRIPT");
     if (!script)
         ri_init();
@@ -1216,6 +1300,15 @@ int main(void)
         }
         if (L.tables == TB_BUILD)
             tables_follow();
+        if (L.menu == MENU_MULTI && lobby_frame() == LOBBY_START && !fade_out) {
+            /* (the lobby goes on answering while the screen fades) */
+            if (lobby_write_choice(choice_path()) != 0) {
+                fprintf(stderr, "loader: can't write %s\n", choice_path());
+                break;
+            }
+            chosen = 1;
+            fade_out = t;
+        }
         if (L.launch && !fade_out) {
             L.launch = 0;
             chosen = 1;
@@ -1237,6 +1330,7 @@ int main(void)
     }
     if (L.tables == TB_BUILD)
         tables_cancel(&L.job);          /* (quitting mid-build) */
+    lobby_quit();
     settings_save();                    /* (only if anything changed) */
     bindings_save();
     if (L.audio_started)
