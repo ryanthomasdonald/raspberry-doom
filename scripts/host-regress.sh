@@ -214,7 +214,7 @@ run_menu() {	# run_menu <home> <script>
 	RDOOM_FAKE_FRAME=999999 RDOOM_LOADER_SCRIPT="${2#*|},quit" \
 		timeout 60 "${ROOT}/src/tests/loader-ppm" > "$1/menu.txt" 2>&1 || true
 }
-run_menu "$ctl" "${ROOT}/SoundFonts|wait,down,down,enter,down,down,enter,down,down,down,down,down,down,down,down,down,enter,raw:18,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,right,right,right,back,back"
+run_menu "$ctl" "${ROOT}/SoundFonts|wait,down,down,enter,down,down,enter,down,down,down,down,down,down,down,down,down,enter,raw:18,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,right,right,right,back,back"
 before=$(grep -E "^(key_fire|key_use|mouseb_use|mouseb_fire)[[:space:]]" "$ctl/.doomrc" 2>/dev/null | tr -s '\t' ' ' | sort | tr '\n' ',')
 HOME="$ctl" DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=60 timeout 30 "${DOOM}" -warp 1 1 > /dev/null 2>&1 || true
 after=$(grep -E "^(key_fire|key_use|mouseb_use|mouseb_fire)[[:space:]]" "$ctl/.doomrc" 2>/dev/null | tr -s '\t' ' ' | sort | tr '\n' ',')
@@ -523,11 +523,11 @@ lan() {
 		esac
 	done <<< "$out"
 }
-lan 8 coop2 leave broken
+lan 10 coop2 leave broken chat nextmap
 if [ "${FULL}" = 1 ]; then
 	lan 14 dm4 classic
 	lan 14 mixed loss hostgone
-	lan 14 cable late differ
+	lan 14 cable late differ giveup
 fi
 # the boot menu's lobby: menus and DOOMs together, twice through
 lobby() {

@@ -7,6 +7,7 @@
 #include "doomtype.h"
 #include "d_ticcmd.h"
 
+extern const char* const lan_names[];	// "GREEN"...
 extern boolean	lan_game;	// a network game (always netgame too)
 
 // From D_CheckNetGame: -lanhost / -lanjoin on the command line? Waits for
@@ -45,8 +46,13 @@ typedef struct
     int		waiting_ms, waiting_for;
     int		delay_us;
     int		resent;
+    int		ping_us;	// there and back, the host's: its slowest player's (-1: not known yet)
 } lan_status_t;
 void LAN_Status (lan_status_t* s);
+
+// Before the game: the screen while the others load (d_main.c). <who> to
+// wait for, a bit each; true: the player has had enough
+boolean D_LanWait (int who);
 
 void LAN_TestInput (int tic, ticcmd_t* cmd);	// tests: RDOOM_RANDINPUT
 

@@ -591,8 +591,7 @@ void D_QuitNetGame (void)
     if (debugfile)
 	fclose (debugfile);
 		
-    if (lan_game)
-	LAN_Leave ();
+    LAN_Leave ();	// (nothing without a network; before the start too)
     if (!netgame || lan_game || !usergame || consoleplayer == -1 || demoplayback)
 	return;
 	

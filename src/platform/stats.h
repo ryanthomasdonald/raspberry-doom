@@ -45,6 +45,10 @@ void rst_frame(void);               /* once per presented frame */
  * isn't counted in FPS or WORST (they're for stutter you can see). */
 void rst_loading(void);
 
+/* A network game: the ping (us there and back; -1 not known yet) and the
+ * packets sent again so far: the panel gets PING and RESENT lines. */
+void rst_set_net(int ping_us, int resent);
+
 /* The simple level's lines (FPS, frame time, GAME, temperature), for the
  * engine to draw in its HUD font; returns 4, or 0 before the first second
  * has been measured. The strings stay valid until the next second. */

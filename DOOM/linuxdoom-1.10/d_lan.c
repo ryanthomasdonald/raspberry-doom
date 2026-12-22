@@ -38,11 +38,15 @@
 #include "d_lan.h"
 #include "d_net.h"
 #include "g_game.h"
+#include "hu_stuff.h"
 #include "i_system.h"
 #include "m_argv.h"
 #include "m_random.h"
 #include "p_boom.h"
 #include "w_wad.h"
+
+// (as the lobby and DOOM's chat call them, by their colours)
+const char* const	lan_names[MAXPLAYERS] = { "GREEN", "INDIGO", "BROWN", "RED" };
 
 boolean		lan_game;
 
@@ -115,7 +119,7 @@ void LAN_Status (lan_status_t* s) { memset (s, 0, sizeof(*s)); }
 #include <time.h>
 #include <unistd.h>
 
-#define LAN_PROTO	1
+#define LAN_PROTO	2
 #define LAN_MAGIC	0x4e4c4452u	// "RDLN"
 #define LAN_PORT	5029		// (id's DOOMPORT)
 #define RING		128		// tics kept; no one is ever near this far apart
@@ -158,6 +162,12 @@ typedef struct
     long long		heard;		// last packet
     long long		sent;
     boolean		behind;		// host: it asked again: sets went missing
+    // the ping: each beat carries its time, and the last one heard back
+    uint32_t		stamp;		// its last beat's time (its clock)
+    long long		stamp_at;	// when that came (ours)
+    int			ping, ping_n;	// us: the lowest of the last few beats...
+    int			low[2];		// ...(a frame being drawn delays some)
+    int			waits;		// a client's host: who it waits for (1..; 0 no one)
 } peer_t;
 
 static struct
@@ -189,6 +199,7 @@ static struct
     long long		delay_at;
 
     int			resent;
+    volatile int	waits;			// host: who everyone waits for (1..; 0 no one)
     boolean		over, broken;
     pthread_mutex_t	lock;			// the beat thread and the rest: peers, tx
 } L = { .sock = -1, .lock = PTHREAD_MUTEX_INITIALIZER };
@@ -440,10 +451,24 @@ static void* Beat (void* arg)
 	    packet_t	p;
 
 	    next = Now () + 200000;
-	    Begin (&p, P_ALIVE);
 	    for (i = 0; i < MAXPLAYERS; i++)
 		if (L.peer[i].known)
+		{
+		    long long	now, at;
+		    uint32_t	stamp;
+
+		    pthread_mutex_lock (&L.lock);
+		    stamp = L.peer[i].stamp;
+		    at = L.peer[i].stamp_at;
+		    pthread_mutex_unlock (&L.lock);
+		    now = Now ();
+		    Begin (&p, P_ALIVE);
+		    Put (&p, (uint32_t)now, 4);
+		    Put (&p, stamp, 4);
+		    Put (&p, at ? (uint32_t)(now - at) : 0xffffffffu, 4);
+		    Put (&p, L.waits, 1);
 		    Send (i, &p);
+		}
 	}
     }
     return NULL;
@@ -532,7 +557,7 @@ boolean LAN_Start (void)
     int			j = M_CheckParm ("-lanjoin");
     int			p, i, port = LAN_PORT, on = 1, here = 1, told = 0;
     uint32_t		hash;
-    long long		give_up, next = 0;
+    long long		give_up, began, next = 0;
     struct sockaddr_in	a;
     pthread_t		t;
     packet_t		pk;
@@ -589,7 +614,8 @@ boolean LAN_Start (void)
 	pthread_detach (t);
 
     // everyone says hello once loaded; then the host starts them all
-    give_up = Now () + JOIN_MS * 1000LL;
+    began = Now ();
+    give_up = began + JOIN_MS * 1000LL;
     while (!L.host || here < L.players)
     {
 	struct sockaddr_in	from;
@@ -597,7 +623,17 @@ boolean LAN_Start (void)
 	int			type;
 
 	if (Now () > give_up)
-	    I_Error (L.host ? "Not everyone turned up" : "The host didn't answer");
+	    End (L.host ? "NOT EVERYONE TURNED UP" : "THE HOST DIDN'T ANSWER");
+	// (a moment is normal: no screen for that)
+	if (Now () > began + 700000)
+	{
+	    int	who = L.host ? 0 : 1;
+
+	    for (i = 1; L.host && i < L.players; i++)
+		who |= !L.peer[i].known << i;
+	    if (D_LanWait (who))
+		I_Quit ();
+	}
 	if (!L.host && Now () >= next)
 	{
 	    next = Now () + 100000;
@@ -639,10 +675,17 @@ boolean LAN_Start (void)
 		printf ("LAN: player %d is here (%s)\n", who + 1, inet_ntoa (from.sin_addr));
 	    }
 	}
+	else if (L.host && type == P_BYE && From (&from) > 0)
+	    End ("SOMEONE LEFT BEFORE THE START");
 	else if (!L.host && From (&from) == 0)
 	{
 	    if (type == P_REFUSED)
-		I_Error ("The host's game isn't the same: its WADs or rules differ");
+	    {
+		printf ("LAN: the host's game isn't the same: its WADs or rules differ\n");
+		End ("THE HOST'S GAME ISN'T THE SAME");
+	    }
+	    if (type == P_BYE)
+		End ("THE HOST LEFT THE GAME");
 	    if (type == P_START)
 	    {
 		int	players = Get (&pk, 1), skill = Get (&pk, 1);
@@ -849,6 +892,33 @@ static void Take (packet_t* p, int who, long long when)
 	    SendStart (who);
 	break;
 
+      case P_ALIVE:
+	{
+	    uint32_t	stamp = Get (p, 4), echo = Get (p, 4), held = Get (p, 4);
+	    int		waits = Get (p, 1), ping = (int)((uint32_t)when - echo - held);
+	    peer_t*	pr = &L.peer[who];
+
+	    if (p->bad)
+		break;
+	    pthread_mutex_lock (&L.lock);
+	    pr->stamp = stamp;
+	    pr->stamp_at = when;
+	    pthread_mutex_unlock (&L.lock);
+	    pr->waits = waits;
+	    if (held != 0xffffffffu && ping >= 0 && ping < 5000000)
+	    {
+		if (pr->ping_n++ % 5 == 0)
+		{
+		    pr->low[1] = pr->ping_n > 1 ? pr->low[0] : ping;
+		    pr->low[0] = ping;
+		}
+		if (ping < pr->low[0])
+		    pr->low[0] = ping;
+		pr->ping = pr->low[0] < pr->low[1] ? pr->low[0] : pr->low[1];
+	    }
+	}
+	break;
+
       case P_BYE:
 	if (Get (p, 1) == 1 && !p->bad)
 	{
@@ -960,6 +1030,15 @@ void LAN_Update (void)
 		Drop (i, "it stopped playing");
 	}
 	Assemble ();
+	{
+	    int	who = 0;
+
+	    if (maketic > L.have && now - L.progress > 300000)
+		for (i = 1; i < L.players; i++)
+		    if ((L.in >> i & 1) && L.peer[i].got <= L.have)
+			who = i + 1;
+	    L.waits = who;
+	}
 	for (i = 1; i < L.players; i++)
 	    if (L.in >> i & 1)
 	    {
@@ -1001,9 +1080,12 @@ void LAN_BeginTic (int tic)
     int			i;
 
     // (tests: RDOOM_LANBREAK=<tic>, a machine that goes wrong there; -1:
-    // one that doesn't mind if another does)
+    // one that doesn't mind if another does; RDOOM_LANEXIT=<tic>, on every
+    // machine: the level is done)
     if (!(tic % 50) && (e = getenv ("RDOOM_LANBREAK")) && atoi (e) == tic)
 	P_Random ();
+    if (!(tic % 50) && tic && (e = getenv ("RDOOM_LANEXIT")) && atoi (e) == tic)
+	G_ExitLevel ();
 
     for (i = 0; i < MAXPLAYERS; i++)
     {
@@ -1013,8 +1095,8 @@ void LAN_BeginTic (int tic)
 	    static char	msg[40];
 
 	    playeringame[i] = false;
-	    sprintf (msg, "PLAYER %d LEFT THE GAME", i + 1);
-	    players[consoleplayer].message = msg;
+	    sprintf (msg, "%s LEFT THE GAME", lan_names[i]);
+	    HU_Notice (msg);
 	    if (demorecording)
 		G_CheckDemoStatus ();
 	    if (i == consoleplayer)
@@ -1107,6 +1189,10 @@ void LAN_Status (lan_status_t* s)
 
     memset (s, 0, sizeof(*s));
     s->waiting_for = -1;
+    s->ping_us = -1;
+    for (i = 0; i < MAXPLAYERS; i++)
+	if (L.peer[i].known && L.peer[i].ping_n && L.peer[i].ping > s->ping_us)
+	    s->ping_us = L.peer[i].ping;
     s->delay_us = (int)L.delay;
     s->resent = L.resent;
     if (maketic <= t)
@@ -1118,6 +1204,9 @@ void LAN_Status (lan_status_t* s)
 	    if ((L.in >> i & 1) && L.peer[i].got <= t)
 		s->waiting_for = i;
     }
+    else	// the host, or whom it's waiting for itself
+	s->waiting_for = L.peer[0].waits && L.peer[0].waits <= MAXPLAYERS
+			 && L.peer[0].waits != L.me + 1 ? L.peer[0].waits - 1 : 0;
 }
 
 void LAN_Leave (void)

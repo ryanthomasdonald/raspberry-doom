@@ -26,6 +26,14 @@ CASES = {
     'hostgone': dict(n=2, args=['-skill', '4'], event=('INT', 0)),
     'late':     dict(n=2, args=['-skill', '2'], start=[2.0, 0]),
     'broken':   dict(n=3, args=['-skill', '4'], env=[{}, {}, {'RDOOM_LANBREAK': '150'}]),
+    # everyone, with letters that are also keys; given up half way; to one player only
+    'chat':     dict(n=3, args=['-skill', '1'], norand=True, env=[
+                    {'RDOOM_TYPE': '60,twe quaz, -=work!\r'}, {'RDOOM_TYPE': '60,tnot this\x1b' + 'thi zoe; ok\r'},
+                    {'RDOOM_TYPE': '60,gnobody\x1bighost\r'}]),
+    # a co-op level done: its results, then the next one
+    'nextmap':  dict(n=2, args=['-skill', '4'], env=[{'RDOOM_LANEXIT': '100'}] * 2),
+    # player 3 never comes; 2 tires of waiting (Escape)
+    'giveup':   dict(n=2, args=['-skill', '4'], players=3, env=[{}, {'RDOOM_TYPE': '0,\x1b'}]),
     'differ':   dict(n=2, args=['-skill', '4'], extra=[[], ['-boom']]),
 }
 
@@ -39,16 +47,17 @@ def run(name, port, out):
                    RDOOM_FAKE_PANEL='320x200', RDOOM_FAKE_VSYNC_HZ='60', RDOOM_FAKE_FRAME='999999',
                    RDOOM_RANDINPUT=str(i + 7), RDOOM_STATEHASH='2', RDOOM_LANRESULT=home + '/result')
         if 'fault' in c: env['RDOOM_LANFAULT'] = c['fault']
+        if 'norand' in c: del env['RDOOM_RANDINPUT']
         env.update(c.get('env', [{}] * n)[i])
         a = [DOOM, '-iwad', IWAD, '-lanport', str(port), '-lansession', str(port)]
-        a += ['-lanhost', str(n), '-warp', *MAP, *c['args']] if i == 0 else ['-lanjoin', '127.0.0.1', str(i + 1)]
+        a += ['-lanhost', str(c.get('players', n)), '-warp', *MAP, *c['args']] if i == 0 else ['-lanjoin', '127.0.0.1', str(i + 1)]
         # every machine gets the same options from the lobby but for the host's settings
         a += c.get('extra', [[]] * n)[i]
         logs.append(open(home + '/log', 'w+'))
         time.sleep(c.get('start', [0] * n)[i - 1] if i and 'start' in c else 0)
         procs.append(subprocess.Popen(a, env=env, stdout=logs[i], stderr=subprocess.STDOUT))
     gone = None
-    if name == 'differ':
+    if name in ('differ', 'giveup'):
         time.sleep(4)
     else:
         if 'event' in c:
@@ -71,7 +80,11 @@ def run(name, port, out):
     notes, ok = [], True
     if name == 'differ':
         ok = "isn't the same" in text[1] and not hashes[1]
+        ok = ok and "ISN'T THE SAME" in res[1]
         notes.append('refused' if ok else 'NOT refused: ' + text[1][-200:])
+    elif name == 'giveup':
+        ok = not any(alive) and not any(hashes) and res == ['SOMEONE LEFT BEFORE THE START', '']
+        notes.append(f'both back at the menu: {res}' if ok else f'alive {alive}, {res}')
     else:
         if name == 'broken':    # one world goes wrong at tic 150: noticed, by all
             ok = all('OUT OF STEP' in r for r in res) and all(150 < len(h) < 190 for h in hashes)
@@ -84,8 +97,16 @@ def run(name, port, out):
             if bad is not None:
                 ok = False; notes.append(f'player {i+1} differs at {hashes[0][bad]} / {hashes[i][bad]}')
         want = int(SECS * 35 * (0.35 if gone is not None else 0.7))
-        if short < want: ok = False; notes.append(f'only {short} tics (want {want})')
+        if short < want and name != 'nextmap': ok = False; notes.append(f'only {short} tics (want {want})')
         if gone is None and not all(alive): ok = False; notes.append(f'stopped early: {alive}')
+        if name == 'nextmap':
+            if not all(h and h[-1][0].startswith('map 1.2') for h in hashes): ok = False
+            notes.append(f'ended on {[h[-1][0] if h else None for h in hashes]}')
+        if name == 'chat':
+            heard = [re.findall(r'^CHAT (.*)', t, re.M) for t in text]
+            want_c = [['Indigo: HI ZOE; OK'], ['Brown: GHOST', 'Green: WE QUAZ, -=WORK!'], ['Green: WE QUAZ, -=WORK!', 'Indigo: HI ZOE; OK']]
+            if [sorted(h) for h in heard] != want_c: ok = False
+            notes.append(f'heard {heard}')
         if name in ('leave', 'cable'):
             stay = [i for i in range(n) if i != gone]
             more = min(len(hashes[i]) for i in stay) - len(hashes[gone])
@@ -98,7 +119,7 @@ def run(name, port, out):
     lan = [m.group(1) for t in text for m in re.finditer(r'LAN: \d+ tics, (.*)', t)]
     if lan: notes.append(' | '.join(lan))
     errs = [e for t in text for e in re.findall(r'^Error: .*', t, re.M)]
-    if errs and name != 'differ': ok = False; notes += errs[:2]
+    if errs: ok = False; notes += errs[:2]
     out[name] = (ok, '; '.join(notes), tmp)
 
 names = sys.argv[1:] or list(CASES)

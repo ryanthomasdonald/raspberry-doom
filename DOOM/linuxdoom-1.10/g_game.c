@@ -194,6 +194,7 @@ int		key_map_toggle, key_map_zoomin, key_map_zoomout, key_map_maxzoom;
 int		key_map_follow, key_map_grid, key_map_mark, key_map_clearmark;
 int		key_map_up, key_map_down, key_map_left, key_map_right;
 int		key_screen_smaller, key_screen_larger;
+int		key_chat;
  
 int             joybfire; 
 int             joybstrafe; 
@@ -947,6 +948,8 @@ void G_Ticker (void)
 		    break; 
 					 
 		  case BTS_SAVEGAME: 
+		    if (lan_game)
+			break;	// (m_menu.c, M_NoNetSave)
 		    if (!savedescription[0]) 
 			strcpy (savedescription, "NET GAME"); 
 		    savegameslot =  

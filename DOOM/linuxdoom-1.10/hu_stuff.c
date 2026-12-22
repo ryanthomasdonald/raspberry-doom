@@ -56,7 +56,10 @@ rcsid[] = "$Id: hu_stuff.c,v 1.4 1997/02/03 16:47:52 b1 Exp $";
 #define HU_TITLEX	0
 #define HU_TITLEY	(167 - SHORT(hu_font[0]->height))
 
-#define HU_INPUTTOGGLE	't'
+// RDOOM: the chat key is a setting (key_chat, 't' as id's; m_misc.c)
+extern int	key_chat;
+boolean M_KeyIsBound (int key, boolean map);	// m_misc.c
+#define HU_INPUTTOGGLE	key_chat
 #define HU_INPUTX	HU_MSGX
 #define HU_INPUTY	(HU_MSGY + HU_MSGHEIGHT*(SHORT(hu_font[0]->height) +1))
 #define HU_INPUTWIDTH	64
@@ -399,7 +402,7 @@ void HU_Init(void)
     int		j;
     char	buffer[9];
 
-    if (french)
+    if (language == french)
 	shiftxform = french_shiftxform;
     else
 	shiftxform = english_shiftxform;
@@ -529,6 +532,17 @@ void HU_Erase(void)
 
 }
 
+//
+// RDOOM: a message that shows whatever "messages" is set to, with the
+// sound chat has (someone left the game)
+//
+void HU_Notice (char* message)
+{
+    players[consoleplayer].message = message;
+    message_dontfuckwithme = true;
+    S_StartSound (0, gamemode == commercial ? sfx_radio : sfx_tink);
+}
+
 void HU_Ticker(void)
 {
 
@@ -570,7 +584,11 @@ void HU_Ticker(void)
 		&& (c = players[i].cmd.chatchar))
 	    {
 		if (c <= HU_BROADCAST)
+		{
 		    chat_dest[i] = c;
+		    // RDOOM: a new message: nothing left of one given up
+		    HUlib_resetIText(&w_inputbuffer[i]);
+		}
 		else
 		{
 		    if (c >= 'a' && c <= 'z')
@@ -586,6 +604,9 @@ void HU_Ticker(void)
 						    player_names[i],
 						    w_inputbuffer[i].l.l);
 			    
+			    // (RDOOM: for the log, and the tests)
+			    printf ("CHAT %s%s\n", player_names[i],
+				    w_inputbuffer[i].l.l);
 			    message_nottobefuckedwith = true;
 			    message_on = true;
 			    message_counter = HU_MSGTIMEOUT;
@@ -689,13 +710,16 @@ boolean HU_Responder(event_t *ev)
 	    message_counter = HU_MSGTIMEOUT;
 	    eatkey = true;
 	}
-	else if (netgame && ev->data1 == HU_INPUTTOGGLE)
+	else if (netgame && key_chat && ev->data1 == HU_INPUTTOGGLE)
 	{
 	    eatkey = chat_on = true;
 	    HUlib_resetIText(&w_chat);
 	    HU_queueChatChar(HU_BROADCAST);
 	}
-	else if (netgame && numplayers > 2)
+	// (RDOOM: a colour's letter that plays the game, or moves the map
+	// while that's open, does that: chat's own key reaches everyone)
+	else if (netgame && numplayers > 2
+		 && !M_KeyIsBound (ev->data1, automapactive))
 	{
 	    for (i=0; i<MAXPLAYERS ; i++)
 	    {
@@ -754,7 +778,7 @@ boolean HU_Responder(event_t *ev)
 	}
 	else
 	{
-	    if (french)
+	    if (language == french)
 		c = ForeignTranslation(c);
 	    if (shiftdown || (c >= 'a' && c <= 'z'))
 		c = shiftxform[c];
@@ -777,7 +801,10 @@ boolean HU_Responder(event_t *ev)
 		}
 	    }
 	    else if (c == KEY_ESCAPE)
+	    {
 		chat_on = false;
+		eatkey = true;		// RDOOM
+	    }
 	}
     }
 

@@ -496,6 +496,7 @@ to agree, then starts DOOM on each with matching arguments. Planned flow:
 Note from v1.5.0's review: the Controls page lets any letter be bound,
 including DOOM's netgame chat key (T) and cheat letters; in v2.0.0 make
 the chat key a setting too (or reserve it) so a binding can't open chat.
+(Done: see "In the game" below.)
 
 **Work**
 1. *Networking on the image*: the release image has no network today.
@@ -616,6 +617,25 @@ netem` on the host); a full match on two Pis.
 **Done when**: two Pis find each other, start a deathmatch and a co-op
 game from the menu, play a full level without desync, and both get back
 to the menu cleanly when one quits or the cable is pulled.
+
+**In the game** (done 2026-12-22):
+- "BROWN LEFT THE GAME" with chat's sound, whatever "messages" is set to;
+  "WAITING FOR INDIGO" once a wait passes 0.7 s, on every machine; the
+  same on a black screen while the others load, where Escape leaves (the
+  others are told).
+- CHAT on the Controls page (`key_chat`, T). With 3 or 4 players DOOM
+  also opens chat to one player with their colour's letter (G, I, B, R):
+  not when that key plays the game. An older .doomrc that already uses T
+  keeps it, and CHAT starts unbound.
+- Verbose stats: PING (there and back; the host's: its slowest player's)
+  and RESENT, packets sent again a second.
+- No saving in a network game: id's saved on every machine at once, over
+  whatever each player had in that slot, and it can't be loaded back.
+- id's chat bugs: `if (french)` was always true (a constant), so W typed
+  Z and a comma a semicolon, and finishing a co-op level would have
+  stopped DOOM (it asked for WIOBJ, artwork only the French WAD has);
+  Escape in chat also opened the menu; a message given up half way stuck
+  to the front of the next one on the other machines.
 
 Loose ends tied up on the way (v2.0.0 is the major version: the user's
 call to gather the deep technical fixes here):

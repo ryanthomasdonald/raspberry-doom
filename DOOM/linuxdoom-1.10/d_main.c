@@ -76,6 +76,7 @@ void P_DetectBoom (void);	// RDOOM: p_boom.c	// RDOOM
 #include "g_game.h"
 
 #include "hu_stuff.h"
+#include "d_lan.h"	// RDOOM
 #include "wi_stuff.h"
 #include "st_stuff.h"
 #include "am_map.h"
@@ -228,8 +229,71 @@ static void D_DrawFPS (void)
 		     (char*)lines[i]);
 }
 
+//
+// RDOOM: network games: whom everyone is waiting for, once it's more than
+// a hitch (loading a big map; a cable pulled is noticed after 5 s). True
+// while the notice is up.
+//
+static void D_WaitText (char* out, size_t n, int who)
+{
+    if (who == 0)
+	snprintf (out, n, "WAITING FOR THE HOST");
+    else
+	snprintf (out, n, "WAITING FOR %s", who > 0 ? lan_names[who] : "THE OTHERS");
+}
+
+static boolean D_DrawLan (void)
+{
+    lan_status_t	s;
+    char		t[48];
+
+    if (!lan_game)
+	return false;
+    LAN_Status (&s);
+    rst_set_net (s.ping_us, s.resent);
+    if (s.waiting_ms < 700)
+	return false;
+    D_WaitText (t, sizeof(t), s.waiting_for);
+    M_WriteText ((ORIGWIDTH - M_StringWidth (t)) / 2, 40, t);
+    return true;
+}
+
+//
+// ...and before the first tic, while the others load (LAN_Start)
+//
+boolean D_LanWait (int who)
+{
+    static int	drawn = -1;
+    int		i, one = -1;
+    char	t[48];
+
+    if (drawn < 0)
+    {
+	I_InitGraphics ();
+	HU_Init ();		// (the letters)
+	I_SetPalette (W_CacheLumpName ("PLAYPAL", PU_CACHE));
+    }
+    I_StartTic ();		// (nothing's playing yet: only Escape counts)
+    for ( ; eventtail != eventhead ; eventtail = (eventtail+1)&(MAXEVENTS-1) )
+	if (events[eventtail].type == ev_keydown && events[eventtail].data1 == KEY_ESCAPE)
+	    return true;
+    if (who == drawn)
+	return false;
+    drawn = who;
+    for (i = 0; i < MAXPLAYERS; i++)
+	if (who >> i & 1)
+	    one = one == -1 ? i : -2;
+    D_WaitText (t, sizeof(t), one);
+    memset (screens[0], 0, SCREENWIDTH * SCREENHEIGHT);
+    M_WriteText ((ORIGWIDTH - M_StringWidth (t)) / 2, 90, t);
+    M_WriteText ((ORIGWIDTH - M_StringWidth ("ESC: LEAVE")) / 2, 106, "ESC: LEAVE");
+    I_FinishUpdate ();
+    return false;
+}
+
 void D_Display (void)
 {
+    static boolean		waitnotice = false;
     static  boolean		viewactivestate = false;
     static  boolean		menuactivestate = false;
     static  boolean		inhelpscreensstate = false;
@@ -377,6 +441,9 @@ void D_Display (void)
     // menus go directly to the screen
     M_Drawer ();          // menu is drawn even on top of everything
     D_DrawFPS ();         // RDOOM
+    if (waitnotice)
+	borderdrawcount = 3;	// (a small view: it's on the border)
+    waitnotice = D_DrawLan ();
     NetUpdate ();         // send out any new accumulation
 
 

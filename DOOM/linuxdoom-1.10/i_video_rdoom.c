@@ -225,6 +225,39 @@ static void PostMouse (int dx, int dy)
 // real mouse does), for measuring smoothness (RDOOM_VIEWLOG)
 extern int key_up, key_down, key_strafeleft, key_straferight;	// g_game.c
 
+//
+// Tests: RDOOM_TYPE=<tic>,<keys>: from that tic on, a key every other tic
+// (\r Enter, \x1b Escape, as they come)
+//
+static void FakeTyping (void)
+{
+    static const char*	keys;
+    static int		from = -1, last = -2;
+    const char*		e;
+    event_t		ev;
+    int			i;
+
+    if (from < 0)
+    {
+	from = 0;
+	if ((e = getenv ("RDOOM_TYPE")) && (keys = strchr (e, ',')))
+	{
+	    from = atoi (e);
+	    keys++;
+	}
+    }
+    if (!keys || !*keys || gametic < from || gametic < last + 2)
+	return;
+    last = gametic;
+    ev.data1 = (byte)*keys++;
+    ev.data2 = ev.data3 = 0;
+    for (i = 0; i < 2; i++)
+    {
+	ev.type = i ? ev_keyup : ev_keydown;
+	D_PostEvent (&ev);
+    }
+}
+
 static void FakeInput (void)
 {
     static int		state = -1, fwd, side;
@@ -292,6 +325,7 @@ void I_StartTic (void)
     if (quit_requested)
 	I_Quit ();
     FakeInput ();
+    FakeTyping ();
 
     while (ri_poll (&in))
     {
