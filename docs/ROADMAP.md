@@ -648,6 +648,26 @@ buffer, 60 FPS, PING 0.2 MS, RESENT 0/S; the other Pi left with the host.
   move sound for each one at once (louder). DOOM's own menu did the same
   at the spacers under its sliders (Options, Sound Volume).
 
+**Add-on episodes keep to themselves** (2026-12-25; the user saw it:
+imps' fireballs in E1M1 looked different with SIGIL + SIGIL II loaded).
+A WAD that only adds episodes (5 and up) now changes only those:
+- Rules, worked out per episode (`P_DetectBoom`, `P_UseGameRules`).
+  v1.9.0 took any OPTIONS lump as asking for MBF's rules, for the whole
+  game; SIGIL II's says only `comp_dropoff 1` (tells MBF ports to keep to
+  the original there). So with it loaded, every episode had MBF's
+  see-through fireballs, puffs and fog, monster behaviour and physics.
+  An OPTIONS lump alone now counts only if it changes one of MBF's own
+  options. SIGIL II itself plays by the original rules too.
+- Textures (`R_SetEpisodeTextures`). SIGIL II makes BIGDOOR1, BIGDOOR6,
+  BIGDOOR7 and GRAYPOIS taller for its maps; about 80 walls in episodes 1
+  to 4 were drawn shifted (UAC doors without their tops).
+- DEHACKED already was (v1.6.0). Its ANIMATED and SWITCHES tables match
+  the original's but for its own additions.
+- Left alone: pictures and music an add-on replaces under the original's
+  names (both SIGILs: title, credits, help, demos, D_INTRO, D_INTER).
+- `tools/episode6/leaktest.py` and host-regress: E1M1 plays and looks the
+  same, tic by tic, with an add-on that asks for all of it.
+
 Loose ends tied up on the way (v2.0.0 is the major version: the user's
 call to gather the deep technical fixes here):
 

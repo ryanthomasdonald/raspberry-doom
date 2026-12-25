@@ -503,6 +503,12 @@ static uint32_t GameHash (void)
 
 	h = Hash (h, s, 2);
     }
+    for (i = 0; i < 10; i++)		// (each episode's rules)
+    {
+	byte	r = P_GameRules (i);
+
+	h = Hash (h, &r, 1);
+    }
     for (i = 0; i < 4; i++)
 	if ((p = M_CheckParm (opts[i])))
 	{

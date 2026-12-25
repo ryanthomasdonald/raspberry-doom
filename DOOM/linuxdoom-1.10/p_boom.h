@@ -106,7 +106,10 @@ extern int	help_friends;		// friends help hurt friends
 extern int	friend_distance;	// how close friends keep
 extern int	dog_jumping;		// dogs jump down ledges
 void		P_ReadOptionsLump (void);
-extern int	game_boom;	// the game's (P_DetectBoom)
+extern int	game_boom;	// this episode's (P_UseGameRules)
+boolean		P_WadCounts (int handle, int episode);
+int		P_GameRules (int episode);	// (0: DOOM II's maps)
+void		P_UseGameRules (int episode);
 extern int	boom_demo;	// a Boom-format demo is playing
 
 // Boom's friction (p_spec.c, p_mobj.c, p_user.c)

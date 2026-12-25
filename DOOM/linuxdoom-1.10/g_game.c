@@ -649,6 +649,11 @@ void G_DoLoadLevel (void)
     rst_loading ();	// RDOOM: stats: the next frame carries the load
     // RDOOM: an episode-only add-on's DEHACKED changes, or the base game's
     DEH_SetEpisode (gamemode == commercial ? 0 : gameepisode);
+    R_SetEpisodeTextures (gamemode == commercial ? 0 : gameepisode);
+    // (and its rules: UMAPINFO can lead from one episode into another)
+    i = gamemode == commercial ? 0 : gameepisode;
+    if (!demoplayback && P_GameRules (i) != game_boom)
+	P_UseGameRules (i);
 
     // Set the sky map.
     // First thing, we have a dummy sky texture name,
@@ -1807,9 +1812,7 @@ G_InitNew
 	G_SetBoomCompatibility (demo_rules);
     else
     {
-	G_SetBoomCompatibility (game_boom);
-	P_BoomDefaultOptions ();
-	P_ReadOptionsLump ();	// RDOOM: MBF's OPTIONS lump
+	P_UseGameRules (gamemode == commercial ? 0 : episode);
 	boom_demo = 0;
 	rngseed = 1993;
     }
@@ -1942,7 +1945,7 @@ void G_RecordDemo (char* name)
     // RDOOM: a recording is written in the original format, which plays
     // back by the original rules: a game played by Boom's isn't recorded
     // (writing Boom's own format may come later)
-    if (game_boom)
+    if (P_GameRules (gamemode == commercial ? 0 : startepisode))
     {
 	fprintf (stderr, "G_RecordDemo: this game is played by Boom's rules; "
 		 "recording them isn't supported yet (not recording)\n");
@@ -2156,9 +2159,7 @@ boolean G_CheckDemoStatus (void)
 	demoplayback = false; 
 	// RDOOM: a demo had its own rules (and Boom's seed): the game's again
 	boom_demo = 0;
-	G_SetBoomCompatibility (game_boom);
-	P_BoomDefaultOptions ();
-	P_ReadOptionsLump ();	// RDOOM: MBF's OPTIONS lump
+	P_UseGameRules (gamemode == commercial ? 0 : gameepisode);
 	rngseed = 1993;
 	netdemo = false;
 	netgame = false;

@@ -18,6 +18,7 @@
 #include "w_wad.h"
 #include "z_zone.h"
 #include "p_boom.h"
+#include "deh.h"
 
 int	compatibility_level = ultdoom_compatibility;
 int	demo_compatibility = 1;
@@ -178,15 +179,12 @@ static int MapUsesMBF (int marker)
 
 // RDOOM: a COMPLVL lump ("vanilla", "boom", "mbf", "mbf21": the rules an
 // add-on asks for, as dsda-doom and Woof! read it); -1 if none
-static int P_ComplvlLump (void)
+static int P_ComplvlLump (int lump)
 {
-    int		lump = W_CheckNumForName ("COMPLVL");
     char	text[16];
     int		n, i;
     const char*	p;
 
-    if (lump < 0)
-	return -1;
     n = W_LumpLength (lump);
     p = W_CacheLumpNum (lump, PU_STATIC);
     for (i = 0; i < n && i < 15 && !isspace ((unsigned char) p[i]); i++)
@@ -206,89 +204,34 @@ static const char* P_RulesName (int rules)
 }
 
 //
-// P_DetectBoom: the game's rules (v1.9.0: MBF's and MBF21's too). A
-// COMPLVL lump says; else the most an add-on uses: MBF21's or MBF's
-// DEHACKED features (deh.c), MBF's OPTIONS lump or helper dog, Boom's
-// map features.
+// MBF's options (P_ReadOptionsLump, below); mbf: only MBF has it, and
+// this is its usual value
 //
-void P_DetectBoom (void)
+static const struct { const char *name; int *var; boolean mbf; int usual; } opts[] = {
+    { "monsters_remember", &monsters_remember },
+    { "monster_infighting", &monster_infighting, true, 1 },
+    { "monster_backing", &monster_backing, true, 0 },
+    { "monster_avoid_hazards", &monster_avoid_hazards, true, 1 },
+    { "monster_friction", &monster_friction, true, 1 },
+    { "monkeys", &monkeys, true, 0 },
+    { "help_friends", &help_friends, true, 0 },
+    { "friend_distance", &friend_distance, true, 128 },
+    { "dog_jumping", &dog_jumping, true, 1 },
+    { "weapon_recoil", &weapon_recoil },
+    { "player_bobbing", &player_bobbing },
+    { "variable_friction", &variable_friction },
+    { "allow_pushers", &allow_pushers },
+};
+
+// Reads an OPTIONS lump: sets the options (set), or only says whether it
+// changes one of MBF's own
+static boolean P_ParseOptions (int lump, boolean set)
 {
-    int		i, boom = 0, lvl;
-    int		iwad = numlumps ? lumpinfo[0].handle : -1;
-    const char*	why = "";
-    extern int	deh_rules;	// deh.c
+    const char*	text = W_CacheLumpNum (lump, PU_STATIC);
+    const char*	p = text;
+    const char*	end = p + W_LumpLength (lump);
+    boolean	mbf = false;
 
-    if (M_CheckParm ("-vanilla"))
-	why = " (-vanilla)";
-    else if (M_CheckParm ("-boom"))
-	boom = 1, why = " (-boom)";
-    else if (M_CheckParm ("-mbf"))
-	boom = RULES_MBF, why = " (-mbf)";
-    else if (M_CheckParm ("-mbf21"))
-	boom = RULES_MBF21, why = " (-mbf21)";
-    else if ((lvl = P_ComplvlLump ()) >= 0)
-	boom = lvl, why = " (its COMPLVL lump)";
-    else
-    {
-	boom = deh_rules;
-	if (boom)
-	    why = " (its DEHACKED patch)";
-	if (boom < RULES_MBF && W_CheckNumForName ("OPTIONS") >= 0)
-	    boom = RULES_MBF, why = " (its OPTIONS lump)";
-	for (i = 0; i + ML_BLOCKMAP < numlumps && boom < RULES_MBF; i++)
-	    if (lumpinfo[i].handle != iwad
-		&& !strncasecmp (lumpinfo[i + ML_THINGS].name, "THINGS", 6)
-		&& MapUsesMBF (i))
-	    {
-		boom = RULES_MBF;
-		printf ("P_DetectBoom: %.8s has MBF's helper dog\n", W_LumpName (i));
-	    }
-	for (i = 0; i + ML_BLOCKMAP < numlumps && !boom; i++)
-	    if (lumpinfo[i].handle != iwad
-		&& !strncasecmp (lumpinfo[i + ML_THINGS].name, "THINGS", 6)
-		&& MapUsesBoom (i))
-	    {
-		boom = 1;
-		printf ("P_DetectBoom: %.8s uses Boom features\n",
-			W_LumpName (i));
-	    }
-    }
-    game_boom = boom;
-    G_SetBoomCompatibility (boom);
-    printf ("P_DetectBoom: %s rules%s\n", P_RulesName (boom), why);
-}
-
-
-//
-// RDOOM: MBF's OPTIONS lump (v1.9.0): "name value" lines that set the
-// game options for the WAD (killough 10/98; PrBoom+'s G_ReadOptions as
-// text). The last OPTIONS lump loaded wins; unknown names are skipped.
-//
-void P_ReadOptionsLump (void)
-{
-    static const struct { const char *name; int *var; } opts[] = {
-	{ "monsters_remember", &monsters_remember },
-	{ "monster_infighting", &monster_infighting },
-	{ "monster_backing", &monster_backing },
-	{ "monster_avoid_hazards", &monster_avoid_hazards },
-	{ "monster_friction", &monster_friction },
-	{ "monkeys", &monkeys },
-	{ "help_friends", &help_friends },
-	{ "friend_distance", &friend_distance },
-	{ "dog_jumping", &dog_jumping },
-	{ "weapon_recoil", &weapon_recoil },
-	{ "player_bobbing", &player_bobbing },
-	{ "variable_friction", &variable_friction },
-	{ "allow_pushers", &allow_pushers },
-    };
-    int		lump = W_CheckNumForName ("OPTIONS");
-    const char*	p;
-    const char*	end;
-
-    if (lump < 0 || !mbf_features)
-	return;
-    p = W_CacheLumpNum (lump, PU_STATIC);
-    end = p + W_LumpLength (lump);
     while (p < end)
     {
 	char	name[64];
@@ -304,16 +247,163 @@ void P_ReadOptionsLump (void)
 	if (n && name[0] != ';' && name[0] != '#' && p < end
 	    && (isdigit ((unsigned char) *p) || *p == '-'))
 	{
-	    value = atoi (p);
+	    // (a lump has no 0 at its end)
+	    char	num[16];
+
+	    for (i = 0; i < 15 && p + i < end; i++)
+		num[i] = p[i];
+	    num[i] = 0;
+	    value = atoi (num);
 	    for (i = 0; i < (int) (sizeof(opts) / sizeof(*opts)); i++)
 		if (!strcasecmp (name, opts[i].name))
 		{
-		    *opts[i].var = value;
+		    if (set)
+			*opts[i].var = value;
+		    if (opts[i].mbf && value != opts[i].usual)
+			mbf = true;
 		    break;
 		}
 	}
 	while (p < end && *p != '\n')
 	    p++;
     }
-    Z_Free ((void*)(end - W_LumpLength (lump)));
+    Z_Free ((void*)text);
+    return mbf;
+}
+
+//
+// Does a WAD count in this episode? One that only adds episodes does in
+// its own; any other, everywhere.
+//
+boolean P_WadCounts (int handle, int episode)
+{
+    int		scope;
+
+    if (handle == lumpinfo[0].handle)
+	return true;			// the IWAD
+    scope = DEH_WadScope (handle);
+    return !scope || (episode > 0 && (scope >> episode & 1));
+}
+
+// The last loaded lump of that name that counts, or -1
+static int P_RulesLump (const char* name, int episode)
+{
+    int		i;
+
+    for (i = numlumps - 1; i >= 0; i--)
+	if (!strncasecmp (lumpinfo[i].name, name, 8) && P_WadCounts (lumpinfo[i].handle, episode))
+	    return i;
+    return -1;
+}
+
+//
+// P_DetectBoom: the game's rules (v1.9.0: MBF's and MBF21's too). A
+// COMPLVL lump says; else the most an add-on uses: MBF21's or MBF's
+// DEHACKED features (deh.c), MBF's options or helper dog, Boom's map
+// features. v2.0.0: episode by episode: SIGIL II, say, doesn't change
+// how episodes 1 to 4 play and look (Boom draws fireballs see-through).
+//
+// An OPTIONS lump by itself asks for nothing: SIGIL II's only tells MBF
+// ports to keep to the original in one respect. It does if it changes
+// one of MBF's own options, or if the maps need Boom's rules anyway.
+//
+static int	ep_rules[10];		// [0]: outside the add-ons' episodes
+
+static int P_FindRules (int episode, const char** why)
+{
+    int		iwad = lumpinfo[0].handle;
+    int		i, l, rules, options;
+
+    *why = "";
+    if (M_CheckParm ("-vanilla"))
+	return *why = " (-vanilla)", 0;
+    if (M_CheckParm ("-boom"))
+	return *why = " (-boom)", 1;
+    if (M_CheckParm ("-mbf"))
+	return *why = " (-mbf)", RULES_MBF;
+    if (M_CheckParm ("-mbf21"))
+	return *why = " (-mbf21)", RULES_MBF21;
+    if ((l = P_RulesLump ("COMPLVL", episode)) >= 0 && (rules = P_ComplvlLump (l)) >= 0)
+	return *why = " (its COMPLVL lump)", rules;
+
+    rules = DEH_Rules (episode);
+    if (rules)
+	*why = " (its DEHACKED patch)";
+    options = P_RulesLump ("OPTIONS", episode);
+    if (rules < RULES_MBF && options >= 0 && P_ParseOptions (options, false))
+	rules = RULES_MBF, *why = " (its OPTIONS lump)";
+    for (i = 0; i + ML_BLOCKMAP < numlumps && rules < RULES_MBF; i++)
+	if (lumpinfo[i].handle != iwad
+	    && !strncasecmp (lumpinfo[i + ML_THINGS].name, "THINGS", 6)
+	    && P_WadCounts (lumpinfo[i].handle, episode) && MapUsesMBF (i))
+	{
+	    rules = RULES_MBF;
+	    printf ("P_DetectBoom: %.8s has MBF's helper dog\n", W_LumpName (i));
+	}
+    for (i = 0; i + ML_BLOCKMAP < numlumps && !rules; i++)
+	if (lumpinfo[i].handle != iwad
+	    && !strncasecmp (lumpinfo[i + ML_THINGS].name, "THINGS", 6)
+	    && P_WadCounts (lumpinfo[i].handle, episode) && MapUsesBoom (i))
+	{
+	    rules = 1;
+	    printf ("P_DetectBoom: %.8s uses Boom features\n", W_LumpName (i));
+	}
+    if (rules && rules < RULES_MBF && options >= 0)
+	rules = RULES_MBF, *why = " (its OPTIONS lump)";
+    return rules;
+}
+
+void P_DetectBoom (void)
+{
+    const char*	why;
+    int		e, i, own = 0;
+
+    if (!numlumps)
+	return;
+    ep_rules[0] = P_FindRules (0, &why);
+    printf ("P_DetectBoom: %s rules%s\n", P_RulesName (ep_rules[0]), why);
+    for (i = 1; i < numlumps; i++)
+	if (lumpinfo[i].handle != lumpinfo[i - 1].handle)
+	    own |= DEH_WadScope (lumpinfo[i].handle);
+    for (e = 1; e < 10; e++)
+    {
+	ep_rules[e] = ep_rules[0];
+	if (!(own >> e & 1))
+	    continue;
+	ep_rules[e] = P_FindRules (e, &why);
+	if (ep_rules[e] != ep_rules[0])
+	    printf ("P_DetectBoom: %s rules in episode %d%s\n",
+		    P_RulesName (ep_rules[e]), e, why);
+    }
+    P_UseGameRules (0);
+}
+
+int P_GameRules (int episode)
+{
+    return ep_rules[episode > 0 && episode < 10 ? episode : 0];
+}
+
+static int	rules_episode;
+
+void P_UseGameRules (int episode)
+{
+    rules_episode = episode;
+    game_boom = P_GameRules (episode);
+    G_SetBoomCompatibility (game_boom);
+    P_BoomDefaultOptions ();
+    P_ReadOptionsLump ();
+}
+
+
+//
+// RDOOM: MBF's OPTIONS lump (v1.9.0): "name value" lines that set the
+// game options for the WAD (killough 10/98; PrBoom+'s G_ReadOptions as
+// text). The last OPTIONS lump loaded wins; unknown names are skipped.
+//
+void P_ReadOptionsLump (void)
+{
+    int		lump = mbf_features ? P_RulesLump ("OPTIONS", rules_episode) : -1;
+
+    if (lump >= 0)
+	P_ParseOptions (lump, true);
 }

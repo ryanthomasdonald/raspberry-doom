@@ -531,6 +531,39 @@ echo "$so" | grep -q "E1M1 *built" && [ "$(head -1 "$cg/menu.txt" 2>/dev/null)" 
 	&& ok "rdoom-sight: builds a card's tables; the Pi's DOOM and menu take them as built" \
 	|| bad "rdoom-sight: '$(echo "$so" | tail -3 | tr '\n' ' ')' DOOM '$sb' menu '$sm'"
 
+echo ">>> Add-on episodes keep to themselves: E1M1 plays and looks as without them"
+# tools/episode6/leaktest.py's add-on asks for Boom's rules (see-through
+# fireballs) and redefines every wall texture, for its episode 6 only; a
+# busy player fights through E1M1 with and without it (v2.0.0: SIGIL II)
+lk="${WORK}/leak"; rm -rf "$lk"; mkdir -p "$lk"
+python3 -I "${ROOT}/tools/episode5/standin.py" "${ROOT}/WADs/doom1.wad" "$lk/ult.wad" "$lk/sig.wad" >/dev/null
+python3 -I "${ROOT}/tools/episode6/leaktest.py" "${ROOT}/WADs/doom1.wad" "$lk/loud.wad"
+python3 -I "${ROOT}/tools/episode6/leaktest.py" "${ROOT}/WADs/doom1.wad" "$lk/quiet.wad" quiet
+leak() {	# leak <name> <port> <args...>
+	local n="$1" p="$2"; shift 2; mkdir -p "$lk/$n"
+	HOME="$lk/$n" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_FRAME=560 \
+		RDOOM_FAKE_OUT="$lk/$n.ppm" RDOOM_RANDINPUT=7 RDOOM_STATEHASH=1 timeout 60 \
+		"${DOOM}" -iwad "$lk/ult.wad" -skill 4 -lanhost 1 -lanport "$p" "$@" > "$lk/$n.txt" 2>&1 || true
+}
+lp=$((21000 + $$ % 20000))
+leak plain $lp -warp 1 1 & leak loud $((lp + 1)) -file "$lk/loud.wad" -warp 1 1 &
+leak boom $((lp + 2)) -boom -warp 1 1 & leak six $((lp + 3)) -file "$lk/loud.wad" -warp 6 1 &
+wait
+leak quiet $((lp + 4)) -file "$lk/quiet.wad" -warp 1 1
+sig() { grep '^STATEHASH' "$lk/$1.txt" | md5sum; md5sum < "$lk/$1.ppm"; }
+if [ "$(grep -c '^STATEHASH' "$lk/plain.txt")" -gt 10 ] && [ "$(sig plain)" = "$(sig loud)" ] \
+	&& [ "$(sig plain)" = "$(sig quiet)" ] && [ "$(sig plain)" != "$(sig boom)" ] \
+	&& [ "$(sig plain)" != "$(sig six)" ] \
+	&& grep -q "R_SetEpisodeTextures: .* as episode 1 has them" "$lk/loud.txt" \
+	&& ! grep -q "R_SetEpisodeTextures" "$lk/six.txt" \
+	&& grep -q "P_DetectBoom: original rules" "$lk/loud.txt" \
+	&& grep -q "P_DetectBoom: MBF rules in episode 6" "$lk/six.txt" \
+	&& ! grep -q "P_DetectBoom:.*in episode" "$lk/quiet.txt"; then
+	ok "add-on episodes: E1M1 the same with one loaded (rules, textures); its own episode as it asks"
+else
+	bad "add-on episodes: $(cd "$lk" && md5sum ./*.ppm | tr '\n' ' ') $(grep -h P_Detect "$lk/loud.txt" "$lk/quiet.txt" | tr '\n' ' ')"
+fi
+
 echo ">>> Network games (v2.0.0): the same world on every machine, every tic"
 # several DOOMs over loopback (scripts/lan-test.py); every case with --full
 lan() {
