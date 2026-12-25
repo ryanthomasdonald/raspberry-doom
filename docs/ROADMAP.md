@@ -640,10 +640,11 @@ to the menu cleanly when one quits or the cable is pulled.
 **First match on two Pis** (2026-12-25, the user's Pi 4 hosting, direct
 cable): worked first time. Pi 4: High detail at 1920x1200 without the
 buffer, 60 FPS, PING 0.2 MS, RESENT 0/S; the other Pi left with the host.
-- Open: the frame rate dips for the first second or two of a match (not
-  seen in host tests, frame by frame, solo or network).
-- Still to try: pulling the cable, finishing a co-op level, TimGM6mb's
-  balance.
+- A slowdown in the first second or two of a match: not in the stats, nor
+  in host tests; left alone (the user's call).
+- Second test (2026-12-25): the cable pulled (the other Pi left cleanly)
+  and co-op level changes: both fine.
+- The menus' tall F ("Find Game"): made from id's E and P (`make_f`).
 - **Fixed**: moving past greyed-out rows on the setup page played the
   move sound for each one at once (louder). DOOM's own menu did the same
   at the spacers under its sliders (Options, Sound Volume).
@@ -680,8 +681,10 @@ call to gather the deep technical fixes here):
   loudest passages ran 3.6 dB above the SC-55's. And its reverb: the
   SC-55 builds a 50% send into nearly every instrument, TimGM6mb ~9%, so
   for it the CC 91 reverb modulator reaches 150% (~56% at CC 40, as the
-  SC-55). Loudest passages after both: -8.8 LUFS against -8.7. To hear
-  on the Pi with the v2.0.0 test images.
+  SC-55). Loudest passages after both: -8.8 LUFS against -8.7. An
+  upgraded card kept the old 0 dB (every version had written it down as if
+  chosen; the user heard it): raised to the new default once, by a mark in
+  soundfont-levels.txt.
 - **Done**: rdoom-sight's release downloads. v1.9.0 got none: GitHub
   found no Apple Silicon runner for the macOS job ("not acquired",
   cancelled after 15 minutes), and the one step that attached all three

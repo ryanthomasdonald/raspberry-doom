@@ -150,14 +150,20 @@ static const char *settings_path(void)
  *
  * Soundfonts differ wildly in loudness, so MUSIC LEVEL is remembered for
  * each one: choosing a soundfont brings back its level (if it has none
- * yet, its default: sf_default_level, 0 dB but for the bundled one). Kept in soundfont-levels.txt next to the settings file, one
- * "<level> <file name>" per line; the level of the soundfont in use also
- * goes to the settings file as RDOOM_MUSIC_GAIN, which DOOM reads. */
+ * yet, its default: sf_default_level, 0 dB but for the bundled one). Kept
+ * in soundfont-levels.txt next to the settings file, one "<level> <file
+ * name>" per line; the level of the soundfont in use also goes to the
+ * settings file as RDOOM_MUSIC_GAIN, which DOOM reads.
+ *
+ * Up to v1.9.0 the bundled soundfont's default was 0 dB, and was written
+ * down like a level the player chose. A file without LEVELS_V2 is from
+ * then: a 0 for it becomes its default now, once. */
+#define LEVELS_V2 "# 2.0"       /* (older versions skip the line) */
 #define SF_AUDIO 1              /* AUDIO[]: SOUNDFONT */
 #define LEVEL_AUDIO 2           /* AUDIO[]: MUSIC LEVEL */
 #define BUNDLED_SF2 SF_BUNDLED         /* (as in platform/music.c) */
 static struct { char *name; int level; } lv[64];
-static int nlv, lv_dirty, lv_force;
+static int nlv, lv_dirty, lv_force, lv_old;
 
 static void levels_path(char *out, size_t n)
 {
@@ -208,9 +214,12 @@ static void levels_load(void)
     char path[1024], line[600];
     levels_path(path, sizeof(path));
     FILE *f = fopen(path, "r");
+    lv_old = 1;
     if (f) {
         while (fgets(line, sizeof(line), f)) {
             int level, off = 0;
+            if (strncmp(line, LEVELS_V2, strlen(LEVELS_V2)) == 0)
+                lv_old = 0;
             if (sscanf(line, "%d %n", &level, &off) != 1 || !off)
                 continue;
             char *name = line + off;
@@ -223,6 +232,18 @@ static void levels_load(void)
     /* the soundfont in use: its remembered level; or, the first time
      * (e.g. after an upgrade), remember the level it has now */
     int i = level_find(current_sf());
+    if (lv_old) {
+        const char *e = getenv(AUDIO[LEVEL_AUDIO].env);
+        int b = level_find(BUNDLED_SF2);
+        if (b >= 0 && lv[b].level == 0)
+            level_put(BUNDLED_SF2, sf_default_level(BUNDLED_SF2));
+        else if (i < 0 && strcasecmp(current_sf(), BUNDLED_SF2) == 0 &&
+                 AUDIO[LEVEL_AUDIO].saved && e && *e && atof(e) == 0) {
+            level_put(BUNDLED_SF2, sf_default_level(BUNDLED_SF2));
+            i = level_find(BUNDLED_SF2);
+        }
+        lv_dirty = 1;           /* (with the mark, at the next save) */
+    }
     if (i >= 0 && AUDIO[LEVEL_AUDIO].cur != lv[i].level) {
         /* and DOOM must get it too (settings.env), whatever rdoom.env says */
         AUDIO[LEVEL_AUDIO].cur = lv[i].level;
@@ -253,6 +274,7 @@ static int levels_write(void)
     FILE *f = fopen(tmp, "w");
     if (!f)
         return -1;
+    fprintf(f, LEVELS_V2 "\n");
     for (int i = 0; i < nlv; i++)
         fprintf(f, "%d %s\n", lv[i].level, lv[i].name);
     int ok = fflush(f) == 0 && fsync(fileno(f)) == 0;

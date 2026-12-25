@@ -265,7 +265,7 @@ run_menu "$sfl" "$sfl/sf|wait,down,down,enter,down,enter,down,down,right,right,u
 s1=$(sh -c ". '$sfl/settings.env'; echo \$RDOOM_SOUNDFONT/\$RDOOM_MUSIC_GAIN")
 RDOOM_SOUNDFONT=b.sf2 RDOOM_MUSIC_GAIN=0 run_menu "$sfl" "$sfl/sf|wait,down,down,enter,down,enter,down,left,back,back"
 s2=$(sh -c ". '$sfl/settings.env'; echo \$RDOOM_SOUNDFONT/\$RDOOM_MUSIC_GAIN")
-lv=$(sort "$sfl/soundfont-levels.txt" | tr '\n' ',')
+lv=$(grep -v '^#' "$sfl/soundfont-levels.txt" | sort | tr '\n' ',')
 [ "$s1" = "b.sf2/0" ] && [ "$s2" = "a.sf2/2" ] && [ "$lv" = "0 b.sf2,2 a.sf2," ] \
 	&& ok "audio: a +2 dB, b 0 dB (new), back to a: +2 dB ($lv)" \
 	|| bad "audio: per-soundfont levels: '$s1' then '$s2', file '$lv'"
@@ -281,6 +281,25 @@ echo "RDOOM_MUSIC_GAIN=2" > "$sfd/b/settings.env"
 for d in a b c; do
 	run_menu "$sfd/$d" "$sfd/$d/sf|wait,down,down,enter,down,enter,back,back"
 done
+# an upgraded card (v2.0.0): the old default, 0 dB, was written down as if
+# chosen: -4 dB now, once; 0 dB chosen since then stays, and any other
+for d in e f g h i; do mkdir -p "$sfd/$d/sf"; : > "$sfd/$d/sf/TimGM6mb.sf2"; done
+echo "0 TimGM6mb.sf2" > "$sfd/e/soundfont-levels.txt"; echo "RDOOM_MUSIC_GAIN=0" > "$sfd/e/settings.env"
+echo "RDOOM_MUSIC_GAIN=0" > "$sfd/f/settings.env"
+printf '# 2.0\n0 TimGM6mb.sf2\n' > "$sfd/g/soundfont-levels.txt"; echo "RDOOM_MUSIC_GAIN=0" > "$sfd/g/settings.env"
+echo "3 TimGM6mb.sf2" > "$sfd/h/soundfont-levels.txt"; echo "RDOOM_MUSIC_GAIN=3" > "$sfd/h/settings.env"
+: > "$sfd/i/sf/SC-55.sf2"	# (in use; then TimGM6mb is picked)
+printf '0 SC-55.sf2\n0 TimGM6mb.sf2\n' > "$sfd/i/soundfont-levels.txt"; echo "RDOOM_MUSIC_GAIN=0" > "$sfd/i/settings.env"
+up=""
+for d in e f g h i; do
+	pick=""; [ $d = i ] && pick="down,right,right,"
+	( set -a; . "$sfd/$d/settings.env"; set +a	# (as the launcher does)
+	  run_menu "$sfd/$d" "$sfd/$d/sf|wait,down,down,enter,down,enter,${pick}back,back" )
+	up="$up $(sh -c ". '$sfd/$d/settings.env'; echo \$RDOOM_MUSIC_GAIN")"
+done
+[ "$up" = " -4 -4 0 3 -4" ] \
+	&& ok "audio: an upgraded card's old 0 dB for TimGM6mb becomes -4 dB, once; chosen levels stay" \
+	|| bad "audio: upgraded cards:$up (want -4 -4 0 3 -4)"
 d1=$(sh -c ". '$sfd/a/settings.env'; echo \$RDOOM_MUSIC_GAIN")
 d2=$(sh -c ". '$sfd/b/settings.env'; echo \$RDOOM_MUSIC_GAIN")
 d3=$(sh -c "[ -f '$sfd/c/settings.env' ] && . '$sfd/c/settings.env'; echo \${RDOOM_MUSIC_GAIN:-0}")
