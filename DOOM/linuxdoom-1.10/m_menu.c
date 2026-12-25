@@ -1850,8 +1850,9 @@ boolean M_Responder (event_t* ev)
 	    if (itemOn+1 > currentMenu->numitems-1)
 		itemOn = 0;
 	    else itemOn++;
-	    S_StartSound(NULL,sfx_pstop);
 	} while(currentMenu->menuitems[itemOn].status==-1);
+	// RDOOM: once, not for every spacer passed too (twice as loud)
+	S_StartSound(NULL,sfx_pstop);
 	return true;
 		
       case KEY_UPARROW:
@@ -1860,8 +1861,8 @@ boolean M_Responder (event_t* ev)
 	    if (!itemOn)
 		itemOn = currentMenu->numitems-1;
 	    else itemOn--;
-	    S_StartSound(NULL,sfx_pstop);
 	} while(currentMenu->menuitems[itemOn].status==-1);
+	S_StartSound(NULL,sfx_pstop);
 	return true;
 
       case KEY_LEFTARROW:

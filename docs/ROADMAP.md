@@ -637,6 +637,17 @@ to the menu cleanly when one quits or the cable is pulled.
   Escape in chat also opened the menu; a message given up half way stuck
   to the front of the next one on the other machines.
 
+**First match on two Pis** (2026-12-25, the user's Pi 4 hosting, direct
+cable): worked first time. Pi 4: High detail at 1920x1200 without the
+buffer, 60 FPS, PING 0.2 MS, RESENT 0/S; the other Pi left with the host.
+- Open: the frame rate dips for the first second or two of a match (not
+  seen in host tests, frame by frame, solo or network).
+- Still to try: pulling the cable, finishing a co-op level, TimGM6mb's
+  balance.
+- **Fixed**: moving past greyed-out rows on the setup page played the
+  move sound for each one at once (louder). DOOM's own menu did the same
+  at the spacers under its sliders (Options, Sound Volume).
+
 Loose ends tied up on the way (v2.0.0 is the major version: the user's
 call to gather the deep technical fixes here):
 

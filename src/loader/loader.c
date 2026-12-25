@@ -233,6 +233,8 @@ static void *open_audio(void *arg)
 
 static void play(int id)
 {
+    if (getenv("RDOOM_LOADER_SOUNDLOG"))        /* (tests) */
+        fprintf(stderr, "SOUND %d\n", id);
     if (atomic_load(&L.audio) && L.snd[id].data)
         ra_play(L.snd[id].data, L.snd[id].len, L.snd[id].rate, 120, 120);
 }
@@ -1090,6 +1092,8 @@ const char *ui_file(int k)
 
 static int handle(key k)
 {
+    if (getenv("RDOOM_LOADER_SOUNDLOG"))
+        fprintf(stderr, "KEY %d menu %d\n", (int)k, (int)L.menu);
     if (L.tables != TB_NONE)
         return tables_key(k);
     /* a notice on screen: the next key only takes it away, so a message

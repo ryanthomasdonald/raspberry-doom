@@ -236,6 +236,26 @@ else
 	bad "controls: defaults differ: $(diff <(keys "$dflt/doom/.doomrc") <(keys "$dflt/menu/.doomrc") | tr '\n' ' ')"
 fi
 
+echo ">>> Menu sounds: one a key press, however many greyed rows it passes"
+# the multiplayer setup page (co-op greys the frag and time limits, no
+# monsters greys fast and respawning) all the way round both ways, then
+# the WADs list and every Options page (v2.0.0: skipped rows' sounds piled up)
+snd="${WORK}/snd"; rm -rf "$snd"; mkdir -p "$snd/a" "$snd/b"
+keys_n() { local i o=""; for ((i = 0; i < $2; i++)); do o="$o,$1"; done; echo "$o"; }
+export RDOOM_LOADER_SOUNDLOG=1
+run_menu "$snd/a" "${ROOT}/SoundFonts|wait,down,enter,down,up,enter,down,enter$(keys_n down 9),down,down,down,right$(keys_n down 9)$(keys_n up 9),back,back,back" &
+run_menu "$snd/b" "${ROOT}/SoundFonts|wait,enter,down,up,back,down,down,enter,enter$(keys_n down 9),back,down,enter$(keys_n down 9),back,down,enter$(keys_n down 35),back,back" &
+wait
+unset RDOOM_LOADER_SOUNDLOG
+snds=$(cat "$snd"/*/menu.txt | awk '/^KEY /{k++; n=0; key=$0} /^SOUND /{t++; if (++n == 2) {bad++; print key}}
+	END {print "=" k+0 "/" t+0 "/" bad+0}' | tr '\n' ' ')
+sn=${snds##*=}
+if [ "${sn%%/*}" -gt 100 ] && [ "${sn##*/}" = "0 " ]; then
+	ok "menu sounds: ${sn%%/*} keys, never two at once"
+else
+	bad "menu sounds: $snds"
+fi
+
 echo ">>> Audio page: the music level is remembered per soundfont"
 # soundfonts a and b (AUTO plays a): a's level +2; then b: 0 dB (new);
 # a second session switches back to a: +2 again

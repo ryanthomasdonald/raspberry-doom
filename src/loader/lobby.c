@@ -565,10 +565,15 @@ void lobby_quit(void)
 
 /* ---------------------------------------------------------------- keys */
 
-static void move(int *c, int n, key k)
+/* Up/down, past the rows <on> says are greyed (NULL: none are); one
+ * sound however many it passes */
+static void move(int *c, int n, key k, int (*on)(int))
 {
     if (n > 0 && (k == K_UP || k == K_DOWN)) {
-        *c = (*c + (k == K_DOWN ? 1 : n - 1)) % n;
+        int from = *c;
+        do
+            *c = (*c + (k == K_DOWN ? 1 : n - 1)) % n;
+        while (on && !on(*c) && *c != from);
         ui_play(SND_MOVE);
     }
 }
@@ -580,7 +585,7 @@ int lobby_key(key k)
         return LOBBY_STAY;      /* on our way */
     switch (B.s) {
     case S_MENU:
-        move(&B.cur_menu, 2, k);
+        move(&B.cur_menu, 2, k, NULL);
         if (k == K_BACK) {
             ui_play(SND_BACK);
             lobby_quit();
@@ -613,9 +618,7 @@ int lobby_key(key k)
         break;
     case S_SETUP:
         if (k == K_UP || k == K_DOWN)
-            do
-                move(&B.cur_setup, R_COUNT, k);
-            while (!row_on(B.cur_setup));
+            move(&B.cur_setup, R_COUNT, k, row_on);
         else if (k == K_BACK) {
             ui_play(SND_BACK);
             /* (an open lobby: back to it with what's been changed) */
@@ -627,7 +630,7 @@ int lobby_key(key k)
             ui_play(row_change(B.cur_setup, k == K_LEFT ? -1 : 1) ? SND_CHANGE : SND_NOPE);
         break;
     case S_FIND:
-        move(&B.cur_find, B.l.nfound, k);
+        move(&B.cur_find, B.l.nfound, k, NULL);
         if (k == K_BACK) {
             ui_play(SND_BACK);
             B.s = S_MENU;
@@ -642,7 +645,7 @@ int lobby_key(key k)
         break;
     case S_LOBBY:
         if (hosting) {
-            move(&B.cur_lobby, 3, k);
+            move(&B.cur_lobby, 3, k, NULL);
             if (k == K_ENTER && B.cur_lobby == 0) {
                 if (lan_can_start(&B.l)) {
                     ui_play(SND_SELECT);
