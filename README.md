@@ -509,8 +509,8 @@ in the source. In short:
 * **Network games** (v2.0.0, `d_lan.c`): DOOM's lockstep on a new
   transport (UDP 5029) in place of id's `-net`: the host puts complete
   tics together from everyone's input and sends them out; clocks are kept
-  in step, lost packets sent again, and a checksum of the world with every
-  tic catches games that drift apart. The lobby (`src/loader/lan.c`,
+  in step, lost packets sent again, and a checksum with every tic (the
+  players, the random numbers) catches games that drift apart. The lobby (`src/loader/lan.c`,
   `lobby.c`) finds games by broadcast (UDP 5030); `rdoom-net` gives each
   Pi a link-local address
 ### Repository layout
