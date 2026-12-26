@@ -19,12 +19,16 @@ soundfont for the music. No X11, Wayland or SDL.
 
 <table>
 <tr>
-<td><img src="https://github.com/user-attachments/assets/4923c341-c804-44f8-99d0-dae8885c144a" alt="Deus Vult MAP05's giant room in high detail" width="100%"></td>
-<td><img src="https://github.com/user-attachments/assets/9047fe4b-ef40-4753-ba2b-fa97f09d4db8" alt="Ancient Aliens" width="100%"></td>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/a9799bd6-0384-45d8-8a6e-5a10850d0617" alt="A four-player deathmatch in E1M1: Indigo, Brown and Red against Green" width="100%"><br><sub>Four-player deathmatch over a network cable (v2.0.0)</sub></td>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/e90aa8e7-6d79-41d0-ab2d-526b873c756a" alt="The multiplayer lobby with four players ready" width="100%"><br><sub>The lobby: everyone ready</sub></td>
 </tr>
 <tr>
-<td><img src="https://github.com/user-attachments/assets/5ab3c4bf-d400-4fe2-9ed6-8466d4a7c447" alt="The boot menu's WADs list" width="100%"></td>
-<td><img src="https://github.com/user-attachments/assets/613af5a1-6bc0-4aa6-9292-62071e935f20" alt="Six episodes: The Ultimate DOOM and both SIGILs" width="100%"></td>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/f75e3870-373c-4e1a-ba6e-3bcaf4e8a17a" alt="Eviternity II" width="100%"><br><sub>Eviternity II (MBF21)</sub></td>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/4923c341-c804-44f8-99d0-dae8885c144a" alt="Deus Vult MAP05's giant room in high detail" width="100%"><br><sub>Deus Vult MAP05's giant room, in high detail</sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/807192f6-db92-4518-b622-b32ec441a1f1" alt="The boot menu's WADs list" width="100%"><br><sub>The boot menu: your whole game shelf</sub></td>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/d53e976f-3972-4018-92bf-ae5b1896367c" alt="The episode menu with six episodes: The Ultimate DOOM, SIGIL and SIGIL II" width="100%"><br><sub>The Ultimate DOOM with both SIGILs: six episodes</sub></td>
 </tr>
 </table>
 
@@ -42,7 +46,8 @@ soundfont for the music. No X11, Wayland or SDL.
   SIGIL and SIGIL II as episodes 5 and 6, and community add-ons dropped in
   as folders: Boom, MBF and MBF21 maps, UMAPINFO, DEHACKED, huge maps.
 * **Huge maps at speed.** Sight tables built from the menu, or on your Mac,
-  PC or Linux box with `rdoom-sight`.
+  PC or Linux box with
+  [`rdoom-sight`](#sight-tables-on-a-computer-rdoom-sight).
 * **Your files stay yours.** Games, saves and settings live on their own
   drive on the card, `RDOOMDATA`, kept when you write a newer image.
 * **Multiplayer.** Up to four Pis on a network cable: host or join a
@@ -278,8 +283,14 @@ Building a big add-on's sight tables (see **WADs** above) takes a Pi
 hours. `rdoom-sight` builds the very same tables on a Mac (macOS 12 or
 later, Apple Silicon or Intel), a Linux PC or (since v1.9.0) a Windows PC
 (Windows 10 or later, 64-bit), many times faster, straight onto the SD
-card. Download it from the release (`rdoom-sight-macos.zip`,
-`rdoom-sight-linux-x86_64.tar.gz` or `rdoom-sight-windows.zip`), then:
+card.
+
+**Download** (always the newest release):
+[Windows](https://github.com/ryanthomasdonald/raspberry-doom/releases/latest/download/rdoom-sight-windows.zip) ·
+[macOS](https://github.com/ryanthomasdonald/raspberry-doom/releases/latest/download/rdoom-sight-macos.zip) ·
+[Linux](https://github.com/ryanthomasdonald/raspberry-doom/releases/latest/download/rdoom-sight-linux-x86_64.tar.gz)
+
+Unpack it, then:
 
 1. Put the SD card in the computer.
 2. Run `rdoom-sight` (on a Mac, double-click it; the first time, macOS

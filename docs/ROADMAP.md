@@ -472,6 +472,8 @@ Not yet (later releases):
 
 ## v2.0.0: LAN multiplayer
 
+**Released 2026-12-26** (`2986ba4`, #20), Pi 4 and Pi 5.
+
 **Goal**: two Pis connected by Ethernet (to each other or through a
 switch/router) play DOOM together: deathmatch or co-op, chosen in the
 menu, no typing.
