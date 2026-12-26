@@ -26,6 +26,10 @@ soundfont for the music. No X11, Wayland or SDL.
 <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/f75e3870-373c-4e1a-ba6e-3bcaf4e8a17a" alt="Eviternity II" width="100%"><br><sub>Eviternity II (MBF21)</sub></td>
 <td align="center" width="50%"><img src="https://github.com/user-attachments/assets/4923c341-c804-44f8-99d0-dae8885c144a" alt="Deus Vult MAP05's giant room in high detail" width="100%"><br><sub>Deus Vult MAP05's giant room, in high detail</sub></td>
 </tr>
+<tr>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/807192f6-db92-4518-b622-b32ec441a1f1" alt="The boot menu's WADs list" width="100%"><br><sub>The boot menu: your whole game shelf</sub></td>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/d53e976f-3972-4018-92bf-ae5b1896367c" alt="The episode menu with six episodes: The Ultimate DOOM, SIGIL and SIGIL II" width="100%"><br><sub>The Ultimate DOOM with both SIGILs: six episodes</sub></td>
+</tr>
 </table>
 
 ## Highlights
