@@ -191,7 +191,7 @@ rm -f "${WORK}/settings.env"
 RDOOM_UNCAPPED=1 RDOOM_ALWAYS_RUN=1 RDOOM_SHOW_FPS=1 DOOMWADDIR="${ROOT}/WADs" \
 	RDOOM_SOUNDFONT_DIR="${ROOT}/SoundFonts" RDOOM_LOADER_SETTINGS="${WORK}/settings.env" \
 	RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_FRAME=999999 \
-	RDOOM_LOADER_SCRIPT="wait,down,down,enter,enter,right,back,down,enter,up,up,right,back,down,enter,left,back,back" \
+	RDOOM_LOADER_SCRIPT="wait,down,down,enter,enter,right,back,down,enter,up,up,right,back,down,enter,left,back,back,quit" \
 	timeout 60 "${ROOT}/src/tests/loader-ppm" > "${WORK}/options.txt" 2>&1 || true
 # Only the options changed in the menu are saved (scaling was not touched,
 # so it stays with rdoom.env: unset here); an FPS counter switched on
@@ -211,10 +211,10 @@ ctl="${WORK}/ctl"; rm -rf "$ctl"; mkdir -p "$ctl"
 run_menu() {	# run_menu <home> <script>
 	HOME="$1" DOOMWADDIR="${ROOT}/WADs" RDOOM_LOADER_SETTINGS="$1/settings.env" \
 	RDOOM_SOUNDFONT_DIR="${2%%|*}" RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_VSYNC_HZ=60 \
-	RDOOM_FAKE_FRAME=999999 RDOOM_LOADER_SCRIPT="${2#*|}" \
+	RDOOM_FAKE_FRAME=999999 RDOOM_LOADER_SCRIPT="${2#*|},quit" \
 		timeout 60 "${ROOT}/src/tests/loader-ppm" > "$1/menu.txt" 2>&1 || true
 }
-run_menu "$ctl" "${ROOT}/SoundFonts|wait,down,down,enter,down,down,enter,down,down,down,down,down,down,down,down,down,enter,raw:18,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,right,right,right,back,back"
+run_menu "$ctl" "${ROOT}/SoundFonts|wait,down,down,enter,down,down,enter,down,down,down,down,down,down,down,down,down,enter,raw:18,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,down,right,right,right,back,back"
 before=$(grep -E "^(key_fire|key_use|mouseb_use|mouseb_fire)[[:space:]]" "$ctl/.doomrc" 2>/dev/null | tr -s '\t' ' ' | sort | tr '\n' ',')
 HOME="$ctl" DOOMWADDIR="${ROOT}/WADs" RDOOM_FAKE_FRAME=60 timeout 30 "${DOOM}" -warp 1 1 > /dev/null 2>&1 || true
 after=$(grep -E "^(key_fire|key_use|mouseb_use|mouseb_fire)[[:space:]]" "$ctl/.doomrc" 2>/dev/null | tr -s '\t' ' ' | sort | tr '\n' ',')
@@ -236,6 +236,26 @@ else
 	bad "controls: defaults differ: $(diff <(keys "$dflt/doom/.doomrc") <(keys "$dflt/menu/.doomrc") | tr '\n' ' ')"
 fi
 
+echo ">>> Menu sounds: one a key press, however many greyed rows it passes"
+# the multiplayer setup page (co-op greys the frag and time limits, no
+# monsters greys fast and respawning) all the way round both ways, then
+# the WADs list and every Options page (v2.0.0: skipped rows' sounds piled up)
+snd="${WORK}/snd"; rm -rf "$snd"; mkdir -p "$snd/a" "$snd/b"
+keys_n() { local i o=""; for ((i = 0; i < $2; i++)); do o="$o,$1"; done; echo "$o"; }
+export RDOOM_LOADER_SOUNDLOG=1
+run_menu "$snd/a" "${ROOT}/SoundFonts|wait,down,enter,down,up,enter,down,enter$(keys_n down 9),down,down,down,right$(keys_n down 9)$(keys_n up 9),back,back,back" &
+run_menu "$snd/b" "${ROOT}/SoundFonts|wait,enter,down,up,back,down,down,enter,enter$(keys_n down 9),back,down,enter$(keys_n down 9),back,down,enter$(keys_n down 35),back,back" &
+wait
+unset RDOOM_LOADER_SOUNDLOG
+snds=$(cat "$snd"/*/menu.txt | awk '/^KEY /{k++; n=0; key=$0} /^SOUND /{t++; if (++n == 2) {bad++; print key}}
+	END {print "=" k+0 "/" t+0 "/" bad+0}' | tr '\n' ' ')
+sn=${snds##*=}
+if [ "${sn%%/*}" -gt 100 ] && [ "${sn##*/}" = "0 " ]; then
+	ok "menu sounds: ${sn%%/*} keys, never two at once"
+else
+	bad "menu sounds: $snds"
+fi
+
 echo ">>> Audio page: the music level is remembered per soundfont"
 # soundfonts a and b (AUTO plays a): a's level +2; then b: 0 dB (new);
 # a second session switches back to a: +2 again
@@ -245,10 +265,47 @@ run_menu "$sfl" "$sfl/sf|wait,down,down,enter,down,enter,down,down,right,right,u
 s1=$(sh -c ". '$sfl/settings.env'; echo \$RDOOM_SOUNDFONT/\$RDOOM_MUSIC_GAIN")
 RDOOM_SOUNDFONT=b.sf2 RDOOM_MUSIC_GAIN=0 run_menu "$sfl" "$sfl/sf|wait,down,down,enter,down,enter,down,left,back,back"
 s2=$(sh -c ". '$sfl/settings.env'; echo \$RDOOM_SOUNDFONT/\$RDOOM_MUSIC_GAIN")
-lv=$(sort "$sfl/soundfont-levels.txt" | tr '\n' ',')
+lv=$(grep -v '^#' "$sfl/soundfont-levels.txt" | sort | tr '\n' ',')
 [ "$s1" = "b.sf2/0" ] && [ "$s2" = "a.sf2/2" ] && [ "$lv" = "0 b.sf2,2 a.sf2," ] \
 	&& ok "audio: a +2 dB, b 0 dB (new), back to a: +2 dB ($lv)" \
 	|| bad "audio: per-soundfont levels: '$s1' then '$s2', file '$lv'"
+
+# a soundfont's level before any is chosen: its default (sflevel.h):
+# the bundled TimGM6mb alone -> -4 dB; a level already in the settings
+# file (an upgrade, no levels file yet) is kept; with the user's own
+# soundfont beside it (AUTO plays that) -> 0 dB
+sfd="${WORK}/sfd"; rm -rf "$sfd"; mkdir -p "$sfd/a/sf" "$sfd/b/sf" "$sfd/c/sf"
+: > "$sfd/a/sf/TimGM6mb.sf2"; : > "$sfd/b/sf/TimGM6mb.sf2"
+: > "$sfd/c/sf/TimGM6mb.sf2"; : > "$sfd/c/sf/SC-55.sf2"
+echo "RDOOM_MUSIC_GAIN=2" > "$sfd/b/settings.env"
+for d in a b c; do
+	run_menu "$sfd/$d" "$sfd/$d/sf|wait,down,down,enter,down,enter,back,back"
+done
+# an upgraded card (v2.0.0): the old default, 0 dB, was written down as if
+# chosen: -4 dB now, once; 0 dB chosen since then stays, and any other
+for d in e f g h i; do mkdir -p "$sfd/$d/sf"; : > "$sfd/$d/sf/TimGM6mb.sf2"; done
+echo "0 TimGM6mb.sf2" > "$sfd/e/soundfont-levels.txt"; echo "RDOOM_MUSIC_GAIN=0" > "$sfd/e/settings.env"
+echo "RDOOM_MUSIC_GAIN=0" > "$sfd/f/settings.env"
+printf '# 2.0\n0 TimGM6mb.sf2\n' > "$sfd/g/soundfont-levels.txt"; echo "RDOOM_MUSIC_GAIN=0" > "$sfd/g/settings.env"
+echo "3 TimGM6mb.sf2" > "$sfd/h/soundfont-levels.txt"; echo "RDOOM_MUSIC_GAIN=3" > "$sfd/h/settings.env"
+: > "$sfd/i/sf/SC-55.sf2"	# (in use; then TimGM6mb is picked)
+printf '0 SC-55.sf2\n0 TimGM6mb.sf2\n' > "$sfd/i/soundfont-levels.txt"; echo "RDOOM_MUSIC_GAIN=0" > "$sfd/i/settings.env"
+up=""
+for d in e f g h i; do
+	pick=""; [ $d = i ] && pick="down,right,right,"
+	( set -a; . "$sfd/$d/settings.env"; set +a	# (as the launcher does)
+	  run_menu "$sfd/$d" "$sfd/$d/sf|wait,down,down,enter,down,enter,${pick}back,back" )
+	up="$up $(sh -c ". '$sfd/$d/settings.env'; echo \$RDOOM_MUSIC_GAIN")"
+done
+[ "$up" = " -4 -4 0 3 -4" ] \
+	&& ok "audio: an upgraded card's old 0 dB for TimGM6mb becomes -4 dB, once; chosen levels stay" \
+	|| bad "audio: upgraded cards:$up (want -4 -4 0 3 -4)"
+d1=$(sh -c ". '$sfd/a/settings.env'; echo \$RDOOM_MUSIC_GAIN")
+d2=$(sh -c ". '$sfd/b/settings.env'; echo \$RDOOM_MUSIC_GAIN")
+d3=$(sh -c "[ -f '$sfd/c/settings.env' ] && . '$sfd/c/settings.env'; echo \${RDOOM_MUSIC_GAIN:-0}")
+[ "$d1" = "-4" ] && [ "$d2" = "2" ] && [ "$d3" = "0" ] \
+	&& ok "audio: TimGM6mb starts at -4 dB, a saved level is kept, the user's soundfont 0 dB" \
+	|| bad "audio: default levels: TimGM6mb '$d1' (want -4), saved '$d2' (want 2), SC-55 '$d3' (want 0)"
 
 # the MP3/OGG level (the page's last row: up wraps to it) stops at -12 dB
 mus="${WORK}/mus"; rm -rf "$mus"; mkdir -p "$mus"
@@ -492,6 +549,75 @@ echo "$so" | grep -q "E1M1 *built" && [ "$(head -1 "$cg/menu.txt" 2>/dev/null)" 
 	&& [ "$sb" = "REJECT done E1M1: already built" ] && [ "$sm" = "0/boomtest.wad/0/0" ] \
 	&& ok "rdoom-sight: builds a card's tables; the Pi's DOOM and menu take them as built" \
 	|| bad "rdoom-sight: '$(echo "$so" | tail -3 | tr '\n' ' ')' DOOM '$sb' menu '$sm'"
+
+echo ">>> Add-on episodes keep to themselves: E1M1 plays and looks as without them"
+# tools/episode6/leaktest.py's add-on asks for Boom's rules (see-through
+# fireballs) and redefines every wall texture, for its episode 6 only; a
+# busy player fights through E1M1 with and without it (v2.0.0: SIGIL II)
+lk="${WORK}/leak"; rm -rf "$lk"; mkdir -p "$lk"
+python3 -I "${ROOT}/tools/episode5/standin.py" "${ROOT}/WADs/doom1.wad" "$lk/ult.wad" "$lk/sig.wad" >/dev/null
+python3 -I "${ROOT}/tools/episode6/leaktest.py" "${ROOT}/WADs/doom1.wad" "$lk/loud.wad"
+python3 -I "${ROOT}/tools/episode6/leaktest.py" "${ROOT}/WADs/doom1.wad" "$lk/quiet.wad" quiet
+leak() {	# leak <name> <port> <args...>
+	local n="$1" p="$2"; shift 2; mkdir -p "$lk/$n"
+	HOME="$lk/$n" RDOOM_AUDIO=0 RDOOM_UNCAPPED=0 RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_FRAME=560 \
+		RDOOM_FAKE_OUT="$lk/$n.ppm" RDOOM_RANDINPUT=7 RDOOM_STATEHASH=1 timeout 60 \
+		"${DOOM}" -iwad "$lk/ult.wad" -skill 4 -lanhost 1 -lanport "$p" "$@" > "$lk/$n.txt" 2>&1 || true
+}
+lp=$((21000 + $$ % 20000))
+leak plain $lp -warp 1 1 & leak loud $((lp + 1)) -file "$lk/loud.wad" -warp 1 1 &
+leak boom $((lp + 2)) -boom -warp 1 1 & leak six $((lp + 3)) -file "$lk/loud.wad" -warp 6 1 &
+wait
+leak quiet $((lp + 4)) -file "$lk/quiet.wad" -warp 1 1
+sig() { grep '^STATEHASH' "$lk/$1.txt" | md5sum; md5sum < "$lk/$1.ppm"; }
+if [ "$(grep -c '^STATEHASH' "$lk/plain.txt")" -gt 10 ] && [ "$(sig plain)" = "$(sig loud)" ] \
+	&& [ "$(sig plain)" = "$(sig quiet)" ] && [ "$(sig plain)" != "$(sig boom)" ] \
+	&& [ "$(sig plain)" != "$(sig six)" ] \
+	&& grep -q "R_SetEpisodeTextures: .* as episode 1 has them" "$lk/loud.txt" \
+	&& ! grep -q "R_SetEpisodeTextures" "$lk/six.txt" \
+	&& grep -q "P_DetectBoom: original rules" "$lk/loud.txt" \
+	&& grep -q "P_DetectBoom: MBF rules in episode 6" "$lk/six.txt" \
+	&& ! grep -q "P_DetectBoom:.*in episode" "$lk/quiet.txt"; then
+	ok "add-on episodes: E1M1 the same with one loaded (rules, textures); its own episode as it asks"
+else
+	bad "add-on episodes: $(cd "$lk" && md5sum ./*.ppm | tr '\n' ' ') $(grep -h P_Detect "$lk/loud.txt" "$lk/quiet.txt" | tr '\n' ' ')"
+fi
+
+echo ">>> Network games (v2.0.0): the same world on every machine, every tic"
+# several DOOMs over loopback (scripts/lan-test.py); every case with --full
+lan() {
+	local out
+	out=$(LAN_SECS="$1" "${ROOT}/scripts/lan-test.py" "${@:2}" || true)
+	while IFS= read -r l; do
+		case "$l" in
+		*PASS*) ok "${l#*PASS  }" ;;
+		*) bad "${l#*FAIL  }" ;;
+		esac
+	done <<< "$out"
+}
+lan 10 coop2 leave broken chat nextmap
+if [ "${FULL}" = 1 ]; then
+	lan 14 dm4 classic
+	lan 14 mixed loss hostgone
+	lan 14 cable late differ giveup
+fi
+# the boot menu's lobby: menus and DOOMs together, twice through
+lobby() {
+	local out
+	out=$("${ROOT}/scripts/lobby-test.py" "$@" || true)
+	while IFS= read -r l; do
+		case "$l" in
+		*PASS*) ok "${l#*PASS  }" ;;
+		*) bad "${l#*FAIL  }" ;;
+		esac
+	done <<< "$out"
+}
+if [ "${FULL}" = 1 ]; then
+	lobby match2 match4
+	lobby missing other version
+else
+	lobby match2 missing version
+fi
 
 echo ">>> Smooth framerate on a simulated 60 Hz panel"
 for mode in 1 0; do

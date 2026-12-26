@@ -6,6 +6,7 @@
 #include "stream.h"
 #include "audio.h"
 #include "mus.h"
+#include "sflevel.h"
 
 #include <assert.h>
 #include <dirent.h>
@@ -19,7 +20,7 @@
 #include <strings.h>
 #include <time.h>
 
-#define BUNDLED_SF2     "TimGM6mb.sf2"
+#define BUNDLED_SF2     SF_BUNDLED      /* (sflevel.h) */
 #define MAX_RENDER      4096    /* frames per synth call (mixer chunk) */
 #define SAMPLES_PER_TICK (RA_OUT_RATE / MUS_TICK_RATE)    /* 315 */
 
@@ -27,7 +28,9 @@
  * Output level, calibrated on the device's FluidSynth (2.5.7) with the
  * bundled TimGM6mb: at the top of the music slider the loudest shareware
  * song (D_E1M2) peaks around -2 dBFS; one sound effect peaks at -9 dBFS.
- * RDOOM_MUSIC_GAIN adjusts from there for louder or quieter soundfonts.
+ * RDOOM_MUSIC_GAIN adjusts from there for louder or quieter soundfonts;
+ * TimGM6mb itself now starts 4 dB down (sflevel.h), matched to the SC-55
+ * the game's balance was tuned with.
  * (FluidSynth 2.3's reverb is ~8 dB louder than 2.5's, so host builds
  * with an older library sound wetter and louder than the Pi.)
  */
@@ -348,8 +351,30 @@ int rm_init(void)
         return -1;
     }
 
+    /* the soundfont's reverb under CC 91 (sflevel.h): a drier one gets
+     * more, so all sound alike under the same reverb */
+    int amount = sf_reverb_cc_amount(R.sf_name);
+    if (amount != SF_REVERB_CC_DEFAULT) {
+        fluid_mod_t *mod = new_fluid_mod();
+        if (mod) {
+            fluid_mod_set_source1(mod, 91, FLUID_MOD_CC | FLUID_MOD_LINEAR |
+                                           FLUID_MOD_UNIPOLAR | FLUID_MOD_POSITIVE);
+            fluid_mod_set_source2(mod, 0, 0);
+            fluid_mod_set_dest(mod, GEN_REVERBSEND);
+            fluid_mod_set_amount(mod, amount);
+            fluid_synth_add_default_mod(R.synth, mod, FLUID_SYNTH_OVERWRITE);
+            delete_fluid_mod(mod);
+            fprintf(stderr, "music: reverb send under CC 91 up to %d%%\n",
+                    amount / 10);
+        }
+    }
+
+    /* RDOOM_MUSIC_GAIN: the Audio page's MUSIC LEVEL for this soundfont;
+     * none given (the browser, or rdoom.env's empty default without the
+     * menu): the soundfont's own default (sflevel.h) */
     const char *g = getenv("RDOOM_MUSIC_GAIN");
-    R.base_gain = MUSIC_SCALE * powf(10.0f, (g && *g ? (float)atof(g) : 0.0f) / 20.0f);
+    float level_db = g && *g ? (float)atof(g) : (float)sf_default_level(R.sf_name);
+    R.base_gain = MUSIC_SCALE * powf(10.0f, level_db / 20.0f);
     /* RDOOM_STREAM_GAIN: the Audio page's MP3/OGG LEVEL, in dB */
     const char *sg = getenv("RDOOM_STREAM_GAIN");
     R.stream_base = 32767.0f * powf(10.0f, (STREAM_DB + (sg && *sg ? (float)atof(sg) : 0.0f)) / 20.0f);

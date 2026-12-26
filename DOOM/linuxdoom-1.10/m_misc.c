@@ -228,6 +228,7 @@ extern int	key_map_toggle, key_map_zoomin, key_map_zoomout, key_map_maxzoom;
 extern int	key_map_follow, key_map_grid, key_map_mark, key_map_clearmark;
 extern int	key_map_up, key_map_down, key_map_left, key_map_right;
 extern int	key_screen_smaller, key_screen_larger;
+extern int	key_chat;
 extern int	mousebstrafe;
 extern int	mousebforward;
 
@@ -320,6 +321,7 @@ default_t	defaults[] =
     DEFAULT_INT("key_weapon6", &key_weapon[5], '6'),
     DEFAULT_INT("key_weapon7", &key_weapon[6], '7'),
     DEFAULT_INT("key_weapon8", &key_weapon[7], '8'),	// the chainsaw
+    DEFAULT_INT("key_chat", &key_chat, 't'),
     DEFAULT_INT("key_map_toggle", &key_map_toggle, KEY_TAB),
     DEFAULT_INT("key_map_zoomin", &key_map_zoomin, '='),
     DEFAULT_INT("key_map_zoomout", &key_map_zoomout, '-'),
@@ -386,6 +388,25 @@ default_t	defaults[] =
 };
 
 int	numdefaults;
+
+//
+// RDOOM: does this key do anything in play (or, map, with the automap up)?
+//
+boolean M_KeyIsBound (int key, boolean map)
+{
+    int		i;
+
+    for (i = 0; i < (int)(sizeof(defaults)/sizeof(defaults[0])); i++)
+    {
+	const char*	n = defaults[i].name;
+
+	if (strncmp (n, "key_", 4) || *(int *)defaults[i].location != key)
+	    continue;
+	if (map || strncmp (n, "key_map_", 8) || !strcmp (n, "key_map_toggle"))
+	    return true;
+    }
+    return false;
+}
 char*	defaultfile;
 
 

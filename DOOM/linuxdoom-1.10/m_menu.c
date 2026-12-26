@@ -48,6 +48,7 @@ rcsid[] = "$Id: m_menu.c,v 1.7 1997/02/03 22:45:10 b1 Exp $";
 
 
 #include "hu_stuff.h"
+#include "d_lan.h"	// RDOOM
 
 #include "g_game.h"
 
@@ -662,6 +663,19 @@ void M_DoSave(int slot)
 }
 
 //
+// RDOOM: no saving in a network game. It saved on every machine, over
+// whatever each player had in that slot, and a network game can't be
+// loaded back.
+//
+static boolean M_NoNetSave (void)
+{
+    if (!lan_game)
+	return false;
+    M_StartMessage ("you can't save in a network game!\n\n"PRESSKEY, NULL, false);
+    return true;
+}
+
+//
 // User wants to save. Start string input for M_Responder
 //
 void M_SaveSelect(int choice)
@@ -681,6 +695,8 @@ void M_SaveSelect(int choice)
 //
 void M_SaveGame (int choice)
 {
+    if (M_NoNetSave ())
+	return;
     if (!usergame)
     {
 	M_StartMessage(DEH_String (SAVEDEAD),NULL,false);
@@ -712,6 +728,8 @@ void M_QuickSaveResponse(int ch)
 
 void M_QuickSave(void)
 {
+    if (M_NoNetSave ())
+	return;
     if (!usergame)
     {
 	S_StartSound(NULL,sfx_oof);
@@ -1811,6 +1829,8 @@ boolean M_Responder (event_t* ev)
     // Pop-up menu?
     if (!menuactive)
     {
+	if (ch == KEY_ESCAPE && chat_on)
+	    return false;	// RDOOM: out of chat (HU_Responder), not the menu
 	if (ch == KEY_ESCAPE)
 	{
 	    M_StartControlPanel ();
@@ -1830,8 +1850,9 @@ boolean M_Responder (event_t* ev)
 	    if (itemOn+1 > currentMenu->numitems-1)
 		itemOn = 0;
 	    else itemOn++;
-	    S_StartSound(NULL,sfx_pstop);
 	} while(currentMenu->menuitems[itemOn].status==-1);
+	// RDOOM: once, not for every spacer passed too (twice as loud)
+	S_StartSound(NULL,sfx_pstop);
 	return true;
 		
       case KEY_UPARROW:
@@ -1840,8 +1861,8 @@ boolean M_Responder (event_t* ev)
 	    if (!itemOn)
 		itemOn = currentMenu->numitems-1;
 	    else itemOn--;
-	    S_StartSound(NULL,sfx_pstop);
 	} while(currentMenu->menuitems[itemOn].status==-1);
+	S_StartSound(NULL,sfx_pstop);
 	return true;
 
       case KEY_LEFTARROW:

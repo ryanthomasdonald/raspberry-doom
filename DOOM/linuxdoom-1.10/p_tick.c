@@ -126,7 +126,7 @@ void P_RunThinkers (void)
 
 
 //
-// RDOOM: RDOOM_STATEHASH=1 prints a checksum of the world (every thing's
+// RDOOM: RDOOM_STATEHASH=1 (2: every tic) prints a checksum of the world (every thing's
 // position, health, type and animation; every sector's heights, light
 // and special; the random number index: under Boom rules a count of
 // calls, as the matching dsda-doom hook prints) once a second of game time, so
@@ -144,7 +144,10 @@ static void P_StateHash (void)
     int		i, n = 0;
 
     if (on < 0)
-	on = getenv ("RDOOM_STATEHASH") != NULL;
+    {
+	char*	e = getenv ("RDOOM_STATEHASH");
+	on = !e ? 0 : atoi (e) == 2 ? 2 : 1;	// 2: every tic
+    }
     {
 	static int from = -2, to;
 	if (from == -2)
@@ -169,7 +172,7 @@ static void P_StateHash (void)
 			sectors[i].ceilingheight, sectors[i].lightlevel, sectors[i].special);
 	}
     }
-    if (!on || leveltime % 35)
+    if (!on || (on == 1 && leveltime % 35))
 	return;
 #define MIX(v)	(h = (h ^ (unsigned long long)(unsigned)(v)) * 1099511628211ULL)
     for (th = thinkercap.next ; th != &thinkercap ; th = th->next)

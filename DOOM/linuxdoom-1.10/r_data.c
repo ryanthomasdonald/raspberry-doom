@@ -49,6 +49,7 @@ rcsid[] = "$Id: r_data.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 
 
 #include "r_data.h"
+#include "p_boom.h"	// RDOOM: P_WadCounts
 
 //
 // Graphics.
@@ -129,6 +130,8 @@ typedef struct
 } texture_t;
 
 
+
+static void	R_InitEpisodeTextures (void);
 
 int		firstflat;
 int		lastflat;
@@ -602,6 +605,26 @@ R_GetColumn
 
 
 //
+// RDOOM: a wall patch's lump, or -1. A flat with a patch's name (Speed of
+// Doom has a TILE and a GATE3 flat besides its patches) isn't taken for
+// it: the newest lump of that name outside the flats, as PrBoom+ does.
+//
+static int R_PatchLump (char* name)
+{
+    int		fstart = W_CheckNumForName ("F_START");	// (merged: W_Coalesce)
+    int		fend = W_CheckNumForName ("F_END");
+    int		lump = W_CheckNumForName (name);
+    int		l;
+
+    if (fstart < 0 || fend < fstart || lump <= fstart || lump >= fend)
+	return lump;
+    for (l = numlumps - 1; l >= 0; l--)
+	if ((l <= fstart || l >= fend) && !strncasecmp (lumpinfo[l].name, name, 8))
+	    return l;
+    return lump;
+}
+
+//
 // R_InitTextures
 // Initializes the texture list
 //  with the textures from the world map.
@@ -646,31 +669,12 @@ void R_InitTextures (void)
     names = W_CacheLumpName ("PNAMES", PU_STATIC);
     nummappatches = LONG ( *((int *)names) );
     name_p = names+4;
-    // RDOOM: the flats (one range once W_Coalesce merged them)
-    int		fstart = W_CheckNumForName ("F_START");
-    int		fend = W_CheckNumForName ("F_END");
-    if (fstart < 0 || fend < fstart)
-	fstart = fend = -1;
     patchlookup = alloca (nummappatches*sizeof(*patchlookup));
     
     for (i=0 ; i<nummappatches ; i++)
     {
 	strncpy (name,name_p+i*8, 8);
-	patchlookup[i] = W_CheckNumForName (name);
-	// RDOOM: a flat with a patch's name (Speed of Doom has a TILE and a
-	// GATE3 flat besides its patches) isn't taken for it: the newest
-	// lump of that name outside the flats, as PrBoom+ does
-	if (patchlookup[i] > fstart && patchlookup[i] < fend)
-	{
-	    int		l;
-
-	    for (l = numlumps - 1; l >= 0; l--)
-		if ((l <= fstart || l >= fend)
-		    && !strncasecmp (lumpinfo[l].name, name, 8))
-		    break;
-	    if (l >= 0)
-		patchlookup[i] = l;
-	}
+	patchlookup[i] = R_PatchLump (name);
     }
     Z_Free (names);
     
@@ -788,8 +792,165 @@ void R_InitTextures (void)
     
     for (i=0 ; i<numtextures ; i++)
 	texturetranslation[i] = i;
+    R_InitEpisodeTextures ();
 }
 
+
+
+//
+// RDOOM: textures an episode-only add-on redefines (v2.0.0). SIGIL II
+// makes BIGDOOR1, BIGDOOR6, BIGDOOR7 and GRAYPOIS 128 high for its own
+// maps: in episodes 1 to 4 their doors hung wrong (the UAC doors lost
+// their tops). Such an add-on's definitions count in its own episodes;
+// elsewhere, and for textures it doesn't have, the last WAD's that do.
+//
+typedef struct
+{
+    int		tex;
+    int		handle;		// the WAD
+    texture_t*	def;
+} texdef_t;
+
+static texdef_t*	texdefs;	// in load order
+static int		numtexdefs;
+
+static void R_ReadTexDefs (int lump, int pnames)
+{
+    byte*	dir = W_CacheLumpNum (lump, PU_STATIC);
+    byte*	names = W_CacheLumpNum (pnames, PU_STATIC);
+    int		len = W_LumpLength (lump);
+    int		n = len >= 4 ? LONG(*(int *)dir) : 0;
+    int		numnames = W_LumpLength (pnames) >= 4 ? LONG(*(int *)names) : 0;
+    int		i, j, ofs, tex;
+    char	name[9];
+
+    if (numnames > (W_LumpLength (pnames) - 4) / 8)
+	numnames = (W_LumpLength (pnames) - 4) / 8;
+    for (i = 0; i < n && 8 + 4 * i <= len; i++)
+    {
+	maptexture_t*	m;
+	texture_t*	t;
+	int		count;
+
+	ofs = LONG(((int *)dir)[1 + i]);
+	if (ofs < 0 || ofs > len - (int)sizeof(maptexture_t) + (int)sizeof(mappatch_t))
+	    continue;
+	m = (maptexture_t *)(dir + ofs);
+	count = SHORT(m->patchcount);
+	if (count < 1 || SHORT(m->width) < 1 || SHORT(m->height) < 1
+	    || ofs + sizeof(maptexture_t) + (count - 1) * sizeof(mappatch_t) > len)
+	    continue;
+	memcpy (name, m->name, 8);
+	name[8] = 0;
+	// (a name twice in one directory: the first counts, as in play)
+	tex = R_CheckTextureNumForName (name);
+	for (j = numtexdefs - 1; j >= 0 && texdefs[j].handle == lumpinfo[lump].handle; j--)
+	    if (texdefs[j].tex == tex)
+		tex = -1;
+	if (tex <= 0)
+	    continue;
+	t = Z_Malloc (sizeof(texture_t) + sizeof(texpatch_t) * (count - 1), PU_STATIC, 0);
+	memset (t, 0, sizeof(texture_t) + sizeof(texpatch_t) * (count - 1));
+	memcpy (t->name, m->name, 8);
+	t->width = SHORT(m->width);
+	t->height = SHORT(m->height);
+	t->patchcount = count;
+	for (j = 0; j < count; j++)
+	{
+	    int		p = SHORT(m->patches[j].patch);
+
+	    t->patches[j].originx = SHORT(m->patches[j].originx);
+	    t->patches[j].originy = SHORT(m->patches[j].originy);
+	    t->patches[j].patch = -1;
+	    if (p >= 0 && p < numnames)
+	    {
+		memcpy (name, names + 4 + 8 * p, 8);
+		t->patches[j].patch = R_PatchLump (name);
+	    }
+	}
+	texdefs = realloc (texdefs, (numtexdefs + 1) * sizeof(*texdefs));
+	texdefs[numtexdefs].tex = tex;
+	texdefs[numtexdefs].handle = lumpinfo[lump].handle;
+	texdefs[numtexdefs++].def = t;
+    }
+    Z_Free (names);
+    Z_Free (dir);
+}
+
+static boolean R_SameTexture (const texture_t* a, const texture_t* b)
+{
+    int		i;
+
+    if (a->width != b->width || a->height != b->height || a->patchcount != b->patchcount)
+	return false;
+    for (i = 0; i < a->patchcount; i++)
+	if (a->patches[i].originx != b->patches[i].originx
+	    || a->patches[i].originy != b->patches[i].originy
+	    || a->patches[i].patch != b->patches[i].patch)
+	    return false;
+    return true;
+}
+
+static void R_InitEpisodeTextures (void)
+{
+    int		i, k, l, pnames;
+    boolean	scoped = false;
+
+    for (k = 1; k <= 2; k++)
+	if ((l = W_CheckNumForName (k == 1 ? "TEXTURE1" : "TEXTURE2")) >= 0)
+	    scoped |= !P_WadCounts (lumpinfo[l].handle, 0);
+    if (!scoped)
+	return;		// (nearly always)
+    for (i = 0; i < numlumps; i++)
+	if (!strncasecmp (lumpinfo[i].name, "TEXTURE1", 8)
+	    || !strncasecmp (lumpinfo[i].name, "TEXTURE2", 8))
+	{
+	    // (its own PNAMES, else the one before it)
+	    pnames = -1;
+	    for (l = 0; l < numlumps; l++)
+		if (!strncasecmp (lumpinfo[l].name, "PNAMES", 8)
+		    && (l < i || lumpinfo[l].handle == lumpinfo[i].handle))
+		    pnames = l;
+	    if (pnames >= 0)
+		R_ReadTexDefs (i, pnames);
+	}
+}
+
+void R_SetEpisodeTextures (int episode)
+{
+    int		i, j, n = 0;
+
+    for (i = 0; i < numtexdefs; i++)
+    {
+	texture_t*	t = texdefs[i].def;
+	int		tex = texdefs[i].tex;
+
+	if (!P_WadCounts (texdefs[i].handle, episode))
+	    continue;
+	for (j = i + 1; j < numtexdefs; j++)
+	    if (texdefs[j].tex == tex && P_WadCounts (texdefs[j].handle, episode))
+		break;
+	if (j < numtexdefs || R_SameTexture (t, textures[tex]))
+	    continue;		// (a later one counts; or it's in use)
+
+	if (texturecomposite[tex])
+	    Z_Free (texturecomposite[tex]);
+	Z_Free (texturecolumnlump[tex]);
+	Z_Free (texturecolumnofs[tex]);
+	textures[tex] = t;
+	texturecolumnlump[tex] = Z_Malloc (t->width*sizeof(**texturecolumnlump), PU_STATIC,0);
+	texturecolumnofs[tex] = Z_Malloc (t->width*sizeof(**texturecolumnofs), PU_STATIC,0);
+	for (j = 1; j*2 <= t->width; j <<= 1)
+	    ;
+	texturewidthmask[tex] = j - 1;
+	textureheight[tex] = t->height << FRACBITS;
+	R_GenerateLookup (tex);
+	n++;
+    }
+    if (n)
+	printf ("R_SetEpisodeTextures: %d texture%s as episode %d has %s\n", n,
+		n == 1 ? "" : "s", episode, n == 1 ? "it" : "them");
+}
 
 
 //

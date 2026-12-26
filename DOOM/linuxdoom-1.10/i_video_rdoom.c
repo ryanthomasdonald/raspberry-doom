@@ -20,6 +20,8 @@
 #include "i_video.h"
 #include "v_video.h"
 #include "d_main.h"
+#include "d_net.h"
+#include "d_lan.h"
 #include "r_interp.h"
 #include "doomdef.h"
 
@@ -197,6 +199,9 @@ void I_StartFrame (void)
     // RDOOM: wait for the previous frame to reach the screen *before*
     // building and drawing this one, so what we draw is as fresh as
     // possible when it is shown (one refresh of latency instead of two).
+    // (In a network game the wait keeps the packets and ticcmds going, as
+    // drawing does: NetUpdate, R_RenderPlayerView.)
+    rv_set_idle (lan_game && uncapped ? NetUpdate : NULL);
     rv_wait_ready ();
 }
 
@@ -219,6 +224,39 @@ static void PostMouse (int dx, int dy)
 // steady `mouse` counts per second, fed in as real time passes (as a
 // real mouse does), for measuring smoothness (RDOOM_VIEWLOG)
 extern int key_up, key_down, key_strafeleft, key_straferight;	// g_game.c
+
+//
+// Tests: RDOOM_TYPE=<tic>,<keys>: from that tic on, a key every other tic
+// (\r Enter, \x1b Escape, as they come)
+//
+static void FakeTyping (void)
+{
+    static const char*	keys;
+    static int		from = -1, last = -2;
+    const char*		e;
+    event_t		ev;
+    int			i;
+
+    if (from < 0)
+    {
+	from = 0;
+	if ((e = getenv ("RDOOM_TYPE")) && (keys = strchr (e, ',')))
+	{
+	    from = atoi (e);
+	    keys++;
+	}
+    }
+    if (!keys || !*keys || gametic < from || gametic < last + 2)
+	return;
+    last = gametic;
+    ev.data1 = (byte)*keys++;
+    ev.data2 = ev.data3 = 0;
+    for (i = 0; i < 2; i++)
+    {
+	ev.type = i ? ev_keyup : ev_keydown;
+	D_PostEvent (&ev);
+    }
+}
 
 static void FakeInput (void)
 {
@@ -287,6 +325,7 @@ void I_StartTic (void)
     if (quit_requested)
 	I_Quit ();
     FakeInput ();
+    FakeTyping ();
 
     while (ri_poll (&in))
     {

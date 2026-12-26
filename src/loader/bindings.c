@@ -45,6 +45,7 @@ void bindings_init(void)
     if (!f)
         return;
     int mb[16];
+    char set[MAXA] = { 0 };
     for (int a = 0; a < dk_nmouse_actions && a < 16; a++)
         mb[a] = dk_mouse_actions[a].dflt;
     while (fgets(line, sizeof(line), f)) {
@@ -53,12 +54,20 @@ void bindings_init(void)
             continue;
         for (int i = 0; i < dk_nactions && i < MAXA; i++)
             if (strcmp(name, dk_actions[i].cfg) == 0)
-                key[i] = v >= 0 && v < 256 ? v : 0;
+                key[i] = v >= 0 && v < 256 ? v : 0, set[i] = 1;
         for (int a = 0; a < dk_nmouse_actions && a < 16; a++)
             if (strcmp(name, dk_mouse_actions[a].cfg) == 0)
                 mb[a] = v;
     }
     fclose(f);
+    /* an action newer than the file (CHAT, v2.0.0): its default key, but
+     * not one the player already uses */
+    for (int i = 0; i < dk_nactions && i < MAXA; i++)
+        for (int j = 0; !set[i] && key[i] && j < dk_nactions && j < MAXA; j++)
+            if (set[j] && key[j] == key[i] && (dk_actions[j].where & dk_actions[i].where)) {
+                key[i] = 0;
+                dirty = 1;
+            }
     for (int b = 0; b < 3; b++)
         button[b] = -1;
     for (int a = 0; a < dk_nmouse_actions && a < 16; a++)

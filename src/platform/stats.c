@@ -366,7 +366,8 @@ static struct {
     /* the panel */
     uint32_t *panel;
     int pw, ph, min_w, dirty, have, nlines;
-    rst_line lines[15];
+    rst_line lines[17];
+    int net, ping_us, resent, resent0;
     rst_line video[RST_MAX_VIDEO];      /* the small lines at the foot */
     int nvideo;
     double game_cpu;            /* DOOM's thread's CPU time at the window's start */
@@ -559,6 +560,15 @@ static void second_done(double now)
         line(i++, "THROTTLE", YELLOW, "EARLIER");
     else
         line(i++, "THROTTLE", WHITE, "OK");
+    if (F.net) {
+        if (F.ping_us < 0)
+            line(i++, "PING", LABEL, "N/A");
+        else
+            line(i++, "PING", F.ping_us > 50000 ? RED : F.ping_us > 15000 ? YELLOW : WHITE,
+                 "%.1f MS", F.ping_us / 1000.0);
+        line(i++, "RESENT", WHITE, "%d/S", (int)((F.resent - F.resent0) / span + 0.5));
+        F.resent0 = F.resent;
+    }
     long temp_mc = S.temp_mc;
     pthread_mutex_unlock(&S.lock);
 
@@ -588,6 +598,13 @@ static void second_done(double now)
     F.win_start = now;
     F.frames = 0;
     F.sum_interval = F.worst = F.logic = F.display = 0;
+}
+
+void rst_set_net(int ping_us, int resent)
+{
+    F.net = 1;
+    F.ping_us = ping_us;
+    F.resent = resent;
 }
 
 void rst_set_video(const rst_line *lines, int n)

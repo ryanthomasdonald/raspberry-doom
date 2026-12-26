@@ -95,6 +95,7 @@ OBJS =					\
 		$(O)/dstrings.o		\
 		$(O)/i_system.o		\
 		$(O)/i_net.o		\
+		$(O)/d_lan.o		\
 		$(O)/tables.o		\
 		$(O)/f_finale.o		\
 		$(O)/f_wipe.o 		\

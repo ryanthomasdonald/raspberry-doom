@@ -100,13 +100,13 @@ feature group; major (X.0.0) = "wow" milestones.
   default; the user's 1920x1200 monitor only needs a re-check of the
   exact 5x6 path when it arrives.
 
-For v2.0.0 (multiplayer): linuxdoom-1.10 still has id's networking
-(`i_net.c`, UDP, `-net` and `-dup`, peer-to-peer lockstep, up to 4
-players); the release image has no network at all (release.fragment),
-so a LAN option needs Ethernet up (static link-local addresses or DHCP),
-a way to find the other Pi, and a menu flow (host / join, deathmatch /
-co-op, WAD and settings agreed between the two boards: lockstep needs
-identical WADs and game options on both).
+v2.0.0's multiplayer: the engine's side is `d_lan.c` (`-lanhost
+<players>`, `-lanjoin <address> <player>`), the lobby `src/loader/lan.c`
+(protocol) and `lobby.c` (screens), the network `/usr/sbin/rdoom-net`.
+Tests without a Pi: `scripts/lan-test.py` (several DOOMs over loopback,
+their worlds compared every tic; packet loss, leaving, a pulled cable) and
+`scripts/lobby-test.py` (menus and DOOMs together); both in host-regress.
+First played on two Pis on 2026-12-25 (Pi 4 hosting, direct cable).
 
 **How releases work** (since v1.0.0): merge to `main`, check out the
 merge commit with a local tag, `scripts/release.sh vX.Y.Z` (refuses a

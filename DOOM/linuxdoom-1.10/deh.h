@@ -22,6 +22,12 @@ void	DEH_Init (void);
 // the tables for this episode (from G_DoLoadLevel)
 void	DEH_SetEpisode (int episode);
 
+// the rules the patches need in this episode (0: what applies everywhere)
+int	DEH_Rules (int episode);
+
+// the episodes (a bit each) of a WAD that only adds some, else 0
+int	DEH_WadScope (int handle);
+
 // a printed string, replaced if a patch replaced it
 char*	DEH_String (const char *s);
 
