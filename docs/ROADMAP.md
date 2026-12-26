@@ -649,6 +649,10 @@ buffer, 60 FPS, PING 0.2 MS, RESENT 0/S; the other Pi left with the host.
   move sound for each one at once (louder). DOOM's own menu did the same
   at the spacers under its sliders (Options, Sound Volume).
 
+**Review before the merge** (2026-12-26): the whole diff read; nothing to
+fix. The engine's packets fuzzed again since the ping went in (161,000
+bad but signed packets, both sides, ASan/UBSan: clean).
+
 **Add-on episodes keep to themselves** (2026-12-25; the user saw it:
 imps' fireballs in E1M1 looked different with SIGIL + SIGIL II loaded).
 A WAD that only adds episodes (5 and up) now changes only those:
