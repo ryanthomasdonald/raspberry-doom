@@ -56,6 +56,7 @@ int    rst_level (void)			{ return 0; }
 void   rst_loading (void)		{}
 void   rst_add_logic (double s)		{}
 void   rst_add_display (double s)	{}
+void   rst_set_net (int us, int n)	{}
 int    rst_simple_lines (const char** lines) { return 0; }
 
 double rst_now (void)

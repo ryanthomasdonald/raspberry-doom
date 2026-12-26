@@ -374,6 +374,21 @@ static art_pic make_b(const art_pic *P, const art_pic *D, int cut, int mirror)
     return b;
 }
 
+/* The tall F: DOOM's menus only have a small one ("Off"). E down to just
+ * under its middle bar, then its stem alone, with the foot of P's. */
+static art_pic make_f(const art_pic *E, const art_pic *P)
+{
+    int cut = E->h * 10 / 15, stem = 0;
+    while (stem < P->w && P->px[(P->h - 1) * P->w + stem] >= 0)
+        stem++;
+    art_pic f = copy_pic(E);
+    for (int y = cut; y < f.h; y++)
+        for (int x = 0; x < f.w; x++)
+            f.px[y * f.w + x] = x >= stem ? -1
+                : y < f.h - 2 ? E->px[(cut - 1) * E->w + x] : P->px[y * P->w + x];
+    return f;
+}
+
 /* ---------------------------------------------------------------- load */
 
 int art_load(art_set *a, const wad_file *w)
@@ -436,6 +451,12 @@ int art_load(art_set *a, const wad_file *w)
         a->big['B'] = make_b(&a->big['P'], &a->big['D'], a->big['D'].h * 8 / 15, 0);
     if (!a->small['B'].px && a->small['P'].px && a->small['D'].px)
         a->small['B'] = make_b(&a->small['P'], &a->small['D'], a->small['D'].h * 7 / 12, 1);
+    const art_pic *E = &a->big['E'], *P = &a->big['P'];
+    if (a->big['F'].h <= a->body && E->px && P->px && E->h > a->body && E->h == P->h) {
+        art_pic f = make_f(E, P);
+        pic_free(&a->big['F']);
+        a->big['F'] = f;
+    }
     for (int c = 0; c < 128; c++)
         for (int i = 0; i < cands[c].n; i++)
             pic_free(&cands[c].g[i]);

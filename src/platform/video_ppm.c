@@ -123,7 +123,14 @@ static long long now_ns(void)
 }
 
 /* Sleep until the next simulated vertical blank (RDOOM_FAKE_VSYNC_HZ). */
-static void wait_vblank(void)
+static void (*idle_fn)(void);    /* (rv_set_idle) */
+
+void rv_set_idle(void (*fn)(void))
+{
+    idle_fn = fn;
+}
+
+static void wait_vblank_idle(void (*idle)(void))
 {
     if (P.vsync_hz <= 0)
         return;
@@ -132,16 +139,29 @@ static void wait_vblank(void)
         P.next_vblank_ns = t + period;
     struct timespec ts = { P.next_vblank_ns / 1000000000LL,
                            P.next_vblank_ns % 1000000000LL };
+    while (idle && now_ns() < P.next_vblank_ns - 1000000) {
+        struct timespec ms = { 0, 1000000 };
+        nanosleep(&ms, NULL);
+        idle();
+    }
     clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL);
     P.next_vblank_ns += period;
 }
 
+static void wait_vblank(void)
+{
+    wait_vblank_idle(NULL);
+}
+
 void rv_wait_ready(void)
 {
-    if (P.buffered)
-        return;         /* the presenter waits for the "screen" */
+    if (P.buffered) {   /* the presenter waits for the "screen" */
+        if (idle_fn)
+            pq_drain_idle(idle_fn);
+        return;
+    }
     if (!P.waited) {
-        wait_vblank();
+        wait_vblank_idle(idle_fn);
         P.waited = 1;
     }
 }

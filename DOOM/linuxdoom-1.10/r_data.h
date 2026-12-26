@@ -40,6 +40,9 @@ R_GetColumn
 
 // I/O, setting up the stuff.
 void R_InitData (void);
+
+// RDOOM: the textures as this episode has them (G_DoLoadLevel)
+void R_SetEpisodeTextures (int episode);
 void R_PrecacheLevel (void);
 
 

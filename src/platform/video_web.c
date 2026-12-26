@@ -289,6 +289,7 @@ void rdoom_web_pause(int paused)
 
 void rv_present32(const uint32_t *src) { (void)src; }
 void rv_wait_ready(void) {}
+void rv_set_idle(void (*fn)(void)) { (void)fn; }     /* (no network games here) */
 void rv_shutdown(void) { ok = 0; }
 void rv_set_overlay(const uint32_t *ov, int w, int h) { (void)ov; (void)w; (void)h; }
 

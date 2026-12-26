@@ -19,12 +19,16 @@ soundfont for the music. No X11, Wayland or SDL.
 
 <table>
 <tr>
-<td><img src="https://github.com/user-attachments/assets/4923c341-c804-44f8-99d0-dae8885c144a" alt="Deus Vult MAP05's giant room in high detail" width="100%"></td>
-<td><img src="https://github.com/user-attachments/assets/9047fe4b-ef40-4753-ba2b-fa97f09d4db8" alt="Ancient Aliens" width="100%"></td>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/a9799bd6-0384-45d8-8a6e-5a10850d0617" alt="A four-player deathmatch in E1M1: Indigo, Brown and Red against Green" width="100%"><br><sub>Four-player deathmatch over a network cable (v2.0.0)</sub></td>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/e90aa8e7-6d79-41d0-ab2d-526b873c756a" alt="The multiplayer lobby with four players ready" width="100%"><br><sub>The lobby: everyone ready</sub></td>
 </tr>
 <tr>
-<td><img src="https://github.com/user-attachments/assets/5ab3c4bf-d400-4fe2-9ed6-8466d4a7c447" alt="The boot menu's WADs list" width="100%"></td>
-<td><img src="https://github.com/user-attachments/assets/613af5a1-6bc0-4aa6-9292-62071e935f20" alt="Six episodes: The Ultimate DOOM and both SIGILs" width="100%"></td>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/f75e3870-373c-4e1a-ba6e-3bcaf4e8a17a" alt="Eviternity II" width="100%"><br><sub>Eviternity II (MBF21)</sub></td>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/4923c341-c804-44f8-99d0-dae8885c144a" alt="Deus Vult MAP05's giant room in high detail" width="100%"><br><sub>Deus Vult MAP05's giant room, in high detail</sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/807192f6-db92-4518-b622-b32ec441a1f1" alt="The boot menu's WADs list" width="100%"><br><sub>The boot menu: your whole game shelf</sub></td>
+<td align="center" width="50%"><img src="https://github.com/user-attachments/assets/d53e976f-3972-4018-92bf-ae5b1896367c" alt="The episode menu with six episodes: The Ultimate DOOM, SIGIL and SIGIL II" width="100%"><br><sub>The Ultimate DOOM with both SIGILs: six episodes</sub></td>
 </tr>
 </table>
 
@@ -42,10 +46,13 @@ soundfont for the music. No X11, Wayland or SDL.
   SIGIL and SIGIL II as episodes 5 and 6, and community add-ons dropped in
   as folders: Boom, MBF and MBF21 maps, UMAPINFO, DEHACKED, huge maps.
 * **Huge maps at speed.** Sight tables built from the menu, or on your Mac,
-  PC or Linux box with `rdoom-sight`.
+  PC or Linux box with
+  [`rdoom-sight`](#sight-tables-on-a-computer-rdoom-sight).
 * **Your files stay yours.** Games, saves and settings live on their own
   drive on the card, `RDOOMDATA`, kept when you write a newer image.
-* **Coming in v2.0.0:** LAN multiplayer between Pis.
+* **Multiplayer.** Up to four Pis on a network cable: host or join a
+  deathmatch or co-op game from the boot menu, nothing to set up. See
+  [Multiplayer](#multiplayer).
 
 ## Quick start
 
@@ -83,8 +90,9 @@ TV with speakers, or a USB sound card.
    into `RDOOMDATA`'s `SoundFonts` folder; a Roland SC-55 soundfont sounds
    like the original. A small free one is built in.
 6. **Play**: put the card in the Pi, connect everything, power on. The
-   menu appears in a few seconds: **WADs** lists your games, **Options**
-   has video, audio and control settings.
+   menu appears in a few seconds: **WADs** lists your games,
+   **Multiplayer** plays with other Pis, **Options** has video, audio and
+   control settings.
 
 When you're done, just pull the plug: nothing is lost (see
 "SD card layout"). Each game keeps its own six save slots. Controls are a
@@ -100,8 +108,8 @@ bottom line credits this project and shows the version (`VERSION 1.0.0`;
 development builds show `BUILD <commit>`), and a pixel-art raspberry
 badge takes the place of id's logo; both are drawn by the menu itself:
 
-* **Multiplayer**: LAN play between Pis is coming in v2.0.0; for now the
-  item shows a "coming in v2.0.0" page.
+* **Multiplayer** (since v2.0.0): host or find a game on the local
+  network; see [Multiplayer](#multiplayer).
 * **WADs** lists every `.wad` in `RDOOMDATA`'s `WADs` folder (and the
   built-in shareware), and every add-on folder in it (see [Add-ons](#add-ons)); Enter starts DOOM with
   it and every current setting. Quitting DOOM returns to the menu, with
@@ -134,7 +142,9 @@ badge takes the place of id's logo; both are drawn by the menu itself:
     below). Under the options, a box explains the one the cursor is on
   * **Audio**: music on/off, soundfont (Auto or any `.sf2` in
     `SoundFonts/`), music level (remembered for each soundfont, as they
-    differ a lot in loudness: a new one starts at 0 dB), reverb on/off,
+    differ a lot in loudness: a new one starts at 0 dB, the built-in
+    TimGM6mb at -4 dB, as loud as the SC-55 the balance was tuned with),
+    reverb on/off,
     reverb amount
   * **Controls**: always run, mouse novert, mouse speed (x1 / x2 / x4),
     then every action's key: select it, press Enter, then the new key
@@ -157,6 +167,41 @@ restarts the launcher). On a development image the same login is
 available on the serial console (Pi 5: debug UART connector; Pi 4: GPIO
 14/15; 115200 baud) and over SSH (Ethernet, DHCP). Logs: `/tmp/rdoom.log`
 (DOOM) and `/tmp/rdoom-loader.log`.
+
+### Multiplayer
+
+Two to four Raspberry Pis (4 or 5, in any mix), each with its own screen,
+keyboard and mouse, all on the **same version** of Raspberry DOOM.
+
+**Connect them** with network cables: two Pis with one ordinary cable from
+one to the other, or two to four through a router or switch. There's
+nothing to configure. (Ethernet only, no Wi-Fi. The network is on only
+while you're in Multiplayer.)
+
+**On one Pi, the host:** Multiplayer > **Host Game**, pick a game, choose
+the settings (co-op, deathmatch or deathmatch 2.0; skill, start map,
+monsters, frag and time limits), then **Open the lobby**.
+
+**On the others:** Multiplayer > **Find Game**, choose the host's game,
+and press Enter when you're ready. Once everyone is, the host picks
+**Start the game**. When it's over, everyone returns to the lobby for
+another round.
+
+* **Everyone needs the same games.** The lobby compares the WADs
+  themselves, not their names. If yours is missing or different it names
+  the file: copy the host's into your `WADs` folder. The shareware episode
+  is on every card, so it always works, and all nine of its maps play
+  deathmatch too.
+* **Frame rate**: each player can use their own (Smooth or Classic, the
+  play is identical), or the host sets one for everyone.
+* **Chat**: T opens it, Enter sends. With three or four players, G, I, B or
+  R instead writes to Green, Indigo, Brown or Red only, unless you've given
+  that key another job. The chat key is on the Controls page.
+* **Leaving**: a player who quits, or whose cable is pulled, drops out and
+  the others play on. If the **host** leaves, the game ends for everyone.
+* **Saving** is off in network games.
+* Verbose stats show `PING` and `RESENT` (packets sent again a second);
+  a cable gives well under 1 ms, and 0.
 
 ### Add-ons
 
@@ -186,7 +231,8 @@ episode, `SIGIL_II_V1_0.WAD` a sixth, each with its own menu entry, level
 names, music, sky, intermission screens, par times, story and ending (from
 their UMAPINFO). With both on the card, **DOOM + SIGIL + SIGIL II** plays
 them as one game with six episodes. SIGIL II's tougher Spider Mastermind
-is its own: the base game's episodes play as they always have.
+is its own: the base game's episodes play as they always have. (Since
+v2.0.0 the rules and wall textures an episode add-on brings are too.)
 `SIGIL_COMPAT.WAD` (which replaces episode 3) works too.
 
 **What plays**: add-ons made for DOOM, DOOM II, "limit-removing" ports
@@ -237,8 +283,14 @@ Building a big add-on's sight tables (see **WADs** above) takes a Pi
 hours. `rdoom-sight` builds the very same tables on a Mac (macOS 12 or
 later, Apple Silicon or Intel), a Linux PC or (since v1.9.0) a Windows PC
 (Windows 10 or later, 64-bit), many times faster, straight onto the SD
-card. Download it from the release (`rdoom-sight-macos.zip`,
-`rdoom-sight-linux-x86_64.tar.gz` or `rdoom-sight-windows.zip`), then:
+card.
+
+**Download** (always the newest release):
+[Windows](https://github.com/ryanthomasdonald/raspberry-doom/releases/latest/download/rdoom-sight-windows.zip) ·
+[macOS](https://github.com/ryanthomasdonald/raspberry-doom/releases/latest/download/rdoom-sight-macos.zip) ·
+[Linux](https://github.com/ryanthomasdonald/raspberry-doom/releases/latest/download/rdoom-sight-linux-x86_64.tar.gz)
+
+Unpack it, then:
 
 1. Put the SD card in the computer.
 2. Run `rdoom-sight` (on a Mac, double-click it; the first time, macOS
@@ -275,6 +327,7 @@ horizontal only ("novert"; see `RDOOM_NOVERT`).
 | Weapons | `1`–`7` (`8`: chainsaw) |
 | View size | `-` / `=` (starts full width above the status bar) |
 | Automap | `Tab`; in it `-` / `=` zoom, `0` whole level, `F` follow, `G` grid, `M` / `C` marks, arrows pan |
+| Chat (network games) | `T` |
 | Menu | `Esc` |
 
 Every one of these can be changed on the boot menu's **Controls** page
@@ -464,6 +517,13 @@ in the source. In short:
   evdev); the external sound server is replaced by an in-process mixer
   (ALSA) and the never-released DMX music code by a MUS sequencer driving
   FluidSynth
+* **Network games** (v2.0.0, `d_lan.c`): DOOM's lockstep on a new
+  transport (UDP 5029) in place of id's `-net`: the host puts complete
+  tics together from everyone's input and sends them out; clocks are kept
+  in step, lost packets sent again, and a checksum with every tic (the
+  players, the random numbers) catches games that drift apart. The lobby (`src/loader/lan.c`,
+  `lobby.c`) finds games by broadcast (UDP 5030); `rdoom-net` gives each
+  Pi a link-local address
 ### Repository layout
 
 ```
@@ -536,8 +596,8 @@ RDOOM_RELEASE=1 scripts/build.sh
 
 The release image (`output-pi4-release/images/sdcard.img`; with
 `RDOOM_BOARD=pi5`, `output-pi5-release/`) adds
-`buildroot/configs/release.fragment`: no login anywhere, no network or SSH,
-no debugging tools. It runs DOOM and nothing else.
+`buildroot/configs/release.fragment`: no login anywhere, no SSH, no
+network outside Multiplayer, no debugging tools. It runs DOOM and nothing else.
 
 `scripts/release.sh v1.0.0` (on a clean checkout of the tag) builds what a
 GitHub release publishes, in `dist/`, and `RDOOM_BOARD=pi5
@@ -735,7 +795,8 @@ frames bit-identical to the x86-64 build.
 15. **v1.9.0**: MBF and MBF21 support; MP3 and OGG music; the whole SD
     card (`RDOOMDATA`, kept when the image is re-written); rdoom-sight for
     Windows; far-off scenery in huge maps drawn right.
-16. **v2.0.0**: LAN multiplayer between Pis.
+16. **v2.0.0**: LAN multiplayer: two to four Pis over a cable or switch,
+    co-op and deathmatch, with a lobby in the boot menu.
 
 Alongside: a build for web browsers (WebAssembly). Later: gamepad
 support; two keys per action; the Touch Display 2 on the Pi 5; DOOM: The

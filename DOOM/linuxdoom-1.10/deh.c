@@ -168,13 +168,28 @@ static void DEH_DefaultArgs (void)
 int		deh_monsters_infight = -1;
 
 // RDOOM: the rules the patches need: 11 for MBF's features, 21 for
-// MBF21's (p_boom.c's P_DetectBoom; 0 neither)
-int		deh_rules;
+// MBF21's (p_boom.c's P_DetectBoom; 0 neither). An episode-only patch's
+// count in its episodes only.
+static int	deh_rules;
+static int	deh_eprules[32];
+static int	deh_scope;		// of the patch being read
 
 static void DEH_Needs (int rules)
 {
-    if (rules > deh_rules)
+    int		i;
+
+    if (!deh_scope && rules > deh_rules)
 	deh_rules = rules;
+    for (i = 0; i < 32; i++)
+	if ((deh_scope >> i & 1) && rules > deh_eprules[i])
+	    deh_eprules[i] = rules;
+}
+
+int DEH_Rules (int episode)
+{
+    int		own = episode > 0 && episode < 32 ? deh_eprules[episode] : 0;
+
+    return own > deh_rules ? own : deh_rules;
 }
 
 static int DEH_ActionRules (int i)
@@ -638,6 +653,7 @@ void DEH_Parse (const char *text, int len, const char *source, int scope)
     int		unknown_strings = 0;
     char	first_unknown[32] = "";
 
+    deh_scope = scope;
     while (DEH_Line (&r, line, sizeof(line)))
     {
 	char *s = DEH_Trim (line);
@@ -1024,7 +1040,7 @@ static void DEH_Apply (const char *text, int len, const char *source, int scope)
 
 // The episodes a WAD adds, if it only adds episodes to The Ultimate Doom
 // (all its maps in episodes 5 and up), else 0
-static int DEH_WadScope (int handle)
+int DEH_WadScope (int handle)
 {
     int		i, mask = 0;
 

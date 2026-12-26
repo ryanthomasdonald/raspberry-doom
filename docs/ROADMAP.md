@@ -472,6 +472,8 @@ Not yet (later releases):
 
 ## v2.0.0: LAN multiplayer
 
+**Released 2026-12-26** (`2986ba4`, #20), Pi 4 and Pi 5.
+
 **Goal**: two Pis connected by Ethernet (to each other or through a
 switch/router) play DOOM together: deathmatch or co-op, chosen in the
 menu, no typing.
@@ -496,6 +498,7 @@ to agree, then starts DOOM on each with matching arguments. Planned flow:
 Note from v1.5.0's review: the Controls page lets any letter be bound,
 including DOOM's netgame chat key (T) and cheat letters; in v2.0.0 make
 the chat key a setting too (or reserve it) so a binding can't open chat.
+(Done: see "In the game" below.)
 
 **Work**
 1. *Networking on the image*: the release image has no network today.
@@ -526,10 +529,74 @@ the chat key a setting too (or reserve it) so a binding can't open chat.
    board (rendering isn't shared); stats overlay shows ping and
    retransmits.
 
+**Done so far**
+
+*The engine's network play* (work item 2, `d_lan.c`): id's driver
+replaced, its rules kept. Lockstep as ever, but the host (player 1)
+collects everyone's ticcmds for a tic and sends out the complete set;
+all play exactly the sets, who's in the game included, so a player
+leaves at the same tic everywhere (id's peers each decided for
+themselves, and with 3 or 4 players the worlds could part). The host
+leaving ends the game: everyone goes back to the lobby, with a message.
+- `-lanhost <players>` / `-lanjoin <address> <player>`, `-lanport`,
+  `-lansession`: what the lobby will start DOOM with. The host's skill,
+  map, mode and options go to everyone (all episodes: id's start packet
+  had two bits for it); different WADs or rules are refused.
+- Packets checked (length, checksum, session) before use; everything not
+  acknowledged goes in each, so a lost one costs milliseconds. Fuzzed
+  under ASan: 225,000 bad packets, no complaint.
+- A client's clock runs just far enough ahead of the host's for its
+  ticcmds to arrive in time, and the wait for the screen keeps the
+  network going (`rv_set_idle`): its view is drawn ~4 ms behind (32 ms
+  before that).
+- A word five times a second from a thread, so a big map loading isn't
+  taken for a pulled cable: 5 s of silence and the player is out.
+- 16 bits of the whole world with every ticcmd: out of step is noticed
+  within 12 tics and the game ends, saying so.
+- Found by the tests: respawning at a deathmatch start facing 180
+  degrees or more read outside the sine tables (1993; a crash on 64-bit).
+- Tests: `scripts/lan-test.py` (2 to 4 players, Smooth and Classic mixed,
+  10% loss with delays, leaving, a dead cable, the host gone, a late
+  start), the world compared every tic; soaks of a timed 4-player
+  deathmatch and Eviternity II co-op; the Pi's ARM build (under qemu)
+  and the PC's in one game: the same world.
+
+*The lobby* (work items 3 to 5, `src/loader/lan.c` the talking,
+`lobby.c` the screens): Multiplayer > Host Game (a WAD, its settings,
+the lobby) or Find Game (the games heard; "Join" can't be written: DOOM's
+menu lettering has no J).
+- The host calls its game out once a second; a player says who and how it
+  is, the host answers with the whole lobby, both several times a second.
+  Nothing is said only once, so lost packets don't matter. UDP 5030 (the
+  call) and one port of the system's choosing; DOOM's own is 5029.
+- Everything is matched by what's in the file (size and a 64-bit
+  signature; over 32 MB, samples of it), whatever its name: IWAD, add-on,
+  its fix WADs, its DeHackEd patch. "YOU DON'T HAVE X" and "YOUR X ISN'T
+  THE SAME AS THE HOST'S" say which. Another Raspberry DOOM version is
+  refused.
+- Maps offered are those with places for the players (two co-op starts,
+  four deathmatch starts).
+- After the game everyone is back in the same lobby, the reason on
+  screen; the settings are kept, the host can change them or the WAD.
+  Changing anything makes everyone unready.
+- Each match has its own number, so nothing late from the last one can
+  touch the next.
+
+*The network* (work item 1, `/usr/sbin/rdoom-net`): up on entering
+Multiplayer, down on leaving it; a link-local address always (BusyBox
+`zcip`), the router's too when there is one; no route out, no DNS.
+
+- Tests: `scripts/lobby-test.py` (menus with scripted keys and real
+  DOOMs: agree, play, back, play again; 2 and 4 players; the refusals).
+  The launcher, network script and BusyBox tried in network namespaces,
+  on a virtual cable and on a switch with a DHCP server. The lobby fuzzed
+  under ASan.
+
 **Decided**: up to 4 players (DOOM's maximum). v2.0.0 does the simplest
 safe network setup (Ethernet up only for multiplayer); player names and
 network options come in a later "multiplayer improvements" minor release
-after v2.0.0.
+after v2.0.0. So does the host handing the game over when it leaves
+with others still playing (user, 2026-12-22): in v2.0.0 that ends it.
 
 **Decided** (fairness): three lobby styles, the host's choice: *Free*
 (each player picks Classic or Smooth), *All Classic*, *All Smooth*. The
@@ -552,6 +619,91 @@ netem` on the host); a full match on two Pis.
 **Done when**: two Pis find each other, start a deathmatch and a co-op
 game from the menu, play a full level without desync, and both get back
 to the menu cleanly when one quits or the cable is pulled.
+
+**In the game** (done 2026-12-22):
+- "BROWN LEFT THE GAME" with chat's sound, whatever "messages" is set to;
+  "WAITING FOR INDIGO" once a wait passes 0.7 s, on every machine; the
+  same on a black screen while the others load, where Escape leaves (the
+  others are told).
+- CHAT on the Controls page (`key_chat`, T). With 3 or 4 players DOOM
+  also opens chat to one player with their colour's letter (G, I, B, R):
+  not when that key plays the game. An older .doomrc that already uses T
+  keeps it, and CHAT starts unbound.
+- Verbose stats: PING (there and back; the host's: its slowest player's)
+  and RESENT, packets sent again a second.
+- No saving in a network game: id's saved on every machine at once, over
+  whatever each player had in that slot, and it can't be loaded back.
+- id's chat bugs: `if (french)` was always true (a constant), so W typed
+  Z and a comma a semicolon, and finishing a co-op level would have
+  stopped DOOM (it asked for WIOBJ, artwork only the French WAD has);
+  Escape in chat also opened the menu; a message given up half way stuck
+  to the front of the next one on the other machines.
+
+**First match on two Pis** (2026-12-25, the user's Pi 4 hosting, direct
+cable): worked first time. Pi 4: High detail at 1920x1200 without the
+buffer, 60 FPS, PING 0.2 MS, RESENT 0/S; the other Pi left with the host.
+- A slowdown in the first second or two of a match: not in the stats, nor
+  in host tests; left alone (the user's call).
+- Second test (2026-12-25): the cable pulled (the other Pi left cleanly)
+  and co-op level changes: both fine.
+- The menus' tall F ("Find Game"): made from id's E and P (`make_f`).
+- **Fixed**: moving past greyed-out rows on the setup page played the
+  move sound for each one at once (louder). DOOM's own menu did the same
+  at the spacers under its sliders (Options, Sound Volume).
+
+**Review before the merge** (2026-12-26): the whole diff read; nothing to
+fix. The engine's packets fuzzed again since the ping went in (161,000
+bad but signed packets, both sides, ASan/UBSan: clean).
+
+**Add-on episodes keep to themselves** (2026-12-25; the user saw it:
+imps' fireballs in E1M1 looked different with SIGIL + SIGIL II loaded).
+A WAD that only adds episodes (5 and up) now changes only those:
+- Rules, worked out per episode (`P_DetectBoom`, `P_UseGameRules`).
+  v1.9.0 took any OPTIONS lump as asking for MBF's rules, for the whole
+  game; SIGIL II's says only `comp_dropoff 1` (tells MBF ports to keep to
+  the original there). So with it loaded, every episode had MBF's
+  see-through fireballs, puffs and fog, monster behaviour and physics.
+  An OPTIONS lump alone now counts only if it changes one of MBF's own
+  options. SIGIL II itself plays by the original rules too.
+- Textures (`R_SetEpisodeTextures`). SIGIL II makes BIGDOOR1, BIGDOOR6,
+  BIGDOOR7 and GRAYPOIS taller for its maps; about 80 walls in episodes 1
+  to 4 were drawn shifted (UAC doors without their tops).
+- DEHACKED already was (v1.6.0). Its ANIMATED and SWITCHES tables match
+  the original's but for its own additions.
+- Left alone: pictures and music an add-on replaces under the original's
+  names (both SIGILs: title, credits, help, demos, D_INTRO, D_INTER).
+- `tools/episode6/leaktest.py` and host-regress: E1M1 plays and looks the
+  same, tic by tic, with an add-on that asks for all of it.
+
+Loose ends tied up on the way (v2.0.0 is the major version: the user's
+call to gather the deep technical fixes here):
+
+- **Done** (from the web build, approved by ear there by the user): the
+  bundled TimGM6mb balanced against the SC-55 v1.2b the game was tuned
+  with (`src/platform/sflevel.h`). Its music level starts at -4 dB (the
+  boot menu shows it; a level already chosen is kept; rdoom.env's
+  RDOOM_MUSIC_GAIN ships empty): song by song the two differ either way
+  (-7 to +10 LU over Ultimate DOOM's 32 songs, musrender), but its
+  loudest passages ran 3.6 dB above the SC-55's. And its reverb: the
+  SC-55 builds a 50% send into nearly every instrument, TimGM6mb ~9%, so
+  for it the CC 91 reverb modulator reaches 150% (~56% at CC 40, as the
+  SC-55). Loudest passages after both: -8.8 LUFS against -8.7. An
+  upgraded card kept the old 0 dB (every version had written it down as if
+  chosen; the user heard it): raised to the new default once, by a mark in
+  soundfont-levels.txt.
+- **Done**: rdoom-sight's release downloads. v1.9.0 got none: GitHub
+  found no Apple Silicon runner for the macOS job ("not acquired",
+  cancelled after 15 minutes), and the one step that attached all three
+  needed every platform. Now each platform attaches its own as soon as
+  it's built and checked; macOS builds on Apple Silicon and Intel
+  runners at once (the same universal program; the first attaches it);
+  "Run workflow" with a tag builds that release's code and attaches its
+  downloads (v1.9.0's were added that way). Actions moved to their
+  Node 24 versions (the "Node.js 20 is deprecated" warnings).
+- **Done**: `scripts/release.sh` rebuilds dosfstools from scratch and
+  refuses an image without mkfs.fat, fsck.fat, rdoom-datapart, rdoom-data
+  or rdoom (v1.9.0's first release build lacked mkfs.fat: its build
+  folder predated the defconfig change; caught before shipping).
 
 ---
 
@@ -942,6 +1094,12 @@ The six episodes (Ultimate DOOM and both Sigils): only the shareware's
 can be in the package; a visitor's own doom.wad and Sigils are picked
 from their computer, kept in the browser (IndexedDB), never uploaded.
 
+**v2.0.0 brought in** (2026-12-26): main merged into `web-v1.0.0-mvp`. The
+fixes come with the engine (add-on episodes' rules and textures, menu
+sounds); network games are compiled out (`d_lan.c`'s stubs). Checked in
+Chromium: demo1's world as the native build's, SIGIL II's rules and
+textures, music, a save across a reload, quitting.
+
 **How**: Emscripten; a "web" backend for src/platform beside the
 DRM/ALSA/evdev ones, the engine as it is; no SDL, no emulator, no
 threads (SharedArrayBuffer needs headers the site's host can't give),
@@ -977,8 +1135,8 @@ no Asyncify.
    the SC-55 builds a 50% send into nearly every instrument, TimGM6mb ~9%,
    so it sounded much drier; for it CC 91 now reaches 150% (a default
    modulator: ~56% at CC 40, like the SC-55). Loudest passages after
-   both: -8.8 LUFS against the SC-55's -8.7. For the Pi in v2.0.0 once
-   the user approves it by ear in the browser: no SharedArrayBuffer, so an AudioWorklet can't call ra_mix
+   both: -8.8 LUFS against the SC-55's -8.7. In the Pi's
+   v2.0.0 too. No SharedArrayBuffer, so an AudioWorklet can't call ra_mix
    itself: the frame mixes a little ahead and posts blocks to it (some
    50-80 ms of latency). Started by the first click. Music: OPL (an OPL
    emulator and the WAD's GENMIDI: tiny, the DOS game's sound) by
@@ -1043,7 +1201,9 @@ committed).
 
 ## Every release
 
-1. Feature branch from `main`; work; unit tests and
+1. Feature branch from `main`, named for the version and its goal
+   (`v2.0.0-multiplayer`: the user's call, so the Branches page reads
+   at a glance; the user deletes merged branches by hand); work; unit tests and
    `scripts/host-regress.sh --full` green; checked on the Pi by the
    user.
 2. A fine-toothed review before merging (the user's preference).

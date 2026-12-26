@@ -71,6 +71,7 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 
 
 
+#include "d_lan.h"
 #include "g_game.h"
 #include "umapinfo.h"	// RDOOM
 #include "p_boom.h"	// RDOOM: Boom demos
@@ -193,6 +194,7 @@ int		key_map_toggle, key_map_zoomin, key_map_zoomout, key_map_maxzoom;
 int		key_map_follow, key_map_grid, key_map_mark, key_map_clearmark;
 int		key_map_up, key_map_down, key_map_left, key_map_right;
 int		key_screen_smaller, key_screen_larger;
+int		key_chat;
  
 int             joybfire; 
 int             joybstrafe; 
@@ -647,6 +649,11 @@ void G_DoLoadLevel (void)
     rst_loading ();	// RDOOM: stats: the next frame carries the load
     // RDOOM: an episode-only add-on's DEHACKED changes, or the base game's
     DEH_SetEpisode (gamemode == commercial ? 0 : gameepisode);
+    R_SetEpisodeTextures (gamemode == commercial ? 0 : gameepisode);
+    // (and its rules: UMAPINFO can lead from one episode into another)
+    i = gamemode == commercial ? 0 : gameepisode;
+    if (!demoplayback && P_GameRules (i) != game_boom)
+	P_UseGameRules (i);
 
     // Set the sky map.
     // First thing, we have a dummy sky texture name,
@@ -829,6 +836,7 @@ boolean G_Responder (event_t* ev)
 //
 void G_Ticker (void) 
 { 
+    short	check = 0;
     int		i;
     int		buf; 
     ticcmd_t*	cmd;
@@ -879,6 +887,9 @@ void G_Ticker (void)
     // get commands, check consistancy,
     // and build new consistancy check
     buf = (gametic/ticdup)%BACKUPTICS; 
+    // RDOOM: in a network game, the world so far in 16 bits (d_lan.c)
+    if (lan_game)
+	check = LAN_Check ();
  
     for (i=0 ; i<MAXPLAYERS ; i++)
     {
@@ -908,10 +919,15 @@ void G_Ticker (void)
 		if (gametic > BACKUPTICS 
 		    && consistancy[i][buf] != cmd->consistancy) 
 		{ 
+		    if (lan_game)
+			LAN_OutOfStep (i, gametic);
+		    else
 		    I_Error ("consistency failure (%i should be %i)",
 			     cmd->consistancy, consistancy[i][buf]); 
 		} 
-		if (players[i].mo) 
+		if (lan_game)
+		    consistancy[i][buf] = check;
+		else if (players[i].mo) 
 		    consistancy[i][buf] = players[i].mo->x; 
 		else 
 		    consistancy[i][buf] = rndindex; 
@@ -937,6 +953,8 @@ void G_Ticker (void)
 		    break; 
 					 
 		  case BTS_SAVEGAME: 
+		    if (lan_game)
+			break;	// (m_menu.c, M_NoNetSave)
 		    if (!savedescription[0]) 
 			strcpy (savedescription, "NET GAME"); 
 		    savegameslot =  
@@ -1080,8 +1098,10 @@ G_CheckSpot
     if (!players[playernum].mo)
     {
 	// first spawn of level, before corpses
+	// (RDOOM: not those who left the game: theirs is long freed)
 	for (i=0 ; i<playernum ; i++)
-	    if (players[i].mo->x == mthing->x << FRACBITS
+	    if (playeringame[i] && players[i].mo
+		&& players[i].mo->x == mthing->x << FRACBITS
 		&& players[i].mo->y == mthing->y << FRACBITS)
 		return false;	
 	return true;
@@ -1101,7 +1121,11 @@ G_CheckSpot
 	
     // spawn a teleport fog 
     ss = R_PointInSubsector (x,y); 
-    an = ( ANG45 * (mthing->angle/45) ) >> ANGLETOFINESHIFT; 
+    // RDOOM: unsigned. The product was a signed int: facing 180 degrees or
+    // more it went negative, and the fog's place was read from outside the
+    // tables (1993: some other memory; today: a crash). Demos don't mind
+    // where the fog is.
+    an = ( (unsigned)ANG45 * (mthing->angle/45) ) >> ANGLETOFINESHIFT; 
  
     mo = P_SpawnMobj (x+20*finecosine[an], y+20*finesine[an] 
 		      , ss->sector->floorheight 
@@ -1788,9 +1812,7 @@ G_InitNew
 	G_SetBoomCompatibility (demo_rules);
     else
     {
-	G_SetBoomCompatibility (game_boom);
-	P_BoomDefaultOptions ();
-	P_ReadOptionsLump ();	// RDOOM: MBF's OPTIONS lump
+	P_UseGameRules (gamemode == commercial ? 0 : episode);
 	boom_demo = 0;
 	rngseed = 1993;
     }
@@ -1923,7 +1945,7 @@ void G_RecordDemo (char* name)
     // RDOOM: a recording is written in the original format, which plays
     // back by the original rules: a game played by Boom's isn't recorded
     // (writing Boom's own format may come later)
-    if (game_boom)
+    if (P_GameRules (gamemode == commercial ? 0 : startepisode))
     {
 	fprintf (stderr, "G_RecordDemo: this game is played by Boom's rules; "
 		 "recording them isn't supported yet (not recording)\n");
@@ -2137,9 +2159,7 @@ boolean G_CheckDemoStatus (void)
 	demoplayback = false; 
 	// RDOOM: a demo had its own rules (and Boom's seed): the game's again
 	boom_demo = 0;
-	G_SetBoomCompatibility (game_boom);
-	P_BoomDefaultOptions ();
-	P_ReadOptionsLump ();	// RDOOM: MBF's OPTIONS lump
+	P_UseGameRules (gamemode == commercial ? 0 : gameepisode);
 	rngseed = 1993;
 	netdemo = false;
 	netgame = false;

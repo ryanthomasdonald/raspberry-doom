@@ -161,6 +161,7 @@ const dk_action dk_actions[] = {
     { "key_weapon8",        "CHAINSAW",         '8',            DK_PLAY },
     { "key_screen_smaller", "SCREEN SMALLER",   DK_MINUS,       DK_PLAY },
     { "key_screen_larger",  "SCREEN LARGER",    DK_EQUALS,      DK_PLAY },
+    { "key_chat",           "CHAT",             't',            DK_BOTH },
     { "key_map_toggle",     "AUTOMAP",          DK_TAB,         DK_BOTH },
     { "key_map_zoomin",     "MAP ZOOM IN",      DK_EQUALS,      DK_MAP },
     { "key_map_zoomout",    "MAP ZOOM OUT",     DK_MINUS,       DK_MAP },
