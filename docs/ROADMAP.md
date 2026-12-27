@@ -1078,7 +1078,9 @@ made it fast enough (the user's call, after v1.8.0).
 
 ---
 
-## v2.0.1: the mouse
+## v2.0.1: input
+
+The mouse's jumps, then (the user's call) a pass over all of the input.
 
 "Strafe turning" (v1.9.0's list), on hold since v1.8.0: when turning
 steadily the whole frame jumped now and then.
@@ -1095,8 +1097,17 @@ steadily the whole frame jumped now and then.
   the melt. When it overflowed, a button let go then stayed held (DOOM
   kept firing). `input_evdev.c` now asks what is held and makes up the
   difference (`src/tests/test_input.c`).
-- The web build reads the visitor's mouse through the browser: no
-  Raspberry Pi kernel, not affected.
+- **Quick taps count**: a key or button pressed and let go between two
+  ticcmds (29 ms) was never seen; now it's held for one tic (`KEYON`,
+  g_game.c). Not what is tapped during the melt.
+- **Nothing stays held**: a keyboard pulled out lets its keys go; our
+  own queue leaves in the kernel what it has no room for; DOOM's event
+  queue holds 256 (was 64) and, full, drops the oldest instead of all.
+- **The keyboard's rate**: 1 ms, the least the Pi's USB controllers do
+  (the kernel sets it in the controller itself: `xhci_fixup_endpoint`).
+- **The web build**: no Raspberry Pi kernel there, but its mouse was as
+  uneven (two or three reports a frame at 125 Hz): the same motion.c, on
+  the browser's `getCoalescedEvents`.
 
 ## v1.x.y patches (whenever convenient)
 

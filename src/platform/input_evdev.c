@@ -126,8 +126,14 @@ static void scan(void)
     closedir(dir);
 }
 
+static void key(dev *d, int code, int value);
+
 static void drop(int i)
 {
+    /* what was held on it won't be let go any more: do it here */
+    for (int c = 0; c <= KEY_MAX; c++)
+        if (TEST_BIT(c, I.devs[i].down))
+            key(&I.devs[i], c, 0);
     fprintf(stderr, "input: %s removed\n", I.devs[i].path);
     close(I.devs[i].fd);
     I.devs[i] = I.devs[--I.ndevs];
@@ -265,6 +271,10 @@ static void pump(void)
     for (int i = 0; i < I.ndevs; i++) {
         struct input_event evs[64];
         for (;;) {
+            /* no more than there is room for: the kernel keeps the rest
+             * (dropped here, a key let go would stay held) */
+            if (QUEUE_LEN - 1 - (I.q_tail - I.q_head + QUEUE_LEN) % QUEUE_LEN < 64)
+                return;
             ssize_t n = read(I.devs[i].fd, evs, sizeof(evs));
             if (n < 0) {
                 if (errno == ENODEV) { /* unplugged */

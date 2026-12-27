@@ -2,8 +2,9 @@
  * test_input.c - input_evdev.c when the kernel's queue for a device
  * overflows (SYN_DROPPED). At 1000 reports a second (v2.0.1) a mouse fills
  * it in some 40 ms, and DOOM doesn't read during a level load or the melt:
- * a button let go then must not stay held. The device is a pipe; ioctl()
- * is ours.
+ * a button let go then must not stay held. Also more events at once than
+ * our own queue holds, and a keyboard pulled out with keys held. The
+ * device is a pipe; ioctl() is ours.
  */
 #include <stdarg.h>
 #include <stddef.h>
@@ -110,6 +111,27 @@ int main(void)
     hold(KEY_W, 0);
     send(EV_SYN, SYN_DROPPED, 0); send(EV_SYN, SYN_REPORT, 0);
     check("a keyboard's key the same", "K17=1 K17=0 ");
+
+    /* 300 taps at once: every one, and every release */
+    ri_event e;
+    int downs = 0, ups = 0;
+    for (int i = 0; i < 300; i++) {
+        send(EV_KEY, KEY_A, 1); send(EV_SYN, SYN_REPORT, 0);
+        send(EV_KEY, KEY_A, 0); send(EV_SYN, SYN_REPORT, 0);
+    }
+    while (ri_poll(&e)) {
+        downs += e.type == RI_KEY_DOWN;
+        ups += e.type == RI_KEY_UP;
+    }
+    int ok = downs == 300 && ups == 300;
+    printf("  %-44s %s (%d down, %d up)\n", "300 taps at once", ok ? "ok" : "FAIL", downs, ups);
+    fails += !ok;
+
+    send(EV_KEY, KEY_W, 1); send(EV_SYN, SYN_REPORT, 0);
+    send(EV_KEY, KEY_LEFTSHIFT, 1); send(EV_SYN, SYN_REPORT, 0);
+    check("two keys held", "K17=1 K42=1 ");
+    drop(0);
+    check("pulled out: both let go", "K17=0 K42=0 ");
 
     printf(fails ? "input: %d FAILED\n" : "input: all passed\n", fails);
     return fails != 0;

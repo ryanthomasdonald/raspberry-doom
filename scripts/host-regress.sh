@@ -637,6 +637,23 @@ for mode in 1 0; do
 	fi
 done
 
+echo ">>> A tap shorter than a tic still counts"
+# (v2.0.1) fire pressed and let go between two ticcmds: one shot, so the
+# world isn't what it is when nothing is pressed
+for t in idle tap; do
+	keys=""; [ $t = tap ] && keys=$(printf '60,\x9d')	# (right Ctrl)
+	HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" RDOOM_AUDIO=0 RDOOM_UNCAPPED=1 RDOOM_FAKE_VSYNC_HZ=60 \
+		RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_FRAME=330 RDOOM_FAKE_OUT="${WORK}/$t.ppm" \
+		RDOOM_STATEHASH=1 RDOOM_TYPE="$keys" timeout 30 "${DOOM}" -warp 1 1 -nomonsters \
+		2>/dev/null | grep '^STATEHASH' > "${WORK}/$t.txt" || true
+done
+if [ "$(wc -l < "${WORK}/idle.txt")" -ge 3 ] && ! cmp -s "${WORK}/idle.txt" "${WORK}/tap.txt" \
+	&& [ "$(head -1 "${WORK}/idle.txt")" = "$(head -1 "${WORK}/tap.txt")" ]; then
+	ok "input: a tap shorter than a tic fires"
+else
+	bad "input: a tap shorter than a tic did nothing ($(wc -l < "${WORK}/idle.txt") seconds)"
+fi
+
 echo ">>> Turning steadily with a mouse that reports every 16 ms"
 # (the Raspberry Pi's kernel asked it no more often until v2.0.1: a frame with
 # two reports instead of one, and the view jumped, every 0.4 s. As it came, it
