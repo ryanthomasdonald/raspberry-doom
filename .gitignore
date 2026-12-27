@@ -16,6 +16,7 @@
 /src/tests/test_cardpick
 /src/tests/test_strip
 /src/tests/test_stats
+/src/tests/test_motion
 /src/tests/test_datapart
 /src/rdoom-datapart
 /src/musrender

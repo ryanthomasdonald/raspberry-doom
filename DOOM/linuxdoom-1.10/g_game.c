@@ -244,6 +244,7 @@ static long long	msample_t[MSAMPLES];	// microseconds
 static long long	msample_x[MSAMPLES], msample_y[MSAMPLES];	// running totals
 static int		msamples;		// readings kept (oldest dropped)
 static long long	mtotal_x, mtotal_y;	// all movement so far
+static long long	mtenths_x, mtenths_y;	// the same, times ten
 static long long	mtaken_x, mtaken_y;	// given to ticcmds so far
 long long		g_tictime = -1;		// the tic being built: its time (d_net.c)
 
@@ -807,8 +808,12 @@ boolean G_Responder (event_t* ev)
 	// RDOOM: add up every motion report until the next tic is built
 	// (as DOS DOOM's mouse driver did); keeping only the last one lost
 	// most of the movement of a mouse that reports often.
-	mtotal_x += ev->data2*(mouseSensitivity+5)/10; 
-	mtotal_y += ev->data3*(mouseSensitivity+5)/10; 
+	// (in tenths, so that no event loses its remainder: small steps lost
+	// up to a sixth)
+	mtenths_x += ev->data2*(mouseSensitivity+5);
+	mtenths_y += ev->data3*(mouseSensitivity+5);
+	mtotal_x = mtenths_x/10;
+	mtotal_y = mtenths_y/10;
 	MouseSample ();
 	return true;    // eat events 
  

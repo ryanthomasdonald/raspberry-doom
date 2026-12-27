@@ -63,7 +63,7 @@ esac
 
 # Exported so the application sees them.
 export RDOOM_ROTATE RDOOM_FIT RDOOM_MODE RDOOM_VSYNC RDOOM_DRM_DEVICE RDOOM_NOVERT \
-	RDOOM_MOUSE_SHIFT RDOOM_ALWAYS_RUN RDOOM_DISPLAY_WAIT \
+	RDOOM_MOUSE_SHIFT RDOOM_MOUSE_SMOOTH RDOOM_ALWAYS_RUN RDOOM_DISPLAY_WAIT \
 	RDOOM_UNCAPPED RDOOM_HIRES RDOOM_BUFFERED RDOOM_STATS RDOOM_SHOW_FPS RDOOM_CPU_GOVERNOR RDOOM_SCALE_BANDS RDOOM_AUDIO RDOOM_AUDIO_CARD RDOOM_AUDIO_HW_DB \
 	RDOOM_AUDIO_LATENCY_MS RDOOM_AUDIO_DEVICE \
 	RDOOM_MUSIC RDOOM_SOUNDFONT RDOOM_MUSIC_GAIN RDOOM_STREAM_GAIN RDOOM_MUSIC_REVERB \
@@ -137,6 +137,26 @@ if [ "${RDOOM_AUDIO:-1}" != 0 ] && [ -d /sys/bus/vchiq-bus ] \
 	modprobe snd-bcm2835 enable_headphones=1 \
 		|| echo "rdoom-launch: modprobe snd-bcm2835 failed" >&2
 fi
+
+# The Raspberry Pi's kernel asks a mouse for news every 16 ms only (others: as often as
+# the mouse says, 8 ms or less). The screen has a new frame every 16.7: now and then one
+# got two of the mouse's steps, and the view jumped, every 0.4 s. The kernel command line
+# asks for 1 ms (usbhid.mousepoll, and kbpoll: a key gets here sooner); this is for other
+# rates. What is plugged in already has to be let go and taken again for it.
+usb_rate() {	# usb_rate PARAMETER MS CAPABILITY VALUE: "rel" or "key", what it must match
+	set_to=/sys/module/usbhid/parameters/$1
+	[ -w $set_to ] && [ "$(cat $set_to)" != "$2" ] || return 0
+	echo "$2" > $set_to || return 0
+	for i in /sys/bus/usb/drivers/usbhid/*:*; do
+		cat "$i"/*/input/input*/capabilities/$3 2>/dev/null | grep -q "$4" || continue
+		echo "${i##*/}" > /sys/bus/usb/drivers/usbhid/unbind
+		echo "${i##*/}" > /sys/bus/usb/drivers/usbhid/bind
+		echo "rdoom-launch: $1 ${i##*/}: every $2 ms" >> /tmp/rdoom-boot.log
+	done
+}
+usb_rate mousepoll "${RDOOM_MOUSE_POLL_MS:-1}" rel '[^0]'
+# (a keyboard has the keys Q to P: the last word ends in ffff...)
+usb_rate kbpoll "${RDOOM_KEYBOARD_POLL_MS:-1}" key 'fffffffffffffffe$'
 
 # Give the display driver a moment if it is still probing (modules are
 # loaded asynchronously by mdev at boot). The display may be card0 or card1
