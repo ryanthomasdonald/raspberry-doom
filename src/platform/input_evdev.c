@@ -31,6 +31,8 @@ typedef struct {
     char path[32];
     int acc_dx, acc_dy;   /* relative motion since the last SYN_REPORT */
     motion move;
+    int dropped;          /* the kernel's queue was full: until the next report */
+    unsigned long down[NLONGS(KEY_MAX + 1)];    /* keys and buttons held */
 } dev;
 
 static struct {
@@ -163,20 +165,59 @@ int ri_device_count(void)
     return I.ndevs;
 }
 
+static void key(dev *d, int code, int value)
+{
+    ri_event out = { .code = code, .value = value };
+    unsigned long bit = 1ul << (code % (8 * sizeof(long)));
+
+    if (value)
+        d->down[code / (8 * sizeof(long))] |= bit;
+    else
+        d->down[code / (8 * sizeof(long))] &= ~bit;
+    if (code >= BTN_MISC && code < KEY_OK) {
+        out.type = RI_MOUSE_BUTTON;
+    } else {
+        out.type = value == 0 ? RI_KEY_UP
+                 : value == 2 ? RI_KEY_REPEAT : RI_KEY_DOWN;
+    }
+    push(&out);
+}
+
+/* The kernel keeps some 128 events a device: a mouse that reports 1000
+ * times a second fills that in 40 ms, and nobody reads during a level load
+ * or the melt. It says so (SYN_DROPPED) and starts again, with whatever
+ * was pressed or let go lost: a button would stay held (fire!). So ask what
+ * is held, and make up the difference. */
+static void resync(dev *d)
+{
+    unsigned long held[NLONGS(KEY_MAX + 1)] = { 0 };
+
+    if (ioctl(d->fd, EVIOCGKEY(sizeof(held)), held) < 0)
+        return;
+    for (int c = 0; c <= KEY_MAX; c++)
+        if (!TEST_BIT(c, held) != !TEST_BIT(c, d->down))
+            key(d, c, TEST_BIT(c, held) ? 1 : 0);
+}
+
 static void handle(dev *d, const struct input_event *e)
 {
     ri_event out = { 0 };
+    if (e->type == EV_SYN && e->code == SYN_DROPPED) {
+        d->dropped = 1;
+        d->acc_dx = d->acc_dy = 0;
+        return;
+    }
+    if (d->dropped) {           /* (the rest of a report that lost its start) */
+        if (e->type == EV_SYN && e->code == SYN_REPORT) {
+            d->dropped = 0;
+            resync(d);
+        }
+        return;
+    }
     switch (e->type) {
     case EV_KEY:
-        out.code = e->code;
-        out.value = e->value;
-        if (e->code >= BTN_MISC && e->code < KEY_OK) {
-            out.type = RI_MOUSE_BUTTON;
-        } else {
-            out.type = e->value == 0 ? RI_KEY_UP
-                     : e->value == 2 ? RI_KEY_REPEAT : RI_KEY_DOWN;
-        }
-        push(&out);
+        if (e->code <= KEY_MAX)
+            key(d, e->code, e->value);
         break;
     case EV_REL:
         if (e->code == REL_X)

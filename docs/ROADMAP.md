@@ -922,6 +922,7 @@ Experience as a native add-on; and polish.
      panel at the moment of a hiccup (about 33 ms = a missed refresh), and
      the same spot with buffered scaling off. Then measure presentation
      times on the device (the flip's timestamps, per frame).
+   - **Found and fixed in v2.0.1**: not the display, the mouse (below).
 4. **MP3 and OGG music** (minimp3, stb_vorbis: public domain), through
    the same mixer as MUS. SIGIL II's MP3 edition (Buckethead) then plays.
    - **Done** (the user: SIGIL II's MP3s play and sound right), at -7 dB
@@ -1076,6 +1077,26 @@ per map for many threads). Building the tables on a computer already
 made it fast enough (the user's call, after v1.8.0).
 
 ---
+
+## v2.0.1: the mouse
+
+"Strafe turning" (v1.9.0's list), on hold since v1.8.0: when turning
+steadily the whole frame jumped now and then.
+- **Cause**: the Raspberry Pi's kernel asks a mouse for news every 16 ms
+  only (`usbhid.mousepoll`); a frame is 16.7 ms, so every 0.4 s one got
+  two of its steps. Measured on that kernel under QEMU; Raspberry Quake
+  and Raspberry Half-Life did the same.
+- **Fix**: asked every 1 ms (the kernel's command line; other rates by
+  `RDOOM_MOUSE_POLL_MS`), the keyboard too; and `src/platform/motion.c`
+  gives each frame the part of the movement that fell in its own time.
+  The panel has a MOUSE line; mouse speed no longer loses fractions.
+- **And** (review): the kernel's queue for a device holds some 128
+  events, 40 ms of such a mouse, and nobody reads during a level load or
+  the melt. When it overflowed, a button let go then stayed held (DOOM
+  kept firing). `input_evdev.c` now asks what is held and makes up the
+  difference (`src/tests/test_input.c`).
+- The web build reads the visitor's mouse through the browser: no
+  Raspberry Pi kernel, not affected.
 
 ## v1.x.y patches (whenever convenient)
 
