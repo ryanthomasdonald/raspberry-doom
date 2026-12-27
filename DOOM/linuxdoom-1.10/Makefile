@@ -221,6 +221,7 @@ OBJS +=					\
 		$(O)/platform_video.o	\
 		$(O)/platform_pq.o	\
 		$(O)/platform_input.o	\
+		$(O)/platform_motion.o	\
 		$(O)/platform_mixer.o	\
 		$(O)/platform_audio.o	\
 		$(O)/platform_mus.o	\
@@ -261,6 +262,8 @@ $(O)/platform_video.o: $(PLATFORM_DIR)/video_$(VIDEO).c | $(O)
 $(O)/platform_pq.o: $(PLATFORM_DIR)/present_queue.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_input.o: $(PLATFORM_DIR)/input_$(INPUT).c | $(O)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(O)/platform_motion.o: $(PLATFORM_DIR)/motion.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(O)/platform_mixer.o: $(PLATFORM_DIR)/mixer.c | $(O)
 	$(CC) $(CFLAGS) -c $< -o $@

@@ -105,7 +105,9 @@ typedef enum
 //
 // GLOBAL VARIABLES
 //
-#define MAXEVENTS		64
+// RDOOM: 256 (was 64): what piles up during a level load and the melt
+// comes at once
+#define MAXEVENTS		256
 
 extern  event_t		events[MAXEVENTS];
 extern  int             eventhead;

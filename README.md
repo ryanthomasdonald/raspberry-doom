@@ -369,6 +369,9 @@ survives re-writing the image):
 | `RDOOM_ALWAYS_RUN` | `1` (default) = always run, `Shift` walks; `0` = original (`Shift` runs) |
 | `RDOOM_NOVERT` | `1` (default) = mouse only turns and never walks; `0` = original behaviour |
 | `RDOOM_MOUSE_SHIFT` | mouse speed as a power of two (default 1 = x2; `0` halves it, `2` doubles it) |
+| `RDOOM_MOUSE_POLL_MS` | how often the mouse is asked for news, in ms: `1` (default); `0` = as often as the mouse says; `16` = the Raspberry Pi kernel's own rate (the view jumps now and then when turning) |
+| `RDOOM_KEYBOARD_POLL_MS` | the same for the keyboard: `1` (default) or `0` |
+| `RDOOM_MOUSE_SMOOTH` | `1` (default) = each frame gets an even share of the mouse's movement; `0` = its reports as they come |
 
 DOOM's own settings (`.doomrc`) and savegames are kept in `rdoom/` on
 `RDOOMDATA`. Every game has its own savegame folder, named after its
@@ -405,6 +408,7 @@ so a photo of the panel says what a screen is doing:
 | Line | Meaning |
 |---|---|
 | MONITOR | the display's own name, from its EDID (`UNKNOWN` if it gives none) |
+| MOUSE | how often the mouse reports, measured (once it has moved) |
 | OUTPUT | the connector (`HDMI-A-1`, `DSI-1`...) |
 | MODE / NATIVE | the video mode and its exact refresh rate; whether it is the display's preferred mode, and how many it offers (yellow when not: a 4K screen driven at 1080p, or `RDOOM_MODE`) |
 | CLOCK | the mode's pixel clock |
@@ -796,7 +800,8 @@ frames bit-identical to the x86-64 build.
     card (`RDOOMDATA`, kept when the image is re-written); rdoom-sight for
     Windows; far-off scenery in huge maps drawn right.
 16. **v2.0.0**: LAN multiplayer: two to four Pis over a cable or switch,
-    co-op and deathmatch, with a lobby in the boot menu.
+    co-op and deathmatch, with a lobby in the boot menu. (v2.0.1: the view
+    no longer jumps when turning steadily with the mouse.)
 
 Alongside: a build for web browsers (WebAssembly). Later: gamepad
 support; two keys per action; the Touch Display 2 on the Pi 5; DOOM: The

@@ -14,10 +14,10 @@ override CFLAGS += -std=gnu11 -Wall -Wextra
 DRM_CFLAGS := $(shell $(PKG_CONFIG) --cflags libdrm)
 DRM_LIBS   := $(shell $(PKG_CONFIG) --libs libdrm)
 
-PLATFORM_SRCS := platform/scale.c platform/video_drm.c platform/present_queue.c platform/input_evdev.c
+PLATFORM_SRCS := platform/scale.c platform/video_drm.c platform/present_queue.c platform/input_evdev.c platform/motion.c
 
 LOADER_SRCS := loader/loader.c loader/art.c loader/strip.c loader/wad.c loader/settings.c loader/addon.c loader/mods.c \
-               loader/bindings.c loader/tables.c loader/lan.c loader/lobby.c platform/scale.c platform/present_queue.c platform/input_evdev.c platform/mixer.c platform/doomkeys.c
+               loader/bindings.c loader/tables.c loader/lan.c loader/lobby.c platform/scale.c platform/present_queue.c platform/input_evdev.c platform/motion.c platform/mixer.c platform/doomkeys.c
 ALSA_CFLAGS := $(shell $(PKG_CONFIG) --cflags alsa)
 ALSA_LIBS   := $(shell $(PKG_CONFIG) --libs alsa)
 
@@ -60,6 +60,12 @@ tests/test_stats: tests/test_stats.c platform/stats.c platform/stats.h
 tests/test_strip: tests/test_strip.c loader/strip.c loader/*.h
 	$(CC) $(CFLAGS) -o $@ tests/test_strip.c loader/strip.c
 
+tests/test_motion: tests/test_motion.c platform/motion.c platform/motion.h
+	$(CC) $(CFLAGS) -o $@ tests/test_motion.c platform/motion.c -lm
+
+tests/test_input: tests/test_input.c platform/input_evdev.c platform/input.h platform/motion.c platform/motion.h
+	$(CC) $(CFLAGS) -o $@ tests/test_input.c platform/motion.c -lm
+
 tests/test_modepick: tests/test_modepick.c platform/modepick.h
 	$(CC) $(CFLAGS) -o $@ tests/test_modepick.c
 
@@ -90,11 +96,11 @@ musrender: tools/musrender.c platform/music.c platform/stream.c platform/mus.c p
 		platform/music.c platform/stream.c platform/mus.c platform/mixer.c $(FLUID_LIBS) -lm -lpthread
 
 # display-test against the fake PPM "panel" instead of DRM
-tests/display-test-ppm: display-test/main.c platform/scale.c platform/video_ppm.c platform/present_queue.c platform/input_evdev.c platform/*.h
+tests/display-test-ppm: display-test/main.c platform/scale.c platform/video_ppm.c platform/present_queue.c platform/input_evdev.c platform/motion.c platform/*.h
 	$(CC) $(CFLAGS) -o $@ display-test/main.c platform/scale.c \
-		platform/video_ppm.c platform/present_queue.c platform/input_evdev.c -lm -lpthread
+		platform/video_ppm.c platform/present_queue.c platform/input_evdev.c platform/motion.c -lm -lpthread
 
-test: tests/test_datapart tests/test_scale tests/test_pq tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/display-test-ppm
+test: tests/test_datapart tests/test_scale tests/test_pq tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/test_motion tests/test_input tests/display-test-ppm
 	mkdir -p tests/out
 	./tests/test_datapart
 	./tests/test_scale
@@ -108,6 +114,8 @@ test: tests/test_datapart tests/test_scale tests/test_pq tests/test_mixer tests/
 	./tests/test_cardpick
 	./tests/test_strip
 	./tests/test_stats
+	./tests/test_motion
+	./tests/test_input
 	RDOOM_FAKE_OUT=tests/out/display-test-portrait.ppm ./tests/display-test-ppm
 
 install: rdoom-display-test rdoom-loader rdoom-datapart
@@ -116,6 +124,6 @@ install: rdoom-display-test rdoom-loader rdoom-datapart
 	install -D -m 0755 rdoom-datapart $(DESTDIR)/usr/sbin/rdoom-datapart
 
 clean:
-	rm -rf rdoom-display-test rdoom-loader rdoom-datapart tests/test_datapart tests/loader-ppm musrender tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/display-test-ppm tests/out
+	rm -rf rdoom-display-test rdoom-loader rdoom-datapart tests/test_datapart tests/loader-ppm musrender tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/test_motion tests/test_input tests/display-test-ppm tests/out
 
 .PHONY: all test install clean

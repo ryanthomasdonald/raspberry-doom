@@ -5,27 +5,60 @@
  * by KeyboardEvent.code (the key's place, whatever the layout says it
  * prints) turned into Linux KEY_* codes, so doomkeys.c and the bindings
  * work unchanged; the mouse by Pointer Lock (a click on the canvas takes
- * it, Esc gives it back), its movement as relative motion.
+ * it, Esc gives it back), its movement as relative motion. The browser
+ * hands over a frame's worth of the mouse's reports at once, but each
+ * with its time (getCoalescedEvents): motion.c shares them out evenly, as
+ * on the Pi, so a steady turn doesn't jump (v2.0.1).
  *
  * Keys are taken while the canvas has focus (it's made focusable and
  * focused on a click); the site decides when the game window is active.
  */
 #include "input.h"
+#include "motion.h"
 #include <emscripten.h>
+#include <stdlib.h>
 
 #define QSIZE 256
 static ri_event Q[QSIZE];
 static int qhead, qtail;
 static int mdx, mdy;            /* motion since the last poll, coalesced */
+static motion move;             /* ...and for ri_motion */
+static double last_t;           /* the newest report's time, seconds */
+static float raw_dx, raw_dy, part_dx, part_dy;
+static int fresh;               /* reports since the last ri_motion */
+static int smooth = 1;
+
+/* One report of the mouse: when (event.timeStamp: performance.now's clock)
+ * and how far, in the page's pixels (fractions on some screens) */
+EMSCRIPTEN_KEEPALIVE
+void rdoom_web_motion(double ms, double dx, double dy)
+{
+    double t = ms / 1000;
+    int x, y;
+
+    if (t <= last_t)            /* (a coarse clock: keep them in order) */
+        t = last_t + 1e-5;
+    last_t = t;
+    part_dx += (float)dx;
+    part_dy += (float)dy;
+    x = (int)part_dx;
+    y = (int)part_dy;
+    part_dx -= (float)x;
+    part_dy -= (float)y;
+    if (!x && !y)
+        return;
+    mdx += x;
+    mdy += y;
+    raw_dx += (float)x;
+    raw_dy += (float)y;
+    motion_report(&move, t, x, y);
+    fresh = 1;
+}
 
 EMSCRIPTEN_KEEPALIVE
 void rdoom_web_event(int type, int code, int value, int dx, int dy)
 {
-    if (type == RI_MOUSE_MOTION) {
-        mdx += dx;
-        mdy += dy;
-        return;
-    }
+    (void)dx, (void)dy;
     int next = (qtail + 1) % QSIZE;
     if (next == qhead)
         return;                 /* full: drop (a stalled page) */
@@ -69,11 +102,18 @@ EM_JS(void, web_input_init, (void), {
         e.preventDefault();
     }
     canvas.addEventListener('keydown', function (e) { key(e, true); });
-    canvas.addEventListener('keyup', function (e) { key(e, false); });
-    /* a key held when focus goes: let it go, or it sticks */
-    canvas.addEventListener('blur', function () {
+    function allUp() {
         for (var n in K) ev(2, K[n], 0, 0, 0);
+    }
+    canvas.addEventListener('keyup', function (e) {
+        /* a Mac says nothing of keys let go while Cmd is down (Cmd+F:
+         * full screen): let them all go with it, or one sticks */
+        if (e.key === 'Meta')
+            allUp();
+        key(e, false);
     });
+    /* a key held when focus goes: let it go, or it sticks */
+    canvas.addEventListener('blur', allUp);
     var B = [0x110, 0x112, 0x111];      /* BTN_LEFT, MIDDLE, RIGHT */
     canvas.addEventListener('mousedown', function (e) {
         canvas.focus();
@@ -88,10 +128,37 @@ EM_JS(void, web_input_init, (void), {
         if (document.pointerLockElement === canvas && B[e.button] !== undefined)
             ev(4, B[e.button], 0, 0, 0);
     });
-    canvas.addEventListener('mousemove', function (e) {
-        if (document.pointerLockElement === canvas)
-            ev(5, 0, 0, e.movementX | 0, e.movementY | 0);
+    /* the pointer let go (Esc) with a button down: its release won't come */
+    document.addEventListener('pointerlockchange', function () {
+        if (document.pointerLockElement !== canvas)
+            for (var i = 0; i < 3; i++) ev(4, B[i], 0, 0, 0);
     });
+    var moved = Module['_rdoom_web_motion'];
+    function move(e) {
+        if (document.pointerLockElement !== canvas)
+            return;
+        var c = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+        if (!c.length)
+            c = [e];
+        /* the reports' own movement, if it adds up to the event's (not in
+         * every browser): else the event's, shared among them */
+        var x = 0, y = 0, i;
+        for (i = 0; i < c.length; i++) {
+            x += c[i].movementX;
+            y += c[i].movementY;
+        }
+        var own = Math.abs(x - e.movementX) < 1 && Math.abs(y - e.movementY) < 1;
+        x = y = 0;
+        for (i = 0; i < c.length; i++) {
+            x += own ? c[i].movementX : e.movementX / c.length;
+            y += own ? c[i].movementY : e.movementY / c.length;
+            if (i + 1 < c.length && c[i + 1].timeStamp <= c[i].timeStamp)
+                continue;       /* (a coarse clock: as one) */
+            moved(c[i].timeStamp, x, y);
+            x = y = 0;
+        }
+    }
+    canvas.addEventListener(window.PointerEvent ? 'pointermove' : 'mousemove', move);
     canvas.addEventListener('wheel', function (e) {
         if (document.pointerLockElement === canvas) {
             ev(6, 0, e.deltaY < 0 ? 1 : -1, 0, 0);
@@ -103,6 +170,8 @@ EM_JS(void, web_input_init, (void), {
 
 int ri_init(void)
 {
+    const char *e = getenv("RDOOM_MOUSE_SMOOTH");
+    smooth = !e || !*e || atoi(e) != 0;
     web_input_init();
     return 0;
 }
@@ -119,6 +188,47 @@ int ri_poll(ri_event *ev)
     *ev = Q[qhead];
     qhead = (qhead + 1) % QSIZE;
     return 1;
+}
+
+/* A report is some milliseconds old when the page gets it (the system, the
+ * browser): the youngest seen lately says how many. Look that much further
+ * back, or the newest part of a frame's share would often still be on its
+ * way. */
+#define AGES 32
+static double latency(double now)
+{
+    static double age[AGES];
+    static int n;
+    double least;
+
+    if (fresh) {
+        age[n++ % AGES] = now - last_t;
+        fresh = 0;
+    }
+    if (!n)
+        return 0;
+    least = age[0];
+    for (int i = 1; i < n && i < AGES; i++)
+        least = age[i] < least ? age[i] : least;
+    least += 0.0005;
+    return least < 0 ? 0 : least > 0.012 ? 0.012 : least;
+}
+
+void ri_motion(float *dx, float *dy)
+{
+    double now = emscripten_get_now() / 1000;
+
+    motion_take(&move, now - latency(now), dx, dy);
+    if (!smooth) {
+        *dx = raw_dx;
+        *dy = raw_dy;
+    }
+    raw_dx = raw_dy = 0;
+}
+
+int ri_mouse_hz(void)
+{
+    return move.ngaps >= 8 && move.period > 0 ? (int)(1.0 / move.period + 0.5) : 0;
 }
 
 int ri_device_count(void) { return 1; }
