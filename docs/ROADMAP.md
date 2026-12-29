@@ -1080,6 +1080,9 @@ made it fast enough (the user's call, after v1.8.0).
 
 ## v2.0.1: input
 
+**Released 2026-12-29**, Pi 4 and Pi 5; checked on both by the user, single
+player and multiplayer.
+
 The mouse's jumps, then (the user's call) a pass over all of the input.
 
 "Strafe turning" (v1.9.0's list), on hold since v1.8.0: when turning
