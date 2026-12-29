@@ -3,6 +3,7 @@
  */
 #define _GNU_SOURCE
 #include "input.h"
+#include "motion.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -14,6 +15,7 @@
 #include <string.h>
 #include <sys/inotify.h>
 #include <sys/ioctl.h>
+#include <time.h>
 #include <unistd.h>
 
 #define MAX_DEVS 16
@@ -28,6 +30,9 @@ typedef struct {
     int fd;
     char path[32];
     int acc_dx, acc_dy;   /* relative motion since the last SYN_REPORT */
+    motion move;
+    int dropped;          /* the kernel's queue was full: until the next report */
+    unsigned long down[NLONGS(KEY_MAX + 1)];    /* keys and buttons held */
 } dev;
 
 static struct {
@@ -37,12 +42,25 @@ static struct {
     int watching;         /* inotify watch on /dev/input is active */
     ri_event q[QUEUE_LEN];
     int q_head, q_tail;
+    float raw_dx, raw_dy; /* reported since the last ri_motion */
+    int smooth;
+    int hz;
     int initialised;
 } I = { .inotify_fd = -1 };
 
 static void push(const ri_event *e)
 {
     int next = (I.q_tail + 1) % QUEUE_LEN;
+
+    /* a mouse can report a thousand times a second: motion after motion is one */
+    if (e->type == RI_MOUSE_MOTION && I.q_head != I.q_tail) {
+        ri_event *last = &I.q[(I.q_tail + QUEUE_LEN - 1) % QUEUE_LEN];
+        if (last->type == RI_MOUSE_MOTION) {
+            last->dx += e->dx;
+            last->dy += e->dy;
+            return;
+        }
+    }
     if (next == I.q_head)
         return; /* queue full: drop rather than block */
     I.q[I.q_tail] = *e;
@@ -78,6 +96,8 @@ static void try_open(const char *path)
         return;
     }
     ioctl(fd, EVIOCGRAB, (void *)1);
+    int clock = CLOCK_MONOTONIC; /* for the time of each report */
+    ioctl(fd, EVIOCSCLOCKID, &clock);
 
     char name[128] = "?";
     ioctl(fd, EVIOCGNAME(sizeof(name)), name);
@@ -106,8 +126,14 @@ static void scan(void)
     closedir(dir);
 }
 
+static void key(dev *d, int code, int value);
+
 static void drop(int i)
 {
+    /* what was held on it won't be let go any more: do it here */
+    for (int c = 0; c <= KEY_MAX; c++)
+        if (TEST_BIT(c, I.devs[i].down))
+            key(&I.devs[i], c, 0);
     fprintf(stderr, "input: %s removed\n", I.devs[i].path);
     close(I.devs[i].fd);
     I.devs[i] = I.devs[--I.ndevs];
@@ -131,6 +157,8 @@ int ri_init(void)
 {
     if (I.initialised)
         return 0;
+    const char *smooth = getenv("RDOOM_MOUSE_SMOOTH");
+    I.smooth = !smooth || !*smooth || atoi(smooth) != 0;
     I.inotify_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     try_watch();
     scan();
@@ -143,20 +171,59 @@ int ri_device_count(void)
     return I.ndevs;
 }
 
+static void key(dev *d, int code, int value)
+{
+    ri_event out = { .code = code, .value = value };
+    unsigned long bit = 1ul << (code % (8 * sizeof(long)));
+
+    if (value)
+        d->down[code / (8 * sizeof(long))] |= bit;
+    else
+        d->down[code / (8 * sizeof(long))] &= ~bit;
+    if (code >= BTN_MISC && code < KEY_OK) {
+        out.type = RI_MOUSE_BUTTON;
+    } else {
+        out.type = value == 0 ? RI_KEY_UP
+                 : value == 2 ? RI_KEY_REPEAT : RI_KEY_DOWN;
+    }
+    push(&out);
+}
+
+/* The kernel keeps some 128 events a device: a mouse that reports 1000
+ * times a second fills that in 40 ms, and nobody reads during a level load
+ * or the melt. It says so (SYN_DROPPED) and starts again, with whatever
+ * was pressed or let go lost: a button would stay held (fire!). So ask what
+ * is held, and make up the difference. */
+static void resync(dev *d)
+{
+    unsigned long held[NLONGS(KEY_MAX + 1)] = { 0 };
+
+    if (ioctl(d->fd, EVIOCGKEY(sizeof(held)), held) < 0)
+        return;
+    for (int c = 0; c <= KEY_MAX; c++)
+        if (!TEST_BIT(c, held) != !TEST_BIT(c, d->down))
+            key(d, c, TEST_BIT(c, held) ? 1 : 0);
+}
+
 static void handle(dev *d, const struct input_event *e)
 {
     ri_event out = { 0 };
+    if (e->type == EV_SYN && e->code == SYN_DROPPED) {
+        d->dropped = 1;
+        d->acc_dx = d->acc_dy = 0;
+        return;
+    }
+    if (d->dropped) {           /* (the rest of a report that lost its start) */
+        if (e->type == EV_SYN && e->code == SYN_REPORT) {
+            d->dropped = 0;
+            resync(d);
+        }
+        return;
+    }
     switch (e->type) {
     case EV_KEY:
-        out.code = e->code;
-        out.value = e->value;
-        if (e->code >= BTN_MISC && e->code < KEY_OK) {
-            out.type = RI_MOUSE_BUTTON;
-        } else {
-            out.type = e->value == 0 ? RI_KEY_UP
-                     : e->value == 2 ? RI_KEY_REPEAT : RI_KEY_DOWN;
-        }
-        push(&out);
+        if (e->code <= KEY_MAX)
+            key(d, e->code, e->value);
         break;
     case EV_REL:
         if (e->code == REL_X)
@@ -176,6 +243,11 @@ static void handle(dev *d, const struct input_event *e)
             out.dy = d->acc_dy;
             d->acc_dx = d->acc_dy = 0;
             push(&out);
+            I.raw_dx += out.dx;
+            I.raw_dy += out.dy;
+            motion_report(&d->move, e->input_event_sec + e->input_event_usec * 1e-6, out.dx, out.dy);
+            if (d->move.ngaps >= 8 && d->move.period > 0)
+                I.hz = (int)(1.0 / d->move.period + 0.5);
         }
         break;
     }
@@ -199,6 +271,10 @@ static void pump(void)
     for (int i = 0; i < I.ndevs; i++) {
         struct input_event evs[64];
         for (;;) {
+            /* no more than there is room for: the kernel keeps the rest
+             * (dropped here, a key let go would stay held) */
+            if (QUEUE_LEN - 1 - (I.q_tail - I.q_head + QUEUE_LEN) % QUEUE_LEN < 64)
+                return;
             ssize_t n = read(I.devs[i].fd, evs, sizeof(evs));
             if (n < 0) {
                 if (errno == ENODEV) { /* unplugged */
@@ -223,6 +299,30 @@ int ri_poll(ri_event *ev)
     *ev = I.q[I.q_head];
     I.q_head = (I.q_head + 1) % QUEUE_LEN;
     return 1;
+}
+
+void ri_motion(float *dx, float *dy)
+{
+    struct timespec t;
+
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    *dx = *dy = 0;
+    for (int i = 0; i < I.ndevs; i++) {
+        float x, y;
+        motion_take(&I.devs[i].move, t.tv_sec + t.tv_nsec * 1e-9, &x, &y);
+        *dx += x;
+        *dy += y;
+    }
+    if (!I.smooth) {
+        *dx = I.raw_dx;
+        *dy = I.raw_dy;
+    }
+    I.raw_dx = I.raw_dy = 0;
+}
+
+int ri_mouse_hz(void)
+{
+    return I.hz;
 }
 
 void ri_shutdown(void)

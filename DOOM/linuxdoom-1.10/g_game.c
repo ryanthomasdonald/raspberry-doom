@@ -222,6 +222,25 @@ int             turnheld;				// for accelerative turning
 boolean		mousearray[4]; 
 boolean*	mousebuttons = &mousearray[1];		// allow [-1]
 
+//
+// RDOOM: what was pressed since the last ticcmd, even if it's up again
+// (v2.0.1). A ticcmd is built 35 times a second: a tap or a click shorter
+// than that could come and go in between, and nothing happened. Now it
+// counts for one tic.
+//
+static boolean	keytapped[NUMKEYS];
+static boolean	mousetaparray[4];
+static boolean*	mousetapped = &mousetaparray[1];	// allow [-1]
+
+#define KEYON(k)	(gamekeydown[k] || keytapped[k])
+#define MOUSEON(b)	(mousebuttons[b] || mousetapped[b])
+
+void G_ForgetTaps (void)
+{
+    memset (keytapped, 0, sizeof(keytapped));
+    memset (mousetaparray, 0, sizeof(mousetaparray));
+}
+
 // mouse values are used once 
 // RDOOM: per-frame mouse turning. The mouse's part of the turn of the
 // ticcmd built at each maketic, and the turn the mouse movement collected
@@ -244,6 +263,7 @@ static long long	msample_t[MSAMPLES];	// microseconds
 static long long	msample_x[MSAMPLES], msample_y[MSAMPLES];	// running totals
 static int		msamples;		// readings kept (oldest dropped)
 static long long	mtotal_x, mtotal_y;	// all movement so far
+static long long	mtenths_x, mtenths_y;	// the same, times ten
 static long long	mtaken_x, mtaken_y;	// given to ticcmds so far
 long long		g_tictime = -1;		// the tic being built: its time (d_net.c)
 
@@ -402,8 +422,8 @@ void G_BuildTiccmd (ticcmd_t* cmd)
     // on the keyboard and joystick
     if (joyxmove < 0
 	|| joyxmove > 0  
-	|| gamekeydown[key_right]
-	|| gamekeydown[key_left]) 
+	|| KEYON (key_right)
+	|| KEYON (key_left)) 
 	turnheld += ticdup; 
     else 
 	turnheld = 0; 
@@ -416,12 +436,12 @@ void G_BuildTiccmd (ticcmd_t* cmd)
     // let movement keys cancel each other out
     if (strafe) 
     { 
-	if (gamekeydown[key_right]) 
+	if (KEYON (key_right)) 
 	{
 	    // fprintf(stderr, "strafe right\n");
 	    side += sidemove[speed]; 
 	}
-	if (gamekeydown[key_left]) 
+	if (KEYON (key_left)) 
 	{
 	    //	fprintf(stderr, "strafe left\n");
 	    side -= sidemove[speed]; 
@@ -434,9 +454,9 @@ void G_BuildTiccmd (ticcmd_t* cmd)
     } 
     else 
     { 
-	if (gamekeydown[key_right]) 
+	if (KEYON (key_right)) 
 	    cmd->angleturn -= angleturn[tspeed]; 
-	if (gamekeydown[key_left]) 
+	if (KEYON (key_left)) 
 	    cmd->angleturn += angleturn[tspeed]; 
 	if (joyxmove > 0) 
 	    cmd->angleturn -= angleturn[tspeed]; 
@@ -444,12 +464,12 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 	    cmd->angleturn += angleturn[tspeed]; 
     } 
  
-    if (gamekeydown[key_up]) 
+    if (KEYON (key_up)) 
     {
 	// fprintf(stderr, "up\n");
 	forward += forwardmove[speed]; 
     }
-    if (gamekeydown[key_down]) 
+    if (KEYON (key_down)) 
     {
 	// fprintf(stderr, "down\n");
 	forward -= forwardmove[speed]; 
@@ -458,19 +478,19 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 	forward += forwardmove[speed]; 
     if (joyymove > 0) 
 	forward -= forwardmove[speed]; 
-    if (gamekeydown[key_straferight]) 
+    if (KEYON (key_straferight)) 
 	side += sidemove[speed]; 
-    if (gamekeydown[key_strafeleft]) 
+    if (KEYON (key_strafeleft)) 
 	side -= sidemove[speed];
     
     // buttons
     cmd->chatchar = HU_dequeueChatChar(); 
  
-    if (gamekeydown[key_fire] || mousebuttons[mousebfire] 
+    if (KEYON (key_fire) || MOUSEON (mousebfire) 
 	|| joybuttons[joybfire]) 
 	cmd->buttons |= BT_ATTACK; 
  
-    if (gamekeydown[key_use] || joybuttons[joybuse] || mousebuttons[mousebuse]) 
+    if (KEYON (key_use) || joybuttons[joybuse] || MOUSEON (mousebuse)) 
     { 
 	cmd->buttons |= BT_USE;
 	// clear double clicks if hit use button 
@@ -479,7 +499,7 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 
     // chainsaw overrides 
     for (i=0 ; i<NUMWEAPONS-1 ; i++)        
- 	if (gamekeydown[key_weapon[i]]) 	// RDOOM: was '1'+i
+ 	if (KEYON (key_weapon[i])) 	// RDOOM: was '1'+i
 	{ 
 	    cmd->buttons |= BT_CHANGE; 
 	    cmd->buttons |= i<<BT_WEAPONSHIFT; 
@@ -541,6 +561,8 @@ void G_BuildTiccmd (ticcmd_t* cmd)
 	} 
     } 
  
+    G_ForgetTaps ();		// RDOOM: (they've had their tic)
+
     MouseForTic ();
     forward += mousey; 
     if (strafe) 
@@ -715,6 +737,7 @@ void G_DoLoadLevel (void)
     
     // clear cmd building stuff
     memset (gamekeydown, 0, sizeof(gamekeydown)); 
+    G_ForgetTaps ();		// RDOOM
     joyxmove = joyymove = 0; 
     mousex = mousey = 0; 
     mtaken_x = mtotal_x;		// RDOOM: (and what's pending)
@@ -731,6 +754,8 @@ void G_DoLoadLevel (void)
 // 
 boolean G_Responder (event_t* ev) 
 { 
+    int		i;
+
     // allow spy mode changes even during the demo
     if (gamestate == GS_LEVEL && ev->type == ev_keydown 
 	&& ev->data1 == KEY_F12 && (singledemo || !deathmatch) )
@@ -792,7 +817,10 @@ boolean G_Responder (event_t* ev)
 	    return true; 
 	} 
 	if (ev->data1 <NUMKEYS) 
+	{
+	    keytapped[ev->data1] |= !gamekeydown[ev->data1];	// RDOOM
 	    gamekeydown[ev->data1] = true; 
+	}
 	return true;    // eat key down events 
  
       case ev_keyup: 
@@ -801,14 +829,20 @@ boolean G_Responder (event_t* ev)
 	return false;   // always let key up events filter down 
 		 
       case ev_mouse: 
+	for (i=0 ; i<3 ; i++)		// RDOOM
+	    mousetapped[i] |= (ev->data1 >> i & 1) && !mousebuttons[i];
 	mousebuttons[0] = ev->data1 & 1; 
 	mousebuttons[1] = ev->data1 & 2; 
 	mousebuttons[2] = ev->data1 & 4; 
 	// RDOOM: add up every motion report until the next tic is built
 	// (as DOS DOOM's mouse driver did); keeping only the last one lost
 	// most of the movement of a mouse that reports often.
-	mtotal_x += ev->data2*(mouseSensitivity+5)/10; 
-	mtotal_y += ev->data3*(mouseSensitivity+5)/10; 
+	// (in tenths, so that no event loses its remainder: small steps lost
+	// up to a sixth)
+	mtenths_x += ev->data2*(mouseSensitivity+5);
+	mtenths_y += ev->data3*(mouseSensitivity+5);
+	mtotal_x = mtenths_x/10;
+	mtotal_y = mtenths_y/10;
 	MouseSample ();
 	return true;    // eat events 
  

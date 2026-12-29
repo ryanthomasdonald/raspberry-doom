@@ -162,8 +162,14 @@ int 		eventtail;
 //
 void D_PostEvent (event_t* ev)
 {
+    int		next = (eventhead+1)&(MAXEVENTS-1);
+
+    // RDOOM: full: the oldest goes. (It went round, and then all of them
+    // were gone, the keys let go too.)
+    if (next == eventtail)
+	eventtail = (eventtail+1)&(MAXEVENTS-1);
     events[eventhead] = *ev;
-    eventhead = (eventhead+1)&(MAXEVENTS-1);
+    eventhead = next;
 }
 
 
@@ -543,6 +549,11 @@ void D_DoomStep (void)
 	{
 	    wipeactive = false;
 	    D_ResyncTicClock ();	// RDOOM: no catch-up jump after the melt
+	    // RDOOM: what was tapped while it melted is over; what's held
+	    // counts
+	    I_StartTic ();
+	    D_ProcessEvents ();
+	    G_ForgetTaps ();
 	}
 	return;
     }

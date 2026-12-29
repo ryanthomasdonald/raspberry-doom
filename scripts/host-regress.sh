@@ -637,6 +637,44 @@ for mode in 1 0; do
 	fi
 done
 
+echo ">>> A tap shorter than a tic still counts"
+# (v2.0.1) fire pressed and let go between two ticcmds: one shot, so the
+# world isn't what it is when nothing is pressed
+for t in idle tap; do
+	keys=""; [ $t = tap ] && keys=$(printf '60,\x9d')	# (right Ctrl)
+	HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" RDOOM_AUDIO=0 RDOOM_UNCAPPED=1 RDOOM_FAKE_VSYNC_HZ=60 \
+		RDOOM_FAKE_PANEL=320x200 RDOOM_FAKE_FRAME=330 RDOOM_FAKE_OUT="${WORK}/$t.ppm" \
+		RDOOM_STATEHASH=1 RDOOM_TYPE="$keys" timeout 30 "${DOOM}" -warp 1 1 -nomonsters \
+		2>/dev/null | grep '^STATEHASH' > "${WORK}/$t.txt" || true
+done
+if [ "$(wc -l < "${WORK}/idle.txt")" -ge 3 ] && ! cmp -s "${WORK}/idle.txt" "${WORK}/tap.txt" \
+	&& [ "$(head -1 "${WORK}/idle.txt")" = "$(head -1 "${WORK}/tap.txt")" ]; then
+	ok "input: a tap shorter than a tic fires"
+else
+	bad "input: a tap shorter than a tic did nothing ($(wc -l < "${WORK}/idle.txt") seconds)"
+fi
+
+echo ">>> Turning steadily with a mouse that reports every 16 ms"
+# (the Raspberry Pi's kernel asked it no more often until v2.0.1: a frame with
+# two reports instead of one, and the view jumped, every 0.4 s. As it came, it
+# still does: that is what the test is for)
+for smooth in 1 0; do
+	RDOOM_MOUSE_SMOOTH=$smooth RDOOM_FAKEINPUT=0,0,400,16 RDOOM_VIEWLOG=1 \
+		RDOOM_AUDIO=0 RDOOM_UNCAPPED=1 RDOOM_FAKE_VSYNC_HZ=60 RDOOM_FAKE_PANEL=320x200 \
+		RDOOM_FAKE_FRAME=999999 HOME="${WORK}" DOOMWADDIR="${ROOT}/WADs" \
+		timeout -s INT 9 stdbuf -oL "${DOOM}" -warp 1 1 > "${WORK}/turn$smooth.txt" 2>&1 || true
+	# frames, and those that turned by more than 1.4 times the usual
+	read -r frames jumps <<< "$(awk '$1 == "VIEW" && ++n > 150 { if (l != "") { d = $6 - l; if (d > 2^31) d -= 2^32; if (d < -2^31) d += 2^32; print d < 0 ? -d : d } l = $6 }' \
+		"${WORK}/turn$smooth.txt" | sort -n | awk '{ a[NR] = $1 } END { for (i = 1; i <= NR; i++) j += a[i] > 1.4 * a[int(NR / 2)]; print NR + 0, j + 0 }')"
+	if [ "$smooth" = 1 ]; then
+		[ "$frames" -gt 200 ] && [ "$jumps" = 0 ] && ok "mouse in even shares: no jumps in $frames frames" \
+			|| bad "mouse in even shares: $jumps jumps in $frames frames"
+	else
+		[ "$frames" -gt 200 ] && [ "$jumps" -gt 5 ] && ok "(as it came: $jumps jumps in $frames frames)" \
+			|| bad "mouse as it came: $jumps jumps in $frames frames, expected more: does the test still see them?"
+	fi
+done
+
 if [ "${FULL}" = 1 ]; then
 	echo ">>> AddressSanitizer + UBSan: three demos and 30 s of uncapped play"
 	make -s -C "${ENGINE}" VIDEO=ppm O="${WORK}/asan" -j"$(nproc)" \
@@ -702,7 +740,7 @@ PY
 	echo ">>> Loader under AddressSanitizer + UBSan"
 	gcc -O1 -g -std=gnu11 -fsanitize=address,undefined -fno-sanitize-recover=undefined \
 		-I"${ROOT}/src/platform" -o "${WORK}/loader-asan" "${ROOT}"/src/loader/*.c \
-		"${ROOT}"/src/platform/{scale,present_queue,input_evdev,mixer,video_ppm,audio_wav,doomkeys}.c -lm -lpthread
+		"${ROOT}"/src/platform/{scale,present_queue,input_evdev,motion,mixer,video_ppm,audio_wav,doomkeys}.c -lm -lpthread
 	if loader_session "${WORK}/loader-asan" && ! grep -qE "ERROR|runtime error" "${WORK}/loader.txt"; then
 		ok "loader: clean under ASan/UBSan"
 	else

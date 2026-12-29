@@ -26,6 +26,7 @@
 #include "doomdef.h"
 
 #include "input.h"	// src/platform
+#include "motion.h"
 #include "video.h"
 #include "stats.h"	// src/platform
 
@@ -67,6 +68,7 @@ static void ScaleText (char* out, size_t n, int img, int src)
 // from a photo of the verbose panel
 static void I_VideoLines (const rv_info* info)
 {
+    static boolean	logged;		// (the log needs them once)
     rst_line	l[RST_MAX_VIDEO];
     rv_timing	t;
     char	sx[16], sy[16];
@@ -79,6 +81,8 @@ static void I_VideoLines (const rv_info* info)
     rv_get_timing (&t);
     LINE ("MONITOR", info->monitor[0] ? white : grey, "%s",
 	  info->monitor[0] ? info->monitor : "UNKNOWN");
+    if (ri_mouse_hz ())
+	LINE ("MOUSE", white, "%d HZ", ri_mouse_hz ());
     LINE ("OUTPUT", white, "%s", info->connector);
     // (yellow: not the display's own preferred mode, e.g. a 4K screen
     // driven at 1080p, or RDOOM_MODE)
@@ -109,6 +113,9 @@ static void I_VideoLines (const rv_info* info)
 	  info->vsync ? "VSYNC" : "NO VSYNC");
 #undef LINE
     rst_set_video (l, n);
+    if (logged)
+	return;
+    logged = true;
     printf ("video:");
     for (i = 0; i < n; i++)
     {
@@ -205,14 +212,14 @@ void I_StartFrame (void)
     rv_wait_ready ();
 }
 
-static void PostMouse (int dx, int dy)
+static void PostMouse (int dx, int dy)	// (times the mouse speed already)
 {
     event_t	ev;
 
     ev.type = ev_mouse;
     ev.data1 = mouse_buttons;
-    ev.data2 = dx << mouse_shift;
-    ev.data3 = novert ? 0 : (-dy) << mouse_shift;	// evdev +y is down
+    ev.data2 = dx;
+    ev.data3 = novert ? 0 : -dy;		// evdev +y is down
     D_PostEvent (&ev);
 }
 
@@ -222,7 +229,10 @@ static void PostMouse (int dx, int dy)
 // RDOOM: test hook (RDOOM_FAKEINPUT=forward,side,mouse): hold the move
 // keys (forward 1/-1, side 1/-1 for right/left) and move the mouse at a
 // steady `mouse` counts per second, fed in as real time passes (as a
-// real mouse does), for measuring smoothness (RDOOM_VIEWLOG)
+// real mouse does), for measuring smoothness (RDOOM_VIEWLOG).
+// With RDOOM_FAKEINPUT=forward,side,mouse,ms, as a mouse that reports
+// every so many milliseconds: through motion.c, or as the reports come
+// in with RDOOM_MOUSE_SMOOTH=0
 extern int key_up, key_down, key_strafeleft, key_straferight;	// g_game.c
 
 //
@@ -261,15 +271,16 @@ static void FakeTyping (void)
 static void FakeInput (void)
 {
     static int		state = -1, fwd, side;
-    static double	rate;
-    static long long	t0, sent;
+    static double	rate, every;
+    static long long	t0, sent, reports, reported;
+    static motion	m;
     const char*		e;
     event_t		ev;
 
     if (state < 0)
     {
 	state = 0;
-	if (!(e = getenv ("RDOOM_FAKEINPUT")) || sscanf (e, "%d,%d,%lf", &fwd, &side, &rate) != 3)
+	if (!(e = getenv ("RDOOM_FAKEINPUT")) || sscanf (e, "%d,%d,%lf,%lf", &fwd, &side, &rate, &every) < 3)
 	    return;
 	state = 1;
     }
@@ -301,8 +312,28 @@ static void FakeInput (void)
 	return;
     }
     {
-	long long	want = (long long)(rate * (I_GetTimeUSPublic () - t0) / 1e6);
+	long long	now = I_GetTimeUSPublic () - t0;
+	long long	want = (long long)(rate * now / 1e6);
 	int		dx = (int)(want - sent);
+
+	if (every > 0)
+	{
+	    static double	shared;
+	    float		x, y;
+
+	    while ((reports + 1) * every * 1000 <= now)
+	    {
+		reports++;
+		want = (long long)(rate * reports * every / 1000);
+		motion_report (&m, reports * every / 1000, (int)(want - reported), 0);
+		reported = want;
+	    }
+	    motion_take (&m, now / 1e6, &x, &y);
+	    shared += x;
+	    e = getenv ("RDOOM_MOUSE_SMOOTH");
+	    want = !e || !*e || atoi (e) ? (long long)shared : reported;
+	    dx = (int)(want - sent);
+	}
 
 	if (dx)
 	{
@@ -318,9 +349,11 @@ static void FakeInput (void)
 
 void I_StartTic (void)
 {
+    static float	left_x, left_y;	// less than one: for the next time
     ri_event	in;
     event_t	ev;
-    int		bit;
+    int		bit, dx, dy;
+    float	x, y;
 
     if (quit_requested)
 	I_Quit ();
@@ -353,14 +386,23 @@ void I_StartTic (void)
 	    PostMouse (0, 0);
 	    break;
 
-	  case RI_MOUSE_MOTION:
-	    PostMouse (in.dx, in.dy);
-	    break;
-
 	  default:
 	    break;
 	}
     }
+
+    // The mouse, in even shares of time (motion.h), and as one event: a
+    // mouse can report a thousand times a second, and there is room for
+    // 64 events (keys too)
+    ri_motion (&x, &y);
+    left_x += x * (1 << mouse_shift);
+    left_y += y * (1 << mouse_shift);
+    dx = (int)left_x;
+    dy = (int)left_y;
+    left_x -= dx;
+    left_y -= dy;
+    if (dx || dy)
+	PostMouse (dx, dy);
 }
 
 void I_UpdateNoBlit (void)
@@ -369,6 +411,19 @@ void I_UpdateNoBlit (void)
 
 void I_FinishUpdate (void)
 {
+    static int	mouse_hz, frames;	// as the panel says
+    int		hz = ri_mouse_hz ();
+
+    // (measured, and never quite the same)
+    if (++frames % 32 == 0 && abs (hz - mouse_hz) * 5 > mouse_hz)
+    {
+	rv_info	info;
+
+	mouse_hz = hz;
+	rv_get_info (&info);
+	I_VideoLines (&info);
+    }
+
     // RDOOM: the verbose stats panel goes over the image's top-right
     // corner (blended in by the scaler, in square screen pixels)
     if (rst_level () == RST_VERBOSE)
