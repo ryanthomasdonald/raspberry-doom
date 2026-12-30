@@ -156,6 +156,42 @@ static long read_long(const char *path, int base)
     return strtol(b, NULL, base);
 }
 
+int rst_fan(const char *connector, const char *hwmon, long temp_mc, char *out, size_t n, int *state)
+{
+    char p[128], b[32];
+    snprintf(p, sizeof(p), "%s/status", connector);
+    if (read_file(p, b, sizeof(b)) <= 0)
+        return 0;
+    long pwm = -1, rpm = -1;
+    for (int i = 0; i < 16 && pwm < 0; i++) {
+        char name[32];
+        snprintf(p, sizeof(p), "%s/hwmon%d/name", hwmon, i);
+        if (read_file(p, name, sizeof(name)) <= 0 || strncmp(name, "pwmfan", 6))
+            continue;
+        snprintf(p, sizeof(p), "%s/hwmon%d/pwm1", hwmon, i);
+        pwm = read_long(p, 10);
+        snprintf(p, sizeof(p), "%s/hwmon%d/fan1_input", hwmon, i);
+        rpm = read_long(p, 10);
+    }
+    /* the kernel starts it at 50 degrees, so at 60 it must be running */
+    const int hot = temp_mc >= 60000;
+    if (pwm < 0) {
+        const int fan = strncmp(b, "ok", 2) == 0;       /* (the firmware says) */
+        snprintf(out, n, fan ? "NO DRIVER" : "NONE");
+        *state = fan ? 2 : -1;
+    } else if (pwm == 0) {
+        snprintf(out, n, "OFF");
+        *state = hot ? 2 : 0;
+    } else if (rpm < 0) {
+        snprintf(out, n, "%ld%%", (pwm * 100 + 127) / 255);
+        *state = 0;
+    } else {
+        snprintf(out, n, "%ld RPM", rpm);
+        *state = rpm ? 0 : hot ? 2 : 1;         /* (0: starting, or stuck) */
+    }
+    return 1;
+}
+
 /* ---------------------------------------------------- the sampling thread */
 
 #define MAXCORES 8
@@ -168,6 +204,8 @@ static struct {
     long temp_mc, mhz, max_mhz, throttled;
     int cores, load[MAXCORES];
     long mem_total_kb, mem_avail_kb;
+    char fan[16];               /* "": no line (rst_fan) */
+    int fan_state;
     double synth_load;          /* share of one core, 0..1 */
     int underruns, underruns_new;
     /* previous counters */
@@ -213,12 +251,17 @@ static void sample(void)
     long mt = -1, ma = -1;
     if (read_file("/proc/meminfo", buf, sizeof(buf)) > 0)
         rst_parse_meminfo(buf, &mt, &ma);
+    char fan[16] = "";
+    int fan_state = 0;
+    rst_fan("/proc/device-tree/cooling_fan", "/sys/class/hwmon", temp, fan, sizeof(fan), &fan_state);
     double cpu, audio;
     rm_load(&cpu, &audio);
     int under = ra_underruns();
 
     pthread_mutex_lock(&S.lock);
     S.temp_mc = temp;
+    memcpy(S.fan, fan, sizeof(S.fan));
+    S.fan_state = fan_state;
     S.mhz = khz > 0 ? khz / 1000 : -1;
     S.max_mhz = maxkhz > 0 ? maxkhz / 1000 : -1;
     S.throttled = thr;
@@ -269,7 +312,7 @@ static struct {
     /* the panel */
     uint32_t *panel;
     int pw, ph, min_w, dirty, have, nlines;
-    rst_line lines[17];
+    rst_line lines[18];
     int net, ping_us, resent, resent0;
     rst_line video[RST_MAX_VIDEO];      /* the small lines at the foot */
     int nvideo;
@@ -424,6 +467,9 @@ static void second_done(double now)
              "%ld" "\x01" "C", (S.temp_mc + 500) / 1000);
     else
         line(i++, "TEMP", LABEL, "N/A");
+    if (S.fan[0])
+        line(i++, "FAN", S.fan_state < 0 ? LABEL : S.fan_state == 2 ? RED : S.fan_state ? YELLOW : WHITE,
+             "%s", S.fan);
     {
         char b[32] = "";
         size_t k = 0;

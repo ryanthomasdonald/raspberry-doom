@@ -149,7 +149,7 @@ def run(name, port):
     try: ok[name] = (True, CASES[name](d, port))
     except Exception as e: ok[name] = (False, str(e))
     if ok[name][0]: shutil.rmtree(tmp)
-    print(f"  {'PASS' if ok[name][0] else 'FAIL'}  lobby {name}: {ok[name][1]}" + ('' if ok[name][0] else f'  ({tmp})'), flush=True)
+    print(f"  {'PASS' if ok[name][0] else 'FAIL'}  lobby {name}: {ok[name][1]}" + ('' if ok[name][0] else f'  ({tmp})') + '\n', end='', flush=True)   # (one write: the cases run side by side)
 base = 20000 + os.getpid() % 4000 * 8
 ts = [threading.Thread(target=run, args=(n, base + 4 * k)) for k, n in enumerate(names)]
 for t in ts: t.start()

@@ -1133,12 +1133,18 @@ hub runs this DOOM) changed in how DOOM uses a screen, brought back here.
   got that.) The panel's NATIVE line still says NO, by the EDID.
 - **The panel's font** is the hub's version of the user's "Bespoke 5x5",
   all of ASCII, drawn in `src/platform/font.txt` (`font.py` makes `font.h`).
+- **The Pi 5's fan** (the user's question; the Active Cooler): the
+  firmware enables the kernel's `cooling_fan` when it finds one, `S10mdev`
+  loads `pwm-fan`, and the kernel runs it from 50 degrees on (faster at
+  60, 67.5 and 75). All of it is in v2.0.1's image too, but nobody
+  had looked: the panel now has a FAN line (`rst_fan`).
 - **Tested without a Pi**: `src/tests/test_chip.c`, a pretend display
   (`fakedrm.c`) on which chip and `scale.c` must show the same picture,
   panel included.
 - **To check on the Pis**: the exact 5x6 picture on a Pi 4 (the chip's
   older generation: the hub has only run on a Pi 5), SCALE in the stats,
-  and a 4K screen's start.
+  a 4K screen's start, and
+  the FAN line on a Pi 5 with a cooler.
 - Left in the hub: its Quit, its power button and its case's front screen.
   When its `games/doom` moves to this version, its patches
   `doom/0004-the-display-chip`, `linux/0001` and, for DOOM,

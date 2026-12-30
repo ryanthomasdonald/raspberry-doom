@@ -394,6 +394,7 @@ turning yellow or red when something needs attention:
 | RENDER / SCALE / VSYNC | per frame: drawing the game, scaling it to the screen, waiting for the screen |
 | CPU | current / maximum clock in MHz (yellow only when the firmware caps or throttles it) |
 | TEMP | CPU temperature (yellow from 70°C, red from 80°C) |
+| FAN | the Pi 5's fan (the Active Cooler's): its speed, or `OFF` while the Pi is cool; it starts at 50°C and speeds up at 60, 67.5 and 75. `NONE`: none was found when the Pi was switched on. Red: it should be running and isn't. (No line on a Pi 4, which has no fan connector) |
 | GAME | DOOM's own thread's share of one core (exact): the game's headroom. DOOM runs on one core at a time, so near 100% frames start dropping (yellow from 80%, red from 95%) |
 | HELPERS | the helper threads that scale part of each frame on the other cores: how many, and their CPU use (as a share of one core) |
 | CORES | busy % of each of the four cores (the last `%` applies to all four); DOOM's core shows its load plus the system's, and can move between cores |

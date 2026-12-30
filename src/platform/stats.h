@@ -83,6 +83,13 @@ typedef struct {
 void rst_set_video(const rst_line *lines, int n);
 
 /* Width of text in font pixels (narrow characters are narrow). */
+/* The fan's line, where there is a fan connector (a Pi 5's; `connector`:
+ * its device tree node, `hwmon`: the kernel's folder of sensors): its speed,
+ * "OFF", "NONE" (the Pi's firmware found no fan) or "NO DRIVER"; `state`:
+ * 0 as it should be, 1 look at it, 2 wrong, -1 no fan. Returns 0 without a
+ * connector: no line. (Exposed for the tests.) */
+int rst_fan(const char *connector, const char *hwmon, long temp_mc, char *out, size_t n, int *state);
+
 int rst_text_width(const char *s);
 /* Draw the panel into buf (max_w x max_h screen pixels); returns its
  * size in *w, *h. min_w: the panel is at least this wide (screen pixels),

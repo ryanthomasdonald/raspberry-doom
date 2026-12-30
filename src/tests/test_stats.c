@@ -7,7 +7,10 @@
 #include "../platform/scale.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 /* stubs: the real ones live in the audio, music and video modules */
 int ra_underruns(void) { return 0; }
@@ -17,8 +20,70 @@ void rv_get_timing(rv_timing *t) { memset(t, 0, sizeof(*t)); }
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL: " __VA_ARGS__); printf("\n"); } } while (0)
 
+/* the fan's line, from folders as a Pi 5's kernel has them */
+static char fans[] = "/tmp/test_stats.XXXXXX";
+
+static void put(const char *name, const char *text)
+{
+    char p[96];
+    snprintf(p, sizeof(p), "%s/%s", fans, name);
+    if (!text) {
+        remove(p);
+        return;
+    }
+    FILE *f = fopen(p, "w");
+    if (f) {
+        fputs(text, f);
+        fclose(f);
+    }
+}
+
+static void fan_is(long temp_mc, const char *want, int want_state)
+{
+    char out[16] = "";
+    int state = 9, r = rst_fan(fans, fans, temp_mc, out, sizeof(out), &state);
+    CHECK(want ? r == 1 && !strcmp(out, want) && state == want_state : r == 0,
+          "fan at %ld: %d \"%s\" %d, want \"%s\" %d", temp_mc, r, out, state, want ? want : "(no line)",
+          want_state);
+}
+
+static void test_fan(void)
+{
+    char p[96];
+    if (!mkdtemp(fans))
+        return;
+    for (int i = 0; i < 2; i++) {
+        snprintf(p, sizeof(p), "%s/hwmon%d", fans, i);
+        mkdir(p, 0700);
+    }
+    fan_is(40000, NULL, 0);                     /* a Pi 4 */
+    put("status", "disabled");
+    fan_is(40000, "NONE", -1);
+    put("status", "okay");
+    fan_is(40000, "NO DRIVER", 2);
+    put("hwmon0/name", "cpu_thermal\n");
+    put("hwmon1/name", "pwmfan\n");
+    put("hwmon1/pwm1", "0\n");
+    put("hwmon1/fan1_input", "0\n");
+    fan_is(45000, "OFF", 0);
+    fan_is(62000, "OFF", 2);
+    put("hwmon1/pwm1", "75\n");
+    fan_is(51000, "0 RPM", 1);
+    fan_is(65000, "0 RPM", 2);
+    put("hwmon1/fan1_input", "2874\n");
+    fan_is(51000, "2874 RPM", 0);
+    put("hwmon1/fan1_input", NULL);
+    fan_is(51000, "29%", 0);
+    static const char *const ALL[] = { "status", "hwmon0/name", "hwmon1/name", "hwmon1/pwm1",
+                                       "hwmon0", "hwmon1", "" };
+    for (unsigned i = 0; i < sizeof(ALL) / sizeof(ALL[0]); i++)
+        put(ALL[i], NULL);
+}
+
 int main(void)
 {
+    test_fan();
+
     /* /proc/stat as a Pi 4 shows it */
     const char *stat =
         "cpu  4705 0 3176 279843 196 0 117 0 0 0\n"
