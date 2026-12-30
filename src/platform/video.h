@@ -36,11 +36,12 @@ typedef struct {
     int modes;                 /* modes the display offers */
     int vsync;
     char monitor[16];          /* its name, from its EDID ("" unknown) */
+    int hardware;              /* the display chip does the scaling (video_chip.h) */
 } rv_info;
 
 /* Fills in defaults, then applies the environment overrides
  * RDOOM_ROTATE=0|90|180|270, RDOOM_FIT=aspect|square, RDOOM_VSYNC=0|1,
- * RDOOM_DRM_DEVICE=/dev/dri/cardN. */
+ * RDOOM_DRM_DEVICE=/dev/dri/cardN. (RDOOM_HW_SCALE: video_chip.h.) */
 void rv_default_config(rv_config *cfg, int src_w, int src_h);
 
 int  rv_init(const rv_config *cfg);

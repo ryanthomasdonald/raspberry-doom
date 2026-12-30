@@ -48,6 +48,11 @@ rdoom-display-test: display-test/main.c $(PLATFORM_SRCS) platform/*.h
 tests/test_scale: tests/test_scale.c platform/scale.c platform/scale.h
 	$(CC) $(CFLAGS) -o $@ tests/test_scale.c platform/scale.c -lm -lpthread
 
+# video_drm.c against a pretend display (fakedrm.c instead of libdrm)
+tests/test_chip: tests/test_chip.c tests/fakedrm.c $(PLATFORM_SRCS) platform/*.h
+	$(CC) $(CFLAGS) $(DRM_CFLAGS) -o $@ tests/test_chip.c tests/fakedrm.c platform/video_drm.c \
+		platform/scale.c platform/present_queue.c -lm -lpthread
+
 tests/test_pq: tests/test_pq.c platform/present_queue.c platform/present_queue.h
 	$(CC) $(CFLAGS) -Iplatform -o $@ tests/test_pq.c platform/present_queue.c -lpthread
 
@@ -100,10 +105,11 @@ tests/display-test-ppm: display-test/main.c platform/scale.c platform/video_ppm.
 	$(CC) $(CFLAGS) -o $@ display-test/main.c platform/scale.c \
 		platform/video_ppm.c platform/present_queue.c platform/input_evdev.c platform/motion.c -lm -lpthread
 
-test: tests/test_datapart tests/test_scale tests/test_pq tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/test_motion tests/test_input tests/display-test-ppm
+test: tests/test_datapart tests/test_scale tests/test_chip tests/test_pq tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/test_motion tests/test_input tests/display-test-ppm
 	mkdir -p tests/out
 	./tests/test_datapart
 	./tests/test_scale
+	./tests/test_chip
 	./tests/test_pq
 	./tests/test_mixer
 	./tests/test_mus ../WADs/doom1.wad
@@ -124,6 +130,6 @@ install: rdoom-display-test rdoom-loader rdoom-datapart
 	install -D -m 0755 rdoom-datapart $(DESTDIR)/usr/sbin/rdoom-datapart
 
 clean:
-	rm -rf rdoom-display-test rdoom-loader rdoom-datapart tests/test_datapart tests/loader-ppm musrender tests/test_scale tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/test_motion tests/test_input tests/display-test-ppm tests/out
+	rm -rf rdoom-display-test rdoom-loader rdoom-datapart tests/test_datapart tests/loader-ppm musrender tests/test_scale tests/test_chip tests/test_mixer tests/test_mus tests/test_art tests/test_addon tests/test_mods tests/test_modepick tests/test_cardpick tests/test_strip tests/test_stats tests/test_motion tests/test_input tests/display-test-ppm tests/out
 
 .PHONY: all test install clean

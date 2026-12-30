@@ -6,7 +6,9 @@
  * 320x200 game: above ~4 megapixels (4K: the Pi 4 then also drives it at
  * only 30 Hz, and every frame is 8 million pixels to fill for no visible
  * gain) or below 50 Hz. Then the largest mode with at least 50 Hz within
- * that size, nearest 60 Hz on a tie. RDOOM_MODE=WxH picks a size
+ * that size, nearest 60 Hz on a tie. (On the Pi 4K screens rarely get here:
+ * the image's kernel already prefers 1080p there, buildroot/board/common/
+ * patches/linux.) RDOOM_MODE=WxH picks a size
  * explicitly (its refresh nearest 60 Hz).
  */
 #ifndef RDOOM_MODEPICK_H
@@ -25,6 +27,16 @@ typedef struct {
 static inline int mp_hz_dist(int hz)
 {
     return abs(hz - 60);
+}
+
+/* Is this a 4K screen? By the size of the first timing in its EDID (at least
+ * 128 bytes), which is the screen's own. */
+static inline int mp_edid_4k(const unsigned char *e)
+{
+    const unsigned char *t = e + 54;
+    if (!t[0] && !t[1])         /* (a descriptor of another kind) */
+        return 0;
+    return (t[2] | (t[4] & 0xF0) << 4) >= 3840 && (t[5] | (t[7] & 0xF0) << 4) >= 2160;
 }
 
 /* Index of the mode to use; want: "WxH" or NULL/"" for automatic. */

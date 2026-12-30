@@ -7,6 +7,7 @@
 /src/rdoom-loader
 /src/tests/loader-ppm
 /src/tests/test_scale
+/src/tests/test_chip
 /src/tests/test_mixer
 /src/tests/test_mus
 /src/tests/test_art

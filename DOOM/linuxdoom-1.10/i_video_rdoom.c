@@ -109,7 +109,8 @@ static void I_VideoLines (const rv_info* info)
 	  info->filtered ? "BLENDED" : "INTEGER");
     LINE ("IMAGE", white, "%dX%d AT %d,%d", info->img_w, info->img_h,
 	  info->off_x, info->off_y);
-    LINE ("PRESENT", white, "%s, %s", t.buffered ? "BUFFERED" : "DIRECT",
+    LINE ("PRESENT", white, "%s, %s",
+	  info->hardware ? "HARDWARE" : t.buffered ? "BUFFERED" : "DIRECT",
 	  info->vsync ? "VSYNC" : "NO VSYNC");
 #undef LINE
     rst_set_video (l, n);

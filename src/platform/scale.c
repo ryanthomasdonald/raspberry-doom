@@ -817,3 +817,32 @@ void rs_blit(const rs_scaler *s, uint32_t *dst, size_t pitch,
     blit_args a = { dst, pitch, src, pal, NULL, lin };
     blit(s, &a);
 }
+
+/* ----------------------------------------------------- for video_chip.h */
+
+/* The frame as it is, in true colour, in bands. */
+static void expand_band(const rs_scaler *s, int b, int nb, const blit_args *a)
+{
+    int y0, y1;
+    band(s->src_h, b, nb, &y0, &y1);
+    for (int y = y0; y < y1; y++) {
+        const uint8_t *p = a->src8 + (size_t)y * s->src_w;
+        uint32_t *d = (uint32_t *)(void *)((uint8_t *)a->dst + (size_t)y * a->pitch);
+        int x = 0;
+        for (; x + 4 <= s->src_w; x += 4) {     /* (few, large stores: the memory isn't cached) */
+            const uint32_t four[4] = { a->pal[p[x]], a->pal[p[x + 1]], a->pal[p[x + 2]], a->pal[p[x + 3]] };
+            memcpy(d + x, four, sizeof(four));
+        }
+        for (; x < s->src_w; x++)
+            d[x] = a->pal[p[x]];
+    }
+}
+
+void rs_expand(const rs_scaler *s, uint32_t *dst, size_t pitch, const uint8_t *src, const uint32_t pal[256])
+{
+    blit_args a = { .dst = dst, .pitch = pitch, .src8 = src, .pal = pal };
+    if (s->src_w * s->src_h < 100000)   /* (waking the others would take longer) */
+        expand_band(s, 0, 1, &a);
+    else
+        run_bands(s, expand_band, &a);
+}

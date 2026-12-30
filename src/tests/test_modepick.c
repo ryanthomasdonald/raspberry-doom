@@ -49,6 +49,25 @@ int main(void)
     expect("RDOOM_MODE=3840x2160 on a TV", tv4k, N(tv4k), "3840x2160", 3840, 2160, 30);
     expect("RDOOM_MODE not offered", wuxga, N(wuxga), "800x600", 1920, 1200, 60);
 
+    /* the first timing of a 4K, a 1080p and a 1920x1200 screen's EDID */
+    unsigned char edid[128] = { 0 };
+    static const struct { int w, h, want; } SCREENS[] = {
+        { 3840, 2160, 1 }, { 3840, 2400, 1 }, { 1920, 1080, 0 }, { 1920, 1200, 0 },
+        { 2560, 1440, 0 }, { 3440, 1440, 0 } };
+    if (mp_edid_4k(edid)) {
+        printf("FAIL an EDID without timings is no 4K screen\n");
+        failures++;
+    }
+    for (unsigned i = 0; i < N(SCREENS); i++) {
+        edid[54] = 0x04; edid[55] = 0x74;
+        edid[56] = SCREENS[i].w & 255; edid[58] = (unsigned char)(SCREENS[i].w >> 8 << 4);
+        edid[59] = SCREENS[i].h & 255; edid[61] = (unsigned char)(SCREENS[i].h >> 8 << 4);
+        if (mp_edid_4k(edid) != SCREENS[i].want) {
+            printf("FAIL 4K by EDID: %dx%d\n", SCREENS[i].w, SCREENS[i].h);
+            failures++;
+        }
+    }
+
     if (failures) {
         printf("test_modepick: %d FAILED\n", failures);
         return 1;

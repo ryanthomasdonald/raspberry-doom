@@ -75,6 +75,19 @@ elif [ ! -f "${OUT}/.config" ] || [ "${DEFCONFIG_FILE}" -nt "${OUT}/.config" ]; 
 	make_br "${DEFCONFIG}"
 fi
 
+# Buildroot patches the kernel once, when it unpacks it: after a change of our
+# patches a build that is already there has to start it afresh, or the image
+# would silently go without them (release.sh builds in such folders too).
+KSTAMP="${OUT}/.rdoom-kernel-patches"
+kpatches="$(cat "${ROOT}"/buildroot/board/common/patches/linux/*.patch | sha256sum)"
+if [ "$(cat "${KSTAMP}" 2>/dev/null)" != "${kpatches}" ]; then
+	if ls -d "${OUT}"/build/linux-[0-9a-f]* >/dev/null 2>&1; then
+		echo ">>> The kernel's patches have changed: building it afresh"
+		make_br linux-dirclean
+	fi
+	echo "${kpatches}" > "${KSTAMP}"
+fi
+
 if [ $# -gt 0 ]; then
 	make_br "$@"
 else

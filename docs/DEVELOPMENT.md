@@ -103,7 +103,7 @@ feature group; major (X.0.0) = "wow" milestones.
 v2.0.0's multiplayer: the engine's side is `d_lan.c` (`-lanhost
 <players>`, `-lanjoin <address> <player>`), the lobby `src/loader/lan.c`
 (protocol) and `lobby.c` (screens), the network `/usr/sbin/rdoom-net`.
-(v2.0.1, the mouse: ROADMAP.) Tests without a Pi: `scripts/lan-test.py` (several DOOMs over loopback,
+(v2.0.1, the mouse, and v2.0.2, the display chip: ROADMAP.) Tests without a Pi: `scripts/lan-test.py` (several DOOMs over loopback,
 their worlds compared every tic; packet loss, leaving, a pulled cable) and
 `scripts/lobby-test.py` (menus and DOOMs together); both in host-regress.
 First played on two Pis on 2026-12-25 (Pi 4 hosting, direct cable).

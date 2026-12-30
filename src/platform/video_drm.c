@@ -45,6 +45,7 @@ static struct {
     char conn_name[32];
     char monitor[16];           /* from the display's EDID */
     int modes;
+    int is_4k;                  /* the display itself is (its EDID) */
     int buffered;               /* frames go through present_queue */
     const uint32_t *ov;         /* buffered: the overlay, for pq_submit */
     int ow, oh;
@@ -85,9 +86,9 @@ void rv_default_config(rv_config *cfg, int src_w, int src_h)
         cfg->device = e;
 }
 
-/* The display's name from its EDID (the "monitor name" descriptor), for
- * the stats panel; "" when it has none. */
-static void read_monitor_name(int fd, drmModeConnector *c, char *out, size_t n)
+/* From the display's EDID, for the stats panel: its name (the "monitor
+ * name" descriptor; "" when it has none), and whether it is a 4K one. */
+static void read_edid(int fd, drmModeConnector *c, char *out, size_t n)
 {
     out[0] = 0;
     drmModeObjectProperties *props =
@@ -102,6 +103,7 @@ static void read_monitor_name(int fd, drmModeConnector *c, char *out, size_t n)
             drmModePropertyBlobRes *b = drmModeGetPropertyBlob(fd, (uint32_t)props->prop_values[i]);
             if (b && b->length >= 128) {
                 const uint8_t *e = b->data;
+                V.is_4k = mp_edid_4k(e);
                 /* four 18-byte descriptors from byte 54; 0xFC: the name */
                 for (int d = 54; d <= 108 && !out[0]; d += 18)
                     if (!e[d] && !e[d + 1] && e[d + 3] == 0xFC) {
@@ -168,7 +170,7 @@ static int find_output(int fd, drmModeRes *res)
     V.mode = best->modes[m];
     V.conn_id = best->connector_id;
     V.modes = best->count_modes;
-    read_monitor_name(fd, best, V.monitor, sizeof(V.monitor));
+    read_edid(fd, best, V.monitor, sizeof(V.monitor));
     snprintf(V.conn_name, sizeof(V.conn_name), "%s-%u",
              conn_type_name(best->connector_type), best->connector_type_id);
 
@@ -275,6 +277,8 @@ static void destroy_buf(dumb_buf *b)
     memset(b, 0, sizeof(*b));
 }
 
+#include "video_chip.h"
+
 int rv_init(const rv_config *cfg)
 {
     /* At boot the display driver may still be probing: on a Pi 4 the 3D
@@ -323,16 +327,6 @@ int rv_init(const rv_config *cfg)
         rv_shutdown();
         return -1;
     }
-    if (cfg->buffered) {
-        /* the caller draws on one core meanwhile: the presenter and its
-         * helpers take the others */
-        int n = rs_bands_from_env();
-        rs_set_bands(&V.sc, n > 1 ? n - 1 : 1);
-        V.buffered = pq_start(show_frame, cfg->src_w, cfg->src_h) == 0;
-    } else
-        rs_set_bands(&V.sc, rs_bands_from_env());
-    printf("video: scaling in %d band(s)%s\n", V.sc.bands,
-           V.buffered ? ", buffered (on a presenter thread)" : "");
 
     for (int i = 0; i < 2; i++) {
         if (create_buf(&V.buf[i], pw, ph) < 0) {
@@ -352,6 +346,20 @@ int rv_init(const rv_config *cfg)
     }
     V.back = 1;
     V.vsync = cfg->vsync;
+    /* The display chip first: with it there is no scaling to do beside the
+     * game, so buffering would only add its frame of latency. */
+    chip_setup();
+    if (cfg->buffered && !CHIP.on) {
+        /* the caller draws on one core meanwhile: the presenter and its
+         * helpers take the others */
+        int n = rs_bands_from_env();
+        rs_set_bands(&V.sc, n > 1 ? n - 1 : 1);
+        V.buffered = pq_start(show_frame, cfg->src_w, cfg->src_h) == 0;
+    } else
+        rs_set_bands(&V.sc, rs_bands_from_env());
+    if (!CHIP.on)
+        printf("video: scaling in %d band(s)%s\n", V.sc.bands,
+               V.buffered ? ", buffered (on a presenter thread)" : "");
 
     /* Greyscale until the game installs a real palette. */
     for (int i = 0; i < 256; i++)
@@ -380,9 +388,13 @@ void rv_get_info(rv_info *info)
     info->refresh_mhz = t ? (int)((long long)V.mode.clock * 1000000LL / t)
                           : (int)V.mode.vrefresh * 1000;
     info->clock_khz = (int)V.mode.clock;
-    info->preferred = (V.mode.type & DRM_MODE_TYPE_PREFERRED) != 0;
+    /* (our kernel calls 1080p the preferred mode of a 4K screen, so that the
+     * console, the menu and the game share it: not its own, all the same) */
+    info->preferred = (V.mode.type & DRM_MODE_TYPE_PREFERRED) != 0 &&
+                      !(V.is_4k && V.mode.hdisplay < 3840);
     info->modes = V.modes;
     info->vsync = V.vsync;
+    info->hardware = CHIP.on;
     snprintf(info->monitor, sizeof(info->monitor), "%s", V.monitor);
 }
 
@@ -527,12 +539,15 @@ void rv_present(const uint8_t *src)
     wait_flip();
     double t1 = now_s();
     dumb_buf *b = &V.buf[V.back];
-    rs_blit(&V.sc, b->map, b->pitch, src, V.pal);
+    const int chip = chip_present(src, NULL) == 0;
+    if (!chip)
+        rs_blit(&V.sc, b->map, b->pitch, src, V.pal);
     pthread_mutex_lock(&T_lock);
     T.wait_present += t1 - t0;
     T.scale += now_s() - t1;
     pthread_mutex_unlock(&T_lock);
-    flip(b);
+    if (!chip)
+        flip(b);
 }
 
 void rv_present32(const uint32_t *src)
@@ -541,6 +556,8 @@ void rv_present32(const uint32_t *src)
         return;
     pq_drain();         /* (buffered: the presenter's frame first) */
     wait_flip();
+    if (chip_present(NULL, src) == 0)
+        return;
     dumb_buf *b = &V.buf[V.back];
     rs_blit32(&V.sc, b->map, b->pitch, src);
     flip(b);
@@ -566,6 +583,7 @@ void rv_shutdown(void)
     pq_stop();
     V.buffered = 0;
     wait_flip();
+    chip_stop();
     if (V.saved_crtc) {
         drmModeSetCrtc(V.fd, V.saved_crtc->crtc_id, V.saved_crtc->buffer_id,
                        V.saved_crtc->x, V.saved_crtc->y, &V.conn_id, 1,

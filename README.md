@@ -346,11 +346,12 @@ survives re-writing the image):
 | `RDOOM_ARGS` | extra DOOM arguments, e.g. `-skill 4`, `-warp 1 1`, `-file /data/WADs/mod.wad`. Not `-iwad` with the boot menu: it would override the menu's choice (with `RDOOM_APP=doom`, `-iwad /data/WADs/doom2.wad` picks the game) |
 | `RDOOM_ROTATE` | `0`/`90`/`180`/`270`; empty = automatic (portrait panel gets 90). Set `270` if the picture is upside down |
 | `RDOOM_FIT` | `aspect` (4:3 at the screen's full height: 1600x1200 on 1920x1200, 1440x1080 on 1080p) or `square` (whole-number square pixels: 6x6 = 1920x1200) |
-| `RDOOM_MODE` | display mode, e.g. `1920x1080`; empty = automatic: the screen's own, except 4K screens and modes below 50 Hz, which get the largest mode up to 2560x1600 at 60 Hz |
+| `RDOOM_MODE` | display mode, e.g. `1920x1080`; empty = automatic: the screen's own, except on 4K screens, which run at 1080p (3840x2400 ones at 1920x1200), and modes below 50 Hz, instead of which the largest mode up to 2560x1600 at 60 Hz is used |
 | `RDOOM_VSYNC` | `1` = page-flip on vblank (no tearing) |
+| `RDOOM_HW_SCALE` | who enlarges the picture: `2` (default) = the Pi's display chip where the scale is a whole number each way (4:3 at 320x200 on 1920x1200: 5x6; square pixels on any screen), the CPU where it isn't; `0` = always the CPU; `1` = always the chip (softer where the scale isn't a whole number) |
 | `RDOOM_UNCAPPED` | `1` (default) = smooth framerate: one frame per display refresh (60 FPS at 60 Hz), interpolated between DOOM's 35 Hz game tics; `0` = classic 35 FPS |
 | `RDOOM_HIRES` | `0` (default) = DOOM's 320x200; `1` = high detail: the 3D view and the automap at 640x400, status bar, menus and text as they were (Smooth only: ignored in Classic) |
-| `RDOOM_BUFFERED` | `0` (default); `1` = buffered scaling, high detail only: each frame is scaled to the screen on a presenter thread (and the scaler's helpers) while DOOM draws the next, so a frame costs the longer of drawing and scaling rather than both; one frame (~17 ms at 60 Hz) more latency |
+| `RDOOM_BUFFERED` | `0` (default); `1` = buffered scaling, high detail only: each frame is scaled to the screen on a presenter thread (and the scaler's helpers) while DOOM draws the next, so a frame costs the longer of drawing and scaling rather than both; one frame (~17 ms at 60 Hz) more latency. Not used when the display chip does the scaling, as there is nothing to gain then |
 | `RDOOM_SCALE_BANDS` | how many CPU cores scale each frame to the screen at once, `1`-`4` (default: all four; `1` = only DOOM's own core) |
 | `RDOOM_CPU_GOVERNOR` | the CPU clock policy while DOOM runs: `performance` (default: full clock, steadier frame times) or `ondemand` (drops the clock between frames; the menu always uses it) |
 | `RDOOM_STATS` | `off` (default); `simple` = FPS, frame time, GAME and temperature in DOOM's own font, top right; `verbose` = the stats panel (below). The older `RDOOM_SHOW_FPS=1` means `simple` |
@@ -415,7 +416,7 @@ so a photo of the panel says what a screen is doing:
 | ROTATE | the rotation, when not 0 |
 | GAME / RATE | the game's resolution and detail; smooth or classic, and the frame rate aimed for |
 | FIT / SCALE / IMAGE | 4:3 or square pixels; the scale across x down (`INTEGER`, or `BLENDED` for a fractional one); the image's size and position on the screen |
-| PRESENT | buffered or direct scaling, vsync on or off |
+| PRESENT | who scales: `HARDWARE` (the Pi's display chip), or the CPU, `DIRECT` or `BUFFERED`; vsync on or off |
 
 The frame that carries a level start (or the intermission's start) is left
 out of FPS and WORST: it does about 10 ms of one-off loading on a Pi 4 while
@@ -801,7 +802,9 @@ frames bit-identical to the x86-64 build.
     Windows; far-off scenery in huge maps drawn right.
 16. **v2.0.0**: LAN multiplayer: two to four Pis over a cable or switch,
     co-op and deathmatch, with a lobby in the boot menu. (v2.0.1: the view
-    no longer jumps when turning steadily with the mouse.)
+    no longer jumps when turning steadily with the mouse. v2.0.2: the
+    Pi's display chip does the scaling where it can do so exactly; 4K
+    screens at 1080p from power-on.)
 
 Alongside: a build for web browsers (WebAssembly). Later: gamepad
 support; two keys per action; the Touch Display 2 on the Pi 5; DOOM: The

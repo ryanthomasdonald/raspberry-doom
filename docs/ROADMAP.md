@@ -1112,6 +1112,38 @@ steadily the whole frame jumped now and then.
   uneven (two or three reports a frame at 125 Hz): the same motion.c, on
   the browser's `getCoalescedEvents`.
 
+## v2.0.2: the display
+
+What the user's Pi 5 PC project (`ryanthomasdonald/pi-5-pc`, whose game
+hub runs this DOOM) changed in how DOOM uses a screen, brought back here.
+
+- **The Pi's display chip scales** where the scale is a whole number each
+  way (`src/platform/video_chip.h`, `RDOOM_HW_SCALE`): the chip repeats
+  pixels on its way to the screen, so only the game's own are written. On
+  1920x1200 that is 320x200 in 4:3 (5x6); with square pixels, every
+  screen and both details. Elsewhere (1080p in 4:3: 4.5x5.4) the chip
+  would blur, and `scale.c` keeps its edges. PRESENT says HARDWARE.
+- **The menu too**, as it draws through the same `video_drm.c`.
+- **Buffered scaling gives way to it**: with the chip there is nothing to
+  do beside the drawing, only a frame of latency to lose.
+- **4K screens run at 1080p from power-on**: a kernel patch
+  (`buildroot/board/common/patches/linux`) makes it their preferred mode,
+  so the console, the menu and the game share one and the screen doesn't
+  change modes on the way. (Before, a 4K monitor with a 2560x1440 mode
+  got that.) The panel's NATIVE line still says NO, by the EDID.
+- **The panel's font** is the hub's version of the user's "Bespoke 5x5",
+  all of ASCII, drawn in `src/platform/font.txt` (`font.py` makes `font.h`).
+- **Tested without a Pi**: `src/tests/test_chip.c`, a pretend display
+  (`fakedrm.c`) on which chip and `scale.c` must show the same picture,
+  panel included.
+- **To check on the Pis**: the exact 5x6 picture on a Pi 4 (the chip's
+  older generation: the hub has only run on a Pi 5), SCALE in the stats,
+  and a 4K screen's start.
+- Left in the hub: its Quit, its power button and its case's front screen.
+  When its `games/doom` moves to this version, its patches
+  `doom/0004-the-display-chip`, `linux/0001` and, for DOOM,
+  `all/0001-the-hubs-font` have to go: this has them.
+
 ## v1.x.y patches (whenever convenient)
 
 - Boom loose ends: demo insurance, recording Boom-format demos.

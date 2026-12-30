@@ -135,4 +135,8 @@ double rs_helper_cpu(void);
 void rs_blit32(const rs_scaler *s, uint32_t *dst, size_t dst_pitch_bytes,
                const uint32_t *src);
 
+/* The frame as it is, src_w x src_h, in true colour (video_chip.h). */
+void rs_expand(const rs_scaler *s, uint32_t *dst, size_t dst_pitch_bytes,
+               const uint8_t *src, const uint32_t pal[256]);
+
 #endif
