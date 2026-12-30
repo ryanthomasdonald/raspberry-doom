@@ -47,6 +47,23 @@ if [ -n "${extra}" ]; then
 	exit 1
 fi
 
+# Images with the same LAN_GAME_VERSION play together: has the game changed
+# since that one?
+plays="$(sed -n 's/^#define LAN_GAME_VERSION "\(.*\)"/\1/p' "${ROOT}/src/loader/lan.h")"
+if [ "${plays}" != "${VERSION}" ]; then
+	git -C "${ROOT}" rev-parse -q --verify "${plays}^{commit}" >/dev/null ||
+		{ echo "release: LAN_GAME_VERSION is ${plays}, but there is no such tag here" >&2; exit 1; }
+	changed="$(git -C "${ROOT}" diff --name-only "${plays}" HEAD -- DOOM/linuxdoom-1.10 \
+		':!DOOM/linuxdoom-1.10/i_*')"
+	if [ -n "${changed}" ] && [ "${RDOOM_PLAYS_THE_SAME:-0}" != 1 ]; then
+		echo "release: the game has changed since ${plays}:" >&2
+		echo "${changed}" >&2
+		echo "Set LAN_GAME_VERSION (src/loader/lan.h) to ${VERSION}, or, if it still" >&2
+		echo "plays the same tic for tic, run this with RDOOM_PLAYS_THE_SAME=1." >&2
+		exit 1
+	fi
+fi
+
 export RDOOM_RELEASE=1 RDOOM_BOARD="${BOARD}" RDOOM_VERSION="${VERSION}"
 # Local packages are copied into the build once: start them afresh so the
 # image holds exactly this checkout. config.txt/cmdline.txt are installed

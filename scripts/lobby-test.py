@@ -21,16 +21,15 @@ HOST = OPEN + ['up', 'enter']                   # ...its settings, Open
 JOIN = ['down', 'enter', 'down', 'enter', *w(14), 'enter', *w(8)]
 
 class Pi:
-    def __init__(s, tmp, i, port, wad=IWAD, name='doom1.wad', version='v2.0.0', smooth='1'):
+    def __init__(s, tmp, i, port, wad=IWAD, name='doom1.wad', version='', smooth='1'):
         s.d = f'{tmp}/{i}'; s.i = i; s.visits = 0; s.choices = []; s.logs = []; s.doom = []
         os.makedirs(s.d + '/WADs'); os.makedirs(s.d + '/saves')
         data = open(wad, 'rb').read() if isinstance(wad, str) else wad
         open(f'{s.d}/WADs/{name}', 'wb').write(data)
-        open(s.d + '/version', 'w').write(version + ' 2026\n')
         s.last = ''
         s.env = dict(os.environ, HOME=s.d, DOOMWADDIR=s.d + '/WADs', RDOOM_LOADER_CHOICE=s.d + '/choice',
             RDOOM_LOADER_LANSTATE=s.d + '/state', RDOOM_LANRESULT=s.d + '/result', RDOOM_LAN_PORT=str(port),
-            RDOOM_LAN_BCAST='127.255.255.255', RDOOM_LAN_NAME=f'Pi {4 + i % 2}', RDOOM_VERSION_FILE=s.d + '/version',
+            RDOOM_LAN_BCAST='127.255.255.255', RDOOM_LAN_NAME=f'Pi {4 + i % 2}', RDOOM_LAN_VERSION=version,
             RDOOM_LOADER_SETTINGS=s.d + '/settings.env', RDOOM_AUDIO='0', RDOOM_FAKE_VSYNC_HZ='60',
             RDOOM_UNCAPPED=smooth, RDOOM_FAKE_WAV=s.d + '/x.wav')
 

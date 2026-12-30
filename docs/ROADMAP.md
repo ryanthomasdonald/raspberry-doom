@@ -1138,6 +1138,12 @@ hub runs this DOOM) changed in how DOOM uses a screen, brought back here.
   loads `pwm-fan`, and the kernel runs it from 50 degrees on (faster at
   60, 67.5 and 75). All of it is in v2.0.1's image too, but nobody
   had looked: the panel now has a FAN line (`rst_fan`).
+- **v2.0.1 and v2.0.2 play together**: the lobby compares the version of
+  the game (`LAN_GAME_VERSION`, src/loader/lan.h: the last one in which
+  the game or its network play changed), not the image's, so the hub
+  (v2.0.1 inside) and this image can meet. Checked with the real v2.0.1
+  build, hosting and joining. `release.sh` stops when DOOM's own files
+  changed and that number didn't.
 - **Tested without a Pi**: `src/tests/test_chip.c`, a pretend display
   (`fakedrm.c`) on which chip and `scale.c` must show the same picture,
   panel included.

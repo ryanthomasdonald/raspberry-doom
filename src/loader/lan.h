@@ -73,6 +73,13 @@ typedef struct {                /* a game heard */
     double heard;
 } lan_found;
 
+/* What the lobby compares: the last version in which the game or its network
+ * play changed (DOOM/linuxdoom-1.10 but for its i_*.c, or a protocol). Later
+ * ones play the same game, so they can play together; two that don't would
+ * drift apart, so the host refuses them. Raise it with such a change
+ * (scripts/release.sh reminds one). */
+#define LAN_GAME_VERSION "v2.0.1"
+
 typedef enum { LAN_OFF, LAN_LOOKING, LAN_HOSTING, LAN_JOINING, LAN_JOINED,
                LAN_STARTING,    /* host: waiting for everyone to confirm */
                LAN_GO           /* start DOOM: me, nplayers, host_addr */

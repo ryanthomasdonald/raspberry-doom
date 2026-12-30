@@ -171,7 +171,8 @@ available on the serial console (Pi 5: debug UART connector; Pi 4: GPIO
 ### Multiplayer
 
 Two to four Raspberry Pis (4 or 5, in any mix), each with its own screen,
-keyboard and mouse, all on the **same version** of Raspberry DOOM.
+keyboard and mouse, all on the **same version** of Raspberry DOOM
+(v2.0.1 and v2.0.2 play together too).
 
 **Connect them** with network cables: two Pis with one ordinary cable from
 one to the other, or two to four through a router or switch. There's

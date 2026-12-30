@@ -82,19 +82,6 @@ static void machine_name(char *out, size_t n)
         snprintf(out, n, "PC");
 }
 
-static void own_version(char *out, size_t n)
-{
-    const char *e = getenv("RDOOM_VERSION_FILE");
-    FILE *f = fopen(e && *e ? e : "/etc/rdoom-version", "r");
-    snprintf(out, n, "DEV");
-    if (f) {
-        char v[40];
-        if (fscanf(f, "%39s", v) == 1)
-            snprintf(out, n, "%s", v);
-        fclose(f);
-    }
-}
-
 static int own_smooth(void)
 {
     int n;
@@ -125,7 +112,8 @@ static void network(const char *what)
 
 static int open_network(void)
 {
-    char name[24], version[40];
+    char name[24];
+    const char *v = getenv("RDOOM_LAN_VERSION");        /* (the tests: another) */
     if (!B.up) {
         network("up");
         B.up = 1;
@@ -133,8 +121,7 @@ static int open_network(void)
     if (B.l.state != LAN_OFF)
         return 0;
     machine_name(name, sizeof(name));
-    own_version(version, sizeof(version));
-    return lan_open(&B.l, name, version);
+    return lan_open(&B.l, name, v && *v ? v : LAN_GAME_VERSION);
 }
 
 /* ---------------------------------------------------------------- the maps */
